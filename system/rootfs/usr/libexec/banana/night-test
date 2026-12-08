@@ -22,7 +22,8 @@ pct() { cat $B/capacity 2>/dev/null || echo 0; }
 q() { cat $B/charge_now 2>/dev/null || echo 0; }
 mv_() { echo $(( $(cat $B/voltage_avg 2>/dev/null || cat $B/voltage_now 2>/dev/null || echo 0) / 1000 )); }
 charger() { for o in /sys/class/power_supply/*/online; do [ "$(cat $o 2>/dev/null)" = 1 ] && return 0; done; return 1; }
-bananad_hup() { kill -HUP $(pidof bananad) 2>/dev/null; }
+# (BANANAD_NAME: the sleep test's copy, bananad-test)
+bananad_hup() { kill -HUP $(pidof "${BANANAD_NAME:-bananad}") 2>/dev/null; }
 # the light while asleep, as bananad.conf says (the card's file; put back at the end)
 led_sleep() {
     grep -v '^ *led_sleep *=' $CONF 2>/dev/null > $CONF.nt; echo "led_sleep = $1" >> $CONF.nt; mv -f $CONF.nt $CONF

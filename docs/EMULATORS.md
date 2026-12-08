@@ -59,7 +59,7 @@ The launcher runs in its own session (`setsid`), with signals at their defaults 
 |---|---|
 | Games | `/data/roms/<system>` (`folder` in `systems.conf`); `.zip` ROMs are the emulator's to read |
 | BIOS files | `/data/bios` (DS: `bios7.bin`, `bios9.bin`, `firmware.bin` if the emulator wants them) |
-| Saves and states | `/data/saves/<system>`, `/data/states/<system>` (DraStic keeps its own in `/data/drastic`) |
+| Saves and states | `/data/saves`, `/data/states` (RetroArch and BananaFront: every system's saves in `/data/saves` itself, GBA's in `saves/gba`, below; BananaDS `saves/nds`, `states/nds`; DraStic keeps its own in `/data/drastic`) |
 | The emulator's own files | `/data/<emulator>` (settings it writes, per-game memory) |
 | Logs | `/data/banana/logs/<emulator>/` (readable on a computer; keep them small) |
 | Screenshots | `/data/screenshots` |
@@ -67,10 +67,13 @@ The launcher runs in its own session (`setsid`), with signals at their defaults 
 Everything under `/usr` is read-only: an emulator that writes next to itself (DraStic) is copied to `/data`
 first by its launcher.
 
-RetroArch keeps a save folder per core (`/data/saves/gpSP`, `/data/saves/mGBA`...), except for the Game Boy
-Advance: every GBA core uses `/data/saves/gba/<game>.srm` (run-retroarch), so a game can switch between gpSP and
-mGBA (Settings > Other systems) with the same save. A game with no save there yet gets a copy of its newest
-non-blank one from a core's folder; those files stay as they were. States stay per core (their formats differ).
+RetroArch and BananaFront keep every system's saves in one folder, `/data/saves/<game>.srm` (0.5.3 on: before, a
+folder per core, `/data/saves/gpSP`, `/data/saves/mGBA`...; `saves-flat` moves those once, the old files kept in
+`banana/saves-legacy`), except for the Game Boy Advance: every GBA core uses `/data/saves/gba/<game>.srm`
+(run-retroarch, run-bananafront), so a game can switch between gpSP and mGBA (Settings > Other systems) with the
+same save. A GBA game with no save there yet gets a copy of its newest non-blank one from a core's folder, or of
+`/data/saves/<game>.srm` when no other system has a game of that name (a save copied there by hand, or by the Save
+Mover before it knew); those files stay as they were. States stay per core (their formats differ).
 
 The two DS emulators share their in-game saves: `nds-saves`, run by both launchers before a game, writes the
 newer of DraStic's `drastic/backup/<game>.dsv` and BananaDS's `saves/nds/<game>.sav` over the other in its own
@@ -105,7 +108,9 @@ microphone, the menu, a DS button: controls_a, then controls_b), the screens' sw
 `DSFLIP_SWAP_BUTTONS`. DraStic's save and load state controls always have a button, joystick buttons 30 and 31 (no pad
 has them) when none of the four is set to them: SuperDrastic presses them for F + R and F + L, its menu's Save and
 Load and Quick resume (`buildroot/patches/superdrastic/0001-*`). Those lines of `drastic.cfg` are Banana's, set again
-at every start; the rest of DraStic's buttons stay its own menu's.
+at every start; the rest of DraStic's buttons stay its own menu's. **Swap A and B** and **Swap X and Y** (`nds_swap_ab`,
+`nds_swap_xy`; one row for both pairs before #343, so a card from then gets `nds_swap_xy` from `nds_swap_ab` at the
+menu's start, and the launchers read a missing `nds_swap_xy` as `nds_swap_ab`) swap each pair in both emulators.
 
 Settings > Other systems starts with what every system's games share (Frontend, Screen, Second screen, Picture &
 sound, Quick resume, RetroAchievements), then **Per system configurations**: every system as "Manufacturer - System"
@@ -135,7 +140,7 @@ its system has them), each **Same as system** at first, showing what the system 
 `ra-coreopts`, `run-ps1` and banana-ui's game start look for the game's line first, then the system's, then the
 general one. The buttons stay per system.
 
-The other systems have their buttons too, on each system's page (Settings > Other systems > the system; `ra_btn_l2.<system>` ... `ra_btn_r3.<system>` and `ra_swap_ab.<system>`): L2,
+The other systems have their buttons too, on each system's page (Settings > Other systems > the system; `ra_btn_l2.<system>` ... `ra_btn_r3.<system>`, `ra_swap_ab.<system>` and `ra_swap_xy.<system>`, the A/B and X/Y swaps, apart since #343 as on the DS page): L2,
 R2, L3 or R3 pressed alone does a job of RetroArch's instead of the game's button (fast-forward on and off, save or
 load a state, the menu, pause, a screenshot, nothing; R2 fast-forwards by default). RetroArch's own hotkeys only work
 with F held, so `run-retroarch` lists the jobs in `/run/banana/ra-buttons` and moves those buttons' RetroPad binds to
@@ -186,7 +191,7 @@ every `BANANADS_<KEY>` as the setting `<key>`, over `/data/bananads/bananads.con
 BANANADS_TOP      the top panel's connector            BANANADS_TOUCH       the bottom touchscreen's sysfs name
 BANANADS_DATA     /data/bananads                        BANANADS_LOGDIR      /data/banana/logs/bananads
 BANANADS_SAVES    /data/saves/nds                       BANANADS_STATES      /data/states/nds
-BANANADS_BIOS     /data/bios                            argument 1           the ROM (.nds or .zip)
+BANANADS_BIOS     /data/bios                            argument 1           the ROM (.nds, .zip or .7z)
 BANANADS_FRONTEND kms                                   BANANADS_LOG_FILE    logs/bananads/bananads.log (.1: the last)
 BANANADS_SAVE_DIR /data/saves/nds                       BANANADS_STATE_DIR   /data/states/nds
 BANANADS_RENDER_RENDERER gengis (always)                DSFLIP_SHADER_DIR    SuperDrastic's shaders
@@ -222,7 +227,7 @@ nothing more, in the same files, so a game goes on in either:
   panel RetroArch's `video_monitor_index` names. The display plane scales the core's own picture (no GPU); with
   `ra_shader` the GPU draws libretro's zfast-lcd / zfast-crt / sharp-bilinear (SuperDrastic's shader folder).
 - **Sound:** ALSA `default` at 48 kHz, `ra_audio_latency`'s buffer, dynamic rate control against the panel's refresh.
-- **Files:** RetroArch's names and formats: saves `/data/saves/<core>/<game>.srm` (`/data/saves/gba` for every GBA
+- **Files:** RetroArch's names and formats: saves `/data/saves/<game>.srm` (`/data/saves/gba` for every GBA
   core), states `/data/states/<core>/<game>.state[N]` (RASTATE in RZIP) + `.png` thumbnails, `.state.auto` for Quick
   resume (`savestate_auto_save`), screenshots `/data/screenshots/<game>-YYMMDD-HHMMSS.png`, core options read from
   RetroArch's `config/<core>/<core>.opt` and `<game>.opt` (never written).
@@ -255,8 +260,8 @@ fallback, as for the rest):
   `[c64]` in `systems.conf` takes `.d64`, `.d71`, `.d81` disks, `.tap` and `.t64` tapes, `.prg` programs, `.crt`
   cartridges, and zip/7z archives. VICE wants keys for most things (autostart, `LOAD"*",8,1`, a trainer's menu):
   BananaFront gives it the handheld's on-screen keyboard (F + B, below) or a USB/Bluetooth one. Saves are
-  `/data/saves/VICE x64sc/<game>.srm` (VICE's own save format) and states `/data/states/VICE x64sc/`, the folders
-  RetroArch's VICE core uses too.
+  `/data/saves/<game>.srm` (VICE's own save format) and states `/data/states/VICE x64sc/`, where
+  RetroArch's VICE core keeps them too.
 - **ZX Spectrum** (`fuse`, package `buildroot/package/libretro-fuse`): Fuse. `[zxspectrum]` takes `.tap` and `.tzx`
   tapes, `.z80`, `.sna` and `.szx` snapshots, `.dsk` and `.trd` disks, and zip/7z archives. Fuse has libretro's
   on-screen keyboard (SELECT opens it); BananaFront's F + B keyboard works there too, and either is what keyword

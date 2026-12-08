@@ -12,7 +12,7 @@
 
 The image holds the first three partitions (the empty slot costs nothing compressed), so it is small and quick to
 write. `/usr/libexec/banana/firstboot`
-moves the GPT's backup header to the end of the card, adds partition 3 and formats it (exFAT, so Windows and macOS
+moves the GPT's backup header to the end of the card, adds partition 4 and formats it (exFAT, so Windows and macOS
 can read and fill it). The root is never written to; nothing on it can be corrupted by pulling the battery.
 
 ## Updates
@@ -217,6 +217,18 @@ then: `sd2 scan`, under bananad's lock); a game's play time and Favorites star g
 it starts without them (the page says so). The settings' pages keep their textures within a budget (8 MB at 1x,
 times the panel's area; the least recently used go after each frame), as the menu's engine does, and a folder's rows
 get their words only for the window on screen: a folder of any number of names doesn't fill the memory.
+
+**The reader** (#173, #203; `src/settings_text.cpp`, the text itself `src/textfile.cpp`): A on a `.txt`, `.md` (as it
+is written), `.nfo` or `.log` in Files reads it, read-only, and a game's page has a Guide row, first, when a text file
+with the game's name is beside it (`Peel Quest.nds`, `Peel Quest.txt` or `.md`). The text runs from the top panel on to
+the bottom one, 13 lines each; UP and DOWN move it a line, LEFT, RIGHT, L and R both panels' worth, a drag on the bottom
+panel as far as the finger went, B goes back. The first MB of a file is read (a bigger one says so at the end); UTF-8,
+UTF-16 with its mark and old guides' Windows-1252 (a byte that isn't UTF-8 is read as that) are decoded, Windows', old
+Macs' and Unix's line ends taken, tabs made spaces to the next stop of 4, control characters and ANSI colour codes left
+out; a file with NUL bytes or many control characters isn't text and isn't opened (its actions are, with why). The lines
+are wrapped once, when it opens, to the width of the font's own layout (kerning included) at their spaces, a word
+longer than a line where the line is full, Chinese and Japanese between characters (the CJK pixel font is loaded for a
+file that needs it). Where each file was left is kept for the session in Files' store of folders' places.
 
 **SSH** (Settings > System > Developer options, off by default; hiding them turns it off): dropbear with keys only, as root. The keys are written in
 `banana/ssh/authorized_keys` on the card and copied to `/run/banana/ssh` (mode 0600, which exFAT can't hold;

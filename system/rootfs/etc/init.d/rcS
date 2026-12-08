@@ -54,8 +54,23 @@ hostname banana	# (before syslogd: it takes the name once, and the kernel's defa
 syslogd -O /run/banana/messages -s 256 -b 1
 
 # the card we booted from: the system is one of its two root slots (partitions 2 and 3, banana-root-a and -b; the
-# kernel's root= says which one booted), the games and settings its fourth partition
-for u in /sys/class/block/*p2/uevent; do
+# kernel's root= says which one booted), the games and settings its fourth partition. The card the root is on, asked of
+# the kernel and not looked for by its partitions' names: with another Banana card in the RG DS Plus's second slot
+# (the old card, to copy its games from) there are two banana-root-a, and the last one found, the second slot's
+# (mmcblk2), was taken for this card: its games and settings shown as this one's, an update written to its slots
+# root_disk <mountinfo> <sys>: the disk of the partition mounted at /, as /dev/<disk>; nothing when the root isn't a
+# partition named <disk>p<n> (the names the rest of the boot goes by)
+root_disk() {
+    _d=$(awk '$5 == "/" { d = $3 } END { print d }' "$1" 2>/dev/null)   # (its major:minor; the last mount at /)
+    [ -n "$_d" ] || return 0
+    _p=$(readlink "$2/dev/block/$_d" 2>/dev/null)                      # (.../block/mmcblk1/mmcblk1p2)
+    _n=${_p##*/}; _p=${_p%/*}; _p=${_p##*/}
+    case $_n in "$_p"p[0-9]*) [ -n "$_p" ] && echo "/dev/$_p" ;; esac
+    return 0
+}
+DISK=$(root_disk /proc/self/mountinfo /sys)
+# (a root the kernel can't name that way: the card with a banana-root-a, as before)
+[ -n "$DISK" ] || for u in /sys/class/block/*p2/uevent; do
     grep -q '^PARTNAME=banana-root-a$' "$u" 2>/dev/null || continue
     p=${u%/uevent}; DISK=/dev/${p##*/}; DISK=${DISK%p2}
 done
@@ -95,6 +110,24 @@ data || {
 /usr/libexec/banana/data-layout
 # the check's log, kept in /run until the card was mounted
 [ -f /run/banana/card-check.log ] && { cat /run/banana/card-check.log >> /data/banana/logs/card-check.txt; rm -f /run/banana/card-check.log; }
+# a machine id of the card's own (#174): the image had none, so every handheld was the same machine to a program that
+# asks - BananaDS makes the DS's network address from it, and two handhelds in one game need two. Made once and kept on
+# the card; /etc/machine-id (the root is read-only) points at the copy in /run
+# machine_id <the card's file> <the copy>
+machine_id() {
+    # (32 hex digits, as systemd's: the kernel's random UUID without its dashes; a file that isn't that is made again.
+    # By its length too: a file of hex digits only but not 32 of them, one cut short, counted as an id, was then not
+    # copied for its size and never made again, so that card had no machine id at any boot)
+    _m=$(cat "$1" 2>/dev/null)
+    case $_m in *[!0-9a-f]*) _m= ;; esac
+    if [ ${#_m} != 32 ]; then
+        tr -d '-' < /proc/sys/kernel/random/uuid > "$1.new" 2>/dev/null && mv -f "$1.new" "$1"
+        _m=$(cat "$1" 2>/dev/null)
+    fi
+    [ ${#_m} = 32 ] && echo "$_m" > "$2" 2>/dev/null
+    return 0
+}
+machine_id /data/banana/machine-id /run/banana/machine-id
 mark "rcS: data partition ready"
 # Developer options > Shutdown log: the last power-off hung and the watchdog reset it. Where it stopped is saved to
 # banana/logs (the helper), and the handheld goes off again, as it was meant to be (straight off: nothing has started)

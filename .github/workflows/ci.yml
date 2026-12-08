@@ -14,6 +14,16 @@ on:
         options: [both, rgds-plus, rgds]
         default: both
 
+# (the jobs only read the repository and keep artifacts and caches: no more than that for the token)
+permissions:
+  contents: read
+
+# a pull request's or a work branch's newer push ends the run of the one before it; main's pushes each keep their run
+# (which commit broke a check stays readable), and an image build that was asked for is never ended by a push
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
+
 jobs:
   checks:
     runs-on: ubuntu-24.04
@@ -62,6 +72,10 @@ jobs:
           name: fuzz-failures
           path: ui/fuzz/out/crash-*
           if-no-files-found: ignore
+      # the runner's Chrome and Firefox load the page; the wasm engine is the committed one (no Emscripten here):
+      # engine.test.js compares its pictures with banana-ui's and warns when it was built from other sources
+      - name: Theme Studio (expressions, the browser's engine against banana-ui, the preview server, Chrome, Firefox, the schema)
+        run: make theme-studio
       - name: banana-ui with ALSA
         run: make -C ui clean && make -C ui
       - name: bananad (native and aarch64)
@@ -85,8 +99,33 @@ jobs:
           PATH=/tmp/bb:$PATH busybox sh system/tests/card-check-test.sh
       - name: Sleep (bananad against a made-up /sys in its own namespaces)
         run: sudo system/bananad/tests/sleep-test.sh
+      - name: DS launchers (run-drastic's drastic.cfg changes, nds-saves, against a made-up card)
+        # (as root: run-port's mounts for a port on the second card, in a namespace of their own)
+        run: sudo sh system/tests/launchers-test.sh
       - name: Shell scripts parse
         run: for f in system/rootfs/etc/init.d/* system/rootfs/usr/bin/* system/rootfs/usr/libexec/banana/* system/rootfs/etc/banana/sleep.d/* buildroot/board/rgds/*.sh tools/*.sh; do case "$(head -n 1 "$f")" in '#!'*python*) continue;; esac; sh -n "$f" || exit 1; done
+      # past parsing: what ShellCheck calls a warning or an error in the same scripts, read as dash (the nearest it
+      # has to the image's busybox ash: local and -nt are fine there). Left out, the scripts' own idioms: word
+      # splitting that is meant (SC2046), loop counters and variables for sourced files (SC2034), cd with no
+      # "|| exit" (SC2164), local x=$(...) (SC2155), "G= START=" (SC1007), a literal ~ or ? to compare with
+      # (SC2088, SC2125), MODE=test (SC2209)
+      - name: Shell scripts (ShellCheck's warnings)
+        run: |
+          shellcheck --version
+          for f in system/rootfs/etc/init.d/* system/rootfs/usr/bin/* system/rootfs/usr/libexec/banana/* system/rootfs/etc/banana/sleep.d/* buildroot/board/rgds/*.sh tools/*.sh; do
+            case "$(head -n 1 "$f")" in '#!'*python*) continue;; esac
+            echo "$f"
+          done | xargs shellcheck -s dash -S warning -e SC2046,SC2034,SC2164,SC2155,SC1007,SC2088,SC2125,SC2209
+      # the Store reads the catalogue and the theme editors the schema: neither may stop being JSON (the themes
+      # themselves aren't read this way: they may hold comments)
+      - name: The Store's catalogue and the theme schema are JSON
+        run: |
+          for f in store/catalog.json docs/theme.schema.json; do
+            python3 -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$f" || { echo "$f isn't valid JSON"; exit 1; }
+          done
+      # docs/COMPANIONS.md asks for this of every new definition; the image's own are held to it here
+      - name: Game companions (every definition the image ships, against its schema)
+        run: python3 -I tools/companions/validate.py -q
       - name: Buildroot defconfigs keep every option
         run: |
           git clone --depth 1 --branch 2026.02.3 https://github.com/buildroot/buildroot /tmp/br

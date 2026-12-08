@@ -3323,3 +3323,93 @@ menu		{n} min left	{n} min restantes
 menu		{h} h {mm} left	{h} h {mm} restantes
 menu		{n} min	{n} min
 menu		{h} h {mm}	{h} h {mm}
+# 0.6.0.1
+menu		its own choice: {choice}	son propre choix : {choice}
+settings		A and B as printed.	A et B comme imprimés.
+settings		A presses B, B presses A.	A appuie sur B, B appuie sur A.
+settings		A reads it, Y marks, X: {value}	A le lit, Y marque, X : {value}
+settings		A system's own cover for the bottom screen, over the one above.	La pochette propre à un système pour l'écran du bas, à la place de celle du dessus.
+settings		A system's own cover for the top screen, over the one above.	La pochette propre à un système pour l'écran du haut, à la place de celle du dessus.
+settings		A text file beside the game with its name: {pgGuide}. A reads it on both panels: L and R turn its pages, B comes back here, and it opens where you left it while the menu runs.	Un fichier texte à côté du jeu, à son nom : {pgGuide}. A le lit sur les deux écrans : L et R tournent les pages, B revient ici, et il s'ouvre là où vous l'avez laissé tant que le menu tourne.
+settings		Apps count as play time, as games do.	Les applis comptent comme temps de jeu, comme les jeux.
+settings		Apps in play time	Applis dans le temps de jeu
+settings		As fetched	Comme récupérée
+settings		As for all games	Comme pour tous les jeux
+settings		As the list	Comme la liste
+settings		As the menu	Comme le menu
+settings		BananaOS's (game panel)	Celui de BananaOS (panneau de jeu)
+settings		Bottom screen	Écran du bas
+settings		Bottom screen per system	Écran du bas par système
+settings		Box art, bottom screen	Pochette, écran du bas
+settings		Box art, top screen	Pochette, écran du haut
+settings		Counted	Compté
+settings		Dark whatever the menu's theme is: less light beside the game.	Sombre quel que soit le thème du menu : moins de lumière à côté du jeu.
+settings		Four shades of grey.	Quatre nuances de gris.
+settings		GBA DS	GBA DS
+settings		GBA DS: kyannon's emulator, its map or HUD on the bottom screen for the games it supports. BananaOS's: RetroArch on one screen and the game panel on the other, with the Pokémon and game companions. As the list: the Game Boy Advance list's own way; with GBA DS switched on there, a game a companion is for still gets BananaOS's.	GBA DS : l'émulateur de kyannon, avec sa carte ou son HUD sur l'écran du bas pour les jeux qu'il prend en charge. Celui de BananaOS : RetroArch sur un écran et le panneau de jeu sur l'autre, avec les compagnons Pokémon et de jeu. Comme la liste : le réglage de la liste Game Boy Advance ; si GBA DS y est activé, un jeu qui a un compagnon garde celui de BananaOS.
+settings		GBC	GBC
+settings		GBC colour correction	Correction des couleurs GBC
+settings		GBC only	GBC seulement
+settings		Game Boy Color's	Celles de la Game Boy Color
+settings		Game Boy colours	Couleurs Game Boy
+settings		Game page > Box art, bottom screen	Page du jeu > Pochette, écran du bas
+settings		Game page > Box art, top screen	Page du jeu > Pochette, écran du haut
+settings		Game page > Emulator (Game Boy Advance, GBA DS on the card)	Page du jeu > Émulateur (Game Boy Advance, GBA DS sur la carte)
+settings		Game page > Guide	Page du jeu > Guide
+settings		Game panel theme	Thème du panneau de jeu
+settings		IGDB	IGDB
+settings		IGDB first	IGDB d'abord
+settings		IGDB first, then libretro. Needs the IGDB login below.	IGDB d'abord, puis libretro. Demande la connexion IGDB ci-dessous.
+settings		IGDB login	Connexion IGDB
+settings		IGDB's cover. Needs the IGDB login below.	La pochette d'IGDB. Demande la connexion IGDB ci-dessous.
+settings		IGDB's covers, genres and years need a free Twitch developer app: its Client ID and Client Secret, from dev.twitch.tv/console/apps.	Les pochettes, genres et années d'IGDB demandent une appli développeur Twitch gratuite : son Client ID et son Client Secret, sur dev.twitch.tv/console/apps.
+settings		Not counted	Non compté
+settings		On: A and B swap places in this system's games and in RetroArch's own menu while one runs: for hands used to the other layout. F + a button stays as printed.	Activé : A et B échangent leur place dans les jeux de ce système et dans le menu de RetroArch pendant qu'un jeu tourne, pour les mains habituées à l'autre disposition. F + un bouton reste comme imprimé.
+settings		On: X and Y swap places in this system's games and in RetroArch's own menu while one runs: for hands used to the other layout. F + a button stays as printed.	Activé : X et Y échangent leur place dans les jeux de ce système et dans le menu de RetroArch pendant qu'un jeu tourne, pour les mains habituées à l'autre disposition. F + un bouton reste comme imprimé.
+settings		Only games count. Time already counted stays.	Seuls les jeux comptent. Le temps déjà compté reste.
+settings		Read	Lire
+settings		RetroAchievements account	Compte RetroAchievements
+settings		SGB	SGB
+settings		Set	Défini
+settings		Softer colours, as a Game Boy Color's screen showed them.	Des couleurs plus douces, comme l'écran d'une Game Boy Color les montrait.
+settings		Super Game Boy's	Celles du Super Game Boy
+settings		Swap A and B	Inverser A et B
+settings		Swap X and Y	Inverser X et Y
+settings		Swaps A and B in both DS emulators, for hands used to the other layout.	Inverse A et B dans les deux émulateurs DS, pour les mains habituées à l'autre disposition.
+settings		Swaps X and Y in both DS emulators, for hands used to the other layout.	Inverse X et Y dans les deux émulateurs DS, pour les mains habituées à l'autre disposition.
+settings		The card couldn't be written.	Impossible d'écrire sur la carte.
+settings		The colours Game Boy games are drawn in, in the Gambatte emulator.	Les couleurs des jeux Game Boy, dans l'émulateur Gambatte.
+settings		The colours a Game Boy Color gives the game.	Les couleurs qu'une Game Boy Color donne au jeu.
+settings		The colours a Super Game Boy gives the game.	Les couleurs qu'un Super Game Boy donne au jeu.
+settings		The cover Artworks from picked, or the game's icon, as Game pictures says.	La pochette choisie par Illustrations depuis, ou l'icône du jeu, selon Images des jeux.
+settings		The cover Artworks from picked.	La pochette choisie par Illustrations depuis.
+settings		The cover on the bottom screen's cartridges. Fetch artworks again after changing it.	La pochette sur les cartouches de l'écran du bas. Relancez Récupérer les illustrations après l'avoir changée.
+settings		The cover on this system's cartridges on the bottom screen. A game's own page can pick another. Fetch artworks again after changing it.	La pochette sur les cartouches de ce système, sur l'écran du bas. La page d'un jeu peut en choisir une autre. Relancez Récupérer les illustrations après l'avoir changée.
+settings		The cover the top screen shows for this system's games. A game's own page can pick another. Fetch artworks again after changing it.	La pochette que l'écran du haut montre pour les jeux de ce système. La page d'un jeu peut en choisir une autre. Relancez Récupérer les illustrations après l'avoir changée.
+settings		The cover the top screen shows. Fetch artworks again after changing it.	La pochette que montre l'écran du haut. Relancez Récupérer les illustrations après l'avoir changée.
+settings		The file goes on: only its first {files} of {bytes} is shown here.	Le fichier continue : seuls ses premiers {files} sur {bytes} sont affichés ici.
+settings		The first Game Boy's green screen (or the Internal Palette chosen in RetroArch's Core Options).	L'écran vert de la première Game Boy (ou la palette interne choisie dans les options du cœur de RetroArch).
+settings		The game panel's colours.	Les couleurs du panneau de jeu.
+settings		The game's own colours: brighter and stronger.	Les couleurs du jeu lui-même : plus vives et plus fortes.
+settings		The menu's theme.	Le thème du menu.
+settings		The most colourful of the game's own palettes.	La plus colorée des palettes du jeu.
+settings		This file is empty.	Ce fichier est vide.
+settings		This game's bottom screen cover	La pochette de l'écran du bas de ce jeu
+settings		This game's guide	Le guide de ce jeu
+settings		This game's top screen cover	La pochette de l'écran du haut de ce jeu
+settings		Top screen	Écran du haut
+settings		Top screen per system	Écran du haut par système
+settings		TwilightBoxart	TwilightBoxart
+settings		TwilightBoxart's cover.	La pochette de TwilightBoxart.
+settings		Twitch app's Client ID	Client ID de l'appli Twitch
+settings		Twitch app's Client Secret	Client Secret de l'appli Twitch
+settings		Whether Game Boy Color games get the colours of its screen, in the Gambatte emulator.	Si les jeux Game Boy Color prennent les couleurs de son écran, dans l'émulateur Gambatte.
+settings		Whether the time spent in apps (the Store, Activity, Banana Player, PortMaster and the other Store apps) counts as play time, in the menu and in Activity. Games and ports always count.	Si le temps passé dans les applis (la Boutique, Activité, Banana Player, PortMaster et les autres applis de la Boutique) compte comme temps de jeu, dans le menu et dans Activité. Les jeux et les ports comptent toujours.
+settings		Which cover the top screen shows for this game: the one Fetch artworks got, or libretro's, TwilightBoxart's or IGDB's. {value}	La pochette que l'écran du haut montre pour ce jeu : celle de Récupérer les illustrations, ou celle de libretro, de TwilightBoxart ou d'IGDB. {value}
+settings		Which cover this game's cartridge shows on the bottom screen: the one Fetch artworks got, or libretro's, TwilightBoxart's or IGDB's. {value}	La pochette que la cartouche de ce jeu montre sur l'écran du bas : celle de Récupérer les illustrations, ou celle de libretro, de TwilightBoxart ou d'IGDB. {value}
+settings		X and Y as printed.	X et Y comme imprimés.
+settings		X presses Y, Y presses X.	X appuie sur Y, Y appuie sur X.
+settings		Your retroachievements.org account, for achievements in every emulator. Type its name, then its password: the login is checked at once.	Votre compte retroachievements.org, pour les succès dans tous les émulateurs. Tapez son nom, puis son mot de passe : la connexion est vérifiée tout de suite.
+settings		libretro's cover.	La pochette de libretro.
+settings		{name} isn't text: it can't be read here.	{name} n'est pas du texte : il ne peut pas être lu ici.
+systems		Nintendo 3DS	Nintendo 3DS

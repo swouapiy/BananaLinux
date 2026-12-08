@@ -4,6 +4,7 @@
 // folders, names and art from an EmulationStation gamelist.xml when there is one (a card scraped on ROCKNIX keeps
 // its art) or from media/<kind>/<rom name>.png, and play counts, play time and favourites from Banana's own files.
 #include "parental.h"
+#include "boxart_pick.h"
 #include "../rnds/RndsUI.h"
 #include <ctime>
 #include <functional>
@@ -29,7 +30,9 @@ namespace banana
 		std::string developer, publisher, players, esrb;	// gamelist.xml's (the scrape's, from libretro's metadat)
 		std::string scraped;	// the title before the game page's own name (gamelist.xml's, or the file's)
 		std::string sort;		// the sort title, when it isn't the title (gamelist.xml's sortname, or the game page's)
-		std::string box, cart, label;
+		std::string box, cart, label;	// box: the top screen's cover
+		std::string boxBottom;			// the bottom screen's cover when a source was picked for either screen
+		bool topPicked = false, bottomPicked = false;	// a source's cover found for that screen (boxart_pick.h)
 		std::string marquee;	// the game's logo (media/marquee, gamelist.xml's <marquee>)
 		std::string toolIcon;	// a tool among the games (PICO-8's Splore), not a game: its icon, shown as an app's
 		int plays = 0;
@@ -90,7 +93,8 @@ namespace banana
 		const Game& gameAt(int game) const { return shelves[lib].games[game]; }
 		// after a game ran: one more play, its time, now as its last play; and its RetroAchievements progress when the
 		// emulator wrote it (unlocked total in /run/banana/ra-progress, docs/EMULATORS.md), achB 0 when it didn't
-		void recordPlay(int game, long seconds, int achA = -1, int achB = 0);
+		// countApps false: an app's play (playtime.h) not recorded (Settings > System > Apps in play time, #348)
+		void recordPlay(int game, long seconds, int achA = -1, int achB = 0, bool countApps = true);
 		std::function<void(const std::string&)> onCue;
 		bool twelveHour = false;
 		std::string dateFormat = "md";
@@ -167,6 +171,7 @@ namespace banana
 		struct Stat { int plays = 0; long seconds = 0; time_t last = 0; int achA = -1, achB = 0; };
 		std::map<std::string, Stat> stats;			// "<system>/<rel>"
 		std::map<std::string, Titles> titles;
+		boxart::Prefs artPrefs;				// which source's cover each screen shows (Settings > System > Box art)
 		std::set<std::string> matched;				// "<system>/<file name without .ext>": a cover picked by name (#28)		// "<system>/<rel>": the game page's name and sort title
 		int lib = 0, home = 0, launchGame = -1;
 		bool changed = false;

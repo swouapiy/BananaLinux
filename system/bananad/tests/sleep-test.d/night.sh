@@ -23,7 +23,7 @@ echo "night 2. the helper, the phases in seconds: wakes, asleep with the light a
 : > /data/banana/logs/night-test.txt
 echo "led_sleep = on" > /data/banana/bananad.conf
 start
-NT_STRESS=9 NT_EVERY=2 NT_SLEEP=3 NT_NOOFF=1 sh $NT run & NP=$!
+NT_STRESS=9 NT_EVERY=2 NT_SLEEP=3 NT_NOOFF=1 BANANAD_NAME=bananad-test sh $NT run & NP=$!
 # (the "RTC": each sleep woken by its alarm)
 for i in $(seq 400); do
     kill -0 $NP 2>/dev/null || break

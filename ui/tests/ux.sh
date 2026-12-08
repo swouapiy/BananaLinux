@@ -34,6 +34,9 @@ ux_check apps "press a: banana:bshare open"
 # START (y 328) the same colour as above it (y 300)
 ux_mean() { convert "$1" -crop "$(awk -v k=$ux_k -v y=$2 'BEGIN { printf "%dx%d+%d+%d", 100 * k, 4 * k, 270 * k, y * k }')" -format '%[fx:int(255*mean.r)] %[fx:int(255*mean.g)] %[fx:int(255*mean.b)]' info: 2>/dev/null; }
 [ "$(ux_mean "$OUT/$size-ux-row-first-bot.png" 328)" = "$(ux_mean "$OUT/$size-ux-row-first-bot.png" 300)" ] || { echo "FAIL $size: the plate's dark band runs into START"; fail=1; }
+# ...and its foot is one shade, the accent's own low as under Settings' picked row (#164: a straight dark band lay over
+# the curved shade there, which showed behind it): yellow's c98f12 at y 340
+[ "$(ux_mean "$OUT/$size-ux-row-first-bot.png" 340)" = "201 143 18" ] || { echo "FAIL $size: the plate's foot isn't the accent's low shade: $(ux_mean "$OUT/$size-ux-row-first-bot.png" 340)"; fail=1; }
 
 # the box art's frame (Pixel): it fits the picture (owner, 0.5.0: a square frame stood taller than a DS box): a tall
 # cover's frame top is elsewhere than a wide one's, and a game without one keeps the square
@@ -126,24 +129,97 @@ ux_run poweroff "home nds; press start; press y; press down; press down; press a
 [ "$(grep -c 'press a: settings result' "$OUT/$size-poweroff.log")" = 2 ] && grep -q 'press a: settings result 6' "$OUT/$size-poweroff.log" \
     || { echo "FAIL $size: Shut down: $(grep 'press a' "$OUT/$size-poweroff.log" | tr '\n' ' ')"; fail=1; }
 
+# two games whose names are the same once the brackets are off (#137: a game and its hack): each keeps its file's name;
+# a game whose name is its own keeps the tidy one
+echo x > "$UXFX/roms/gb/Pocket Peel [Hack v1.0].gb"
+ux_run same-names "lib gb 0; press x; press b; lib gb 1; press x; press b; lib gba 0; press x"
+ux_check same-names "game page title: Pocket Peel\$"
+ux_check same-names "game page title: Pocket Peel \[Hack v1.0\]\$"
+ux_check same-names "game page title: Orchard Tactics\$"
+rm -f "$UXFX/roms/gb/Pocket Peel [Hack v1.0].gb"
+echo x > "$UXFX/roms/gb/Pocket Peel (USA).gb"; mv "$UXFX/roms/gb/Pocket Peel.gb" "$UXFX/roms/gb/Pocket Peel (Europe).gb"
+ux_run same-names2 "lib gb 0; press x; press b; lib gb 1; press x"
+ux_check same-names2 "game page title: Pocket Peel (Europe)\$"
+ux_check same-names2 "game page title: Pocket Peel (USA)\$"
+rm -f "$UXFX/roms/gb/Pocket Peel (USA).gb"; mv "$UXFX/roms/gb/Pocket Peel (Europe).gb" "$UXFX/roms/gb/Pocket Peel.gb"
+# a program that ends (#228): a game's place in its library again, but an app with a tile of its own on the row (Files
+# here; Activity, the Store on the handheld) its tile, not a list of its one entry
+# (Home row > Apps: With the systems, Files a tile of its own on the row; in the Apps tile it comes back to that list)
+echo "apps_tile = off" >> "$UXFX/data/settings.conf"
+ux_run app-tile "homeid files"
+ux_app=$(sed -n 's/.*homeid files: tile //p' "$OUT/$size-app-tile.log")
+ux_run app-back "lib ${ux_app:-0} 0; ended 0; lib gba 0; ended 1"
+ux_check app-back "ended: view 0 sys ${ux_app:-x}\$"
+sed -i '/^apps_tile = off$/d' "$UXFX/data/settings.conf"
+ux_check app-back "ended: view 1 sys [0-9]*\$"
 # Delete game (X on a game, the page's last row): A asks, A again deletes. The game only: its save stays. With its
 # saves, states and art (Right): those go, and nothing else (another game's save, a BIOS of the same name, the other
 # DS games); the library is read again without it
 mkdir -p "$UXFX/saves/nds" "$UXFX/states/nds" "$UXFX/drastic/backup" "$UXFX/bios"
 for f in "saves/nds/Peel Quest.sav" "states/nds/Peel Quest.ml1" "drastic/backup/Peel Quest.dsv" "saves/nds/Peel Quest 2.sav" "bios/Peel Quest.bin" "saves/nds/Split Racers (USA).sav"; do echo x > "$UXFX/$f"; done
-D7="press down; press down; press down; press down; press down; press down; press down; press down; press down; press down;"  # (10 rows: + 3D resolution, + Timing, + DS CPU speed)
+D7="press down; press down; press down; press down; press down; press down; press down; press down; press down; press down; press down; press down; press down;"  # (13 rows: + 3D resolution, + Timing, + DS CPU speed, + Achievements, + Box art top / bottom screen)
 ux_run delete-keep "lib nds 3; press x; $D7 press a; press b; press b; lib nds 3; press x; $D7 press a; shot ux-delete-ask; press a; wait 300; shot ux-delete-done"
 [ ! -e "$UXFX/roms/nds/Split Racers (USA).nds" ] && [ -e "$UXFX/saves/nds/Split Racers (USA).sav" ] && [ -e "$UXFX/roms/nds/media/box/Split Racers (USA).png" ] \
     || { echo "FAIL $size: Delete game (the game only): $(ls "$UXFX/roms/nds" "$UXFX/saves/nds" | tr '\n' ' ')"; fail=1; }
 [ "$(grep -c '^banana-ui: deleted ' "$OUT/$size-delete-keep.log")" = 1 ] || { echo "FAIL $size: the first A deleted, or more than the ROM went"; fail=1; }
 ux_check delete-keep "deleted: nds's list again, 4 games"
+# (and not another system's game of the same name's: the Super Nintendo's "Peel Quest" keeps its save and state, in the
+# folders every system shares; nor those of a game whose name goes on from there in another system's folder)
+mkdir -p "$UXFX/saves/gba" "$UXFX/states"
+for f in "roms/snes/Peel Quest.sfc" "saves/Peel Quest.srm" "states/Peel Quest.state1" "roms/gb/Peel Quest.v2.gb" "saves/Peel Quest.v2.srm"; do echo x > "$UXFX/$f"; done
 ux_run delete-all "lib nds 2; press x; $D7 press right; press a; press a; wait 300"
 for f in "roms/nds/Peel Quest.nds" "saves/nds/Peel Quest.sav" "states/nds/Peel Quest.ml1" "drastic/backup/Peel Quest.dsv" "roms/nds/media/box/Peel Quest.png"; do
     [ -e "$UXFX/$f" ] && { echo "FAIL $size: Delete game left $f"; fail=1; }
 done
-for f in "saves/nds/Peel Quest 2.sav" "bios/Peel Quest.bin" "roms/nds/Banana Kart DS.nds" "roms/nds/media/box/Banana Kart DS.png"; do
+for f in "saves/nds/Peel Quest 2.sav" "bios/Peel Quest.bin" "roms/nds/Banana Kart DS.nds" "roms/nds/media/box/Banana Kart DS.png" \
+    "roms/snes/Peel Quest.sfc" "saves/Peel Quest.srm" "states/Peel Quest.state1" "saves/Peel Quest.v2.srm"; do
     [ -e "$UXFX/$f" ] || { echo "FAIL $size: Delete game took $f"; fail=1; }
 done
+rm -f "$UXFX/roms/snes/Peel Quest.sfc" "$UXFX/saves/Peel Quest.srm" "$UXFX/states/Peel Quest.state1" "$UXFX/roms/gb/Peel Quest.v2.gb" "$UXFX/saves/Peel Quest.v2.srm"
+# the other way round: a GBA game named as a DS game, deleted with its saves: its own save goes (saves/gba), the DS
+# game's stay (DraStic's newest one in drastic/backup, BananaDS's in saves/nds)
+for f in "roms/gba/Banana Kart DS.gba" "saves/gba/Banana Kart DS.srm" "drastic/backup/Banana Kart DS.dsv" "saves/nds/Banana Kart DS.sav"; do echo x > "$UXFX/$f"; done
+ux_run delete-gba "lib gba 0; press x; press up; press right; press a; press a; wait 300"
+for f in "roms/gba/Banana Kart DS.gba" "saves/gba/Banana Kart DS.srm"; do
+    [ -e "$UXFX/$f" ] && { echo "FAIL $size: Delete game (a GBA game named as a DS game) left $f"; fail=1; }
+done
+for f in "roms/nds/Banana Kart DS.nds" "drastic/backup/Banana Kart DS.dsv" "saves/nds/Banana Kart DS.sav"; do
+    [ -e "$UXFX/$f" ] || { echo "FAIL $size: Delete game (a GBA game named as a DS game) took the DS game's $f"; fail=1; }
+done
+rm -f "$UXFX/drastic/backup/Banana Kart DS.dsv" "$UXFX/saves/nds/Banana Kart DS.sav"
+# a game with ".." or "bios" in its name has its Delete row too (only a folder of that name is kept from it)
+echo x > "$UXFX/roms/gba/Biosphere.gba"; echo x > "$UXFX/roms/gba/Wait... What.gba"
+ux_run delete-names "lib gba 0; press x; press up; press a; press a; wait 300; lib gba 2; press x; press up; press a; press a; wait 300"
+for f in "roms/gba/Biosphere.gba" "roms/gba/Wait... What.gba"; do
+    [ -e "$UXFX/$f" ] && { echo "FAIL $size: no Delete for $f"; fail=1; rm -f "$UXFX/$f"; }
+done
+[ -e "$UXFX/roms/gba/Orchard Tactics.gba" ] && [ -e "$UXFX/roms/gba/Tiny Fruit Advance.gba" ] || { echo "FAIL $size: Delete game (names) took another game"; fail=1; }
+# Networks: a saved network with a password, and a nearer one of the same name with none. With both in reach the row is
+# the one with the password (A joins it with the saved password); with only the open one, A doesn't join it and the
+# saved password stays (it put an open network in its place, joined from then on wherever one of that name was)
+for twin in both only; do
+    UXD=$OUT/ux-wifi-twin-$twin-$size; rm -rf "$UXD"; cp -r "$UXFX/data" "$UXD"
+    printf 'network={\n\tssid="Cafe Free"\n\tkey_mgmt=NONE\n\tpriority=2\n}\nnetwork={\n\tssid="Banana Home"\n\tpsk="my-own-password"\n\tpriority=1\n}\n' > "$UXD/wifi.conf"
+    BANANA_WIFI="$HERE/tests/fake-wifi.sh" FAKE_WIFI_TWIN=$twin "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" \
+        --splash "$HERE/assets/splash" --banana "$HERE/assets/banana" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$UXFX/roms" --data "$UXD" \
+        --script "home nds; press start; row Wi-Fi network; press a; sleep 300; shot ux-wifi-twin-$twin; press a; sleep 200; shot ux-wifi-twin-$twin-a" 2> "$OUT/$size-wifi-twin-$twin.log"
+    grep -q 'psk="my-own-password"' "$UXD/wifi.conf" && ! grep -A2 'ssid="Banana Home"' "$UXD/wifi.conf" | grep -q 'key_mgmt=NONE' ||
+        { echo "FAIL $size: Networks ($twin): an open network of a saved one's name took the saved password's place: $(tr -d '\t' < "$UXD/wifi.conf" | tr '\n' ' ')"; fail=1; }
+done
+[ "$(sed -n 's/^[[:space:]]*ssid=//p' "$OUT/ux-wifi-twin-both-$size/wifi.conf" | head -n 1)" = '"Banana Home"' ] ||
+    { echo "FAIL $size: Networks (both): A didn't join the saved network (its block not moved first)"; fail=1; }
+[ "$(sed -n 's/^[[:space:]]*ssid=//p' "$OUT/ux-wifi-twin-only-$size/wifi.conf" | head -n 1)" = '"Cafe Free"' ] ||
+    { echo "FAIL $size: Networks (only the open one): wifi.conf was written"; fail=1; }
+# Networks: a new scan puts the networks in another order (a signal dropped): the cursor stays on its network, and Y
+# forgets that one, not the one that has its row now
+printf 'network={\n\tssid="Bravo"\n\tpsk="bravo-password"\n}\nnetwork={\n\tssid="Charlie"\n\tpsk="charlie-password"\n}\n' > "$OUT/ux-wifi-move.conf"
+rm -f "$OUT/ux-wifi-move.n"
+( UXD=$OUT/ux-wifi-data-$size; rm -rf "$UXD"; cp -r "$UXFX/data" "$UXD"; cp "$OUT/ux-wifi-move.conf" "$UXD/wifi.conf"
+  BANANA_WIFI="$HERE/tests/fake-wifi.sh" FAKE_WIFI_MOVE="$OUT/ux-wifi-move.n" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" \
+      --splash "$HERE/assets/splash" --banana "$HERE/assets/banana" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$UXFX/roms" --data "$UXD" \
+      --script "home nds; press start; row Wi-Fi network; press a; sleep 300; press down; sleep 300; shot ux-wifi-move1; wait 16000; sleep 300; shot ux-wifi-move2; press y" 2> "$OUT/$size-wifi-move.log"
+  grep -q 'ssid="Charlie"' "$UXD/wifi.conf" && ! grep -q 'ssid="Bravo"' "$UXD/wifi.conf" ) ||
+    { echo "FAIL $size: Networks: after a new scan Y forgot another network than the one selected ($(grep -c ssid= "$OUT/ux-wifi-data-$size/wifi.conf") left: $(sed -n 's/.*ssid="\(.*\)"/\1/p' "$OUT/ux-wifi-data-$size/wifi.conf" | tr '\n' ' '))"; fail=1; }
 
 # a card without roms/ports (#78: a deleted PortMaster folder once kept the menu from starting): the menu starts and
 # Ports is off the row; with Shown systems > Ports > Always its shelf is on it (one more tile), and opens empty; a
@@ -180,6 +256,26 @@ grep -q '^apps_tile = on$' "$UXFX/data/settings.conf" || { echo "FAIL $size: Hom
 set -- $(grep -o 'shown systems: [0-9]*' "$OUT/$size-appstile.log" | cut -d' ' -f3)
 [ $# -eq 2 ] && [ "$1" -gt "$2" ] || { echo "FAIL $size: Home row > Apps: the apps on the row didn't add tiles: $*"; fail=1; }
 
+# a second card that has PortMaster's entry too (#235: two PortMasters on the Ports shelf, the second one nothing took
+# away): the shelf has this card's PortMaster alone, and the second card's ports; with none on this card, the second
+# card's entry is the one
+UX2=$OUT/ux-sd2-$size; rm -rf "$UX2"; mkdir -p "$UX2/run/sd2" "$UX2/card/roms/ports"
+printf '#!/bin/bash\n' > "$UX2/card/roms/ports/PortMaster.sh"; printf '#!/bin/bash\n' > "$UX2/card/roms/ports/Cave Story.sh"
+echo "$UX2/card/roms" > "$UX2/run/sd2/roms"
+ux_run ports2 "games ports" BANANA_RUN="$UX2/run"
+ux_check ports2 'games ports: \[@sd2/Cave Story.sh\] \[PortMaster.sh\]$'
+mv "$UXP/PortMaster.sh" "$UXP/PortMaster.off"
+ux_run ports2-only "games ports" BANANA_RUN="$UX2/run"
+ux_check ports2-only 'games ports: \[@sd2/Cave Story.sh\] \[@sd2/PortMaster.sh\]$'
+mv "$UXP/PortMaster.off" "$UXP/PortMaster.sh"
+
+# the home row and a game list sound by touch as by button (#276: they were silent, Settings' rows weren't): a tap on
+# the next tile is the d-pad's scroll, on the tile under the cursor A's select, on the game A's chime; a tap that
+# changes nothing has no sound
+ux_run touchsound "home 0; touch 1 470 240; wait 600; touch 1 320 240; wait 600; touch 1 320 240; wait 600; touch 1 600 20"
+[ "$(sed -n 's/.*touch sound: //p' "$OUT/$size-touchsound.log" | tr '\n' ' ')" = "scroll select ready " ] \
+    || { echo "FAIL $size: the menu's sounds by touch: $(sed -n 's/.*touch sound: //p' "$OUT/$size-touchsound.log" | tr '\n' ' ')"; fail=1; }
+
 # System > Language (its first row) opens the list of languages; down twice and A on fi (after es) asks before
 # switching, No first: A keeps English; Yes (down, A) switches (the menu starts again: settings result 9, LANGUAGE)
 ux_run langask "home nds; press start; press r; press r; press r; press r; press r; press a; press right; shot ux-langlist; press down; press down; press a; shot ux-langask; press a"
@@ -207,10 +303,10 @@ ux_head() { convert "$1" -crop "$(awk -v k=$ux_k 'BEGIN { printf "%dx%d+%d+%d", 
 for s in sd-page hotkeys-sd-back ds-row sd-back; do ux_head "$OUT/$size-ux-$s-bot.png" "$OUT/$size-ux-$s-head.png"; done
 [ "$(ux_diff "$OUT/$size-ux-sd-page-head.png" "$OUT/$size-ux-hotkeys-sd-back-head.png")" = 0 ] || { echo "FAIL $size: B from SuperDrastic's hotkeys wasn't back on its Hotkeys row"; fail=1; }
 [ "$(ux_diff "$OUT/$size-ux-ds-row-head.png" "$OUT/$size-ux-sd-back-head.png")" = 0 ] || { echo "FAIL $size: B from SuperDrastic wasn't back on its row in Emulator configurations"; fail=1; }
-# X on a GBA game: its system page's rows for this game only, each "Same as system" first. Screen is the first (no core
+# X on a GBA game: its system page's rows for this game only, each "Same as system" first. Screen is the first after Achievements (no core
 # installed here, so no Emulator row): Right twice keeps "bottom" for this game in banana/ra-per-game-screen.conf,
 # as "gba/<ROM file name> = bottom" (what run-retroarch's pg and the menu's game start read)
-ux_run pg-ra "homeid gba; wait 2400; press a; wait 2400; press x; press right; press right"
+ux_run pg-ra "homeid gba; wait 2400; press a; wait 2400; press x; press down; press right; press right"
 grep -q '^gba/[^/]*\.gba = bottom$' "$UXFX/data/ra-per-game-screen.conf" 2>/dev/null || { echo "FAIL $size: a GBA game's own Screen wasn't kept: $(cat "$UXFX/data/ra-per-game-screen.conf" 2>/dev/null)"; fail=1; }
 rm -f "$UXFX/data/ra-per-game-screen.conf"
 # Other systems > Picture & sound opens its page (Shader first), B back on its row
@@ -545,3 +641,16 @@ for p in $(grep -l "TOGETHER_RUN=$TGA" /proc/[0-9]*/environ 2>/dev/null | cut -d
 tl=$(ux_std "$OUT/$size-ux-pc-time-dark-top.png" 60 16 440 24); tn=$(ux_std "$OUT/$size-ux-pc-time-none-top.png" 60 16 440 24)
 awk -v a="$tl" -v b="$tn" 'BEGIN { exit !(a != "" && b != "" && a > b + 0.05) }' ||
     { echo "FAIL $size: no play time pill in the default theme's status bar (its middle: $tl, with no limit $tn)"; fail=1; }
+
+# Chinese: a word's characters stand in the middle of the capitals beside them (#296: on the Latin baseline the
+# fallback font's characters sat 3 px high in a button, 5 on the Plus). The library's B button: the middle of Back's
+# two characters within 2 px (of 640x480) of the middle of the key cap beside them (3.5 before)
+ZHFX=$OUT/ux-zh-fixture-$size
+rm -rf "$ZHFX"; "$HERE/tests/fixture.sh" "$ZHFX" >/dev/null; echo "language = zh-cn" >> "$ZHFX/data/settings.conf"
+"$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --splash "$HERE/assets/splash" --banana "$HERE/assets/banana" \
+    --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$ZHFX/roms" --data "$ZHFX/data" \
+    --script "lib nds 0; wait 2400; shot ux-zh-lib" 2> "$OUT/$size-zh.log" || { echo "FAIL $size: banana-ui (Chinese) exited $?"; fail=1; }
+ux_mid() { convert "$1" -crop "$(awk -v k=$ux_k -v w=$2 -v x=$3 'BEGIN { printf "%dx%d+%d+%d", w * k, 30 * k, x * k, 428 * k }')" +repage -threshold 78% -trim -format '%[fx:page.y+h/2]' info: 2>/dev/null; }
+zh_word=$(ux_mid "$OUT/$size-ux-zh-lib-bot.png" 46 62); zh_cap=$(ux_mid "$OUT/$size-ux-zh-lib-bot.png" 20 34)
+awk -v a="$zh_word" -v b="$zh_cap" -v k=$ux_k 'BEGIN { d = a - b; if (d < 0) d = -d; exit !(a != "" && b != "" && d <= 2 * k) }' \
+    || { echo "FAIL $size: Chinese text isn't in the middle of its button (the word's middle at $zh_word, the key cap's at $zh_cap)"; fail=1; }

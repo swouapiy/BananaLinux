@@ -30,7 +30,7 @@ namespace banana
 		// one key held down (true) or let go (false), by itself: PPSSPP's fast-forward lasts while its key is held
 		void hold(int code, bool down);
 		void close();
-		static const int KEY_HOLD_MS = 50;	// (three frames at 60 Hz, two and a half at 50: every core sees it)
+		static constexpr int KEY_HOLD_MS = 50;	// (constexpr: an -O0 or sanitizer build didn't link; three frames at 60 Hz, two and a half at 50: every core sees it)
 	private:
 		struct Pending { int code; bool shift; };
 		void emit(int code, int value);
