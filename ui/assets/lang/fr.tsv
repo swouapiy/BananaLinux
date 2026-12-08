@@ -3413,3 +3413,5 @@ settings		Your retroachievements.org account, for achievements in every emulator
 settings		libretro's cover.	La pochette de libretro.
 settings		{name} isn't text: it can't be read here.	{name} n'est pas du texte : il ne peut pas être lu ici.
 systems		Nintendo 3DS	Nintendo 3DS
+settings		Hold back	Maintenir Retour
+settings		In every game and app: held for a second, the game saves where it is (when its emulator can) and quits to the menu.	Dans chaque jeu et application : maintenu une seconde, le jeu sauvegarde là où il en est (si son émulateur le peut) et revient au menu.

@@ -3337,6 +3337,7 @@ int main(int argc, char** argv)
 		// much longer before it saw it
 		const int pidFd = (int)syscall(SYS_pidfd_open, pid, 0);
 		bool linkSeen = false, pipeWarned = false;
+		double backDownMs = 0;	// (the back button pressed in the game: a tap or a hold)
 		for (;;)
 		{
 			pid_t w = waitpid(pid, &status, WNOHANG);
@@ -3450,7 +3451,18 @@ int main(int argc, char** argv)
 					input.read(fds[i].fd, [&](const InputEvent& ev)
 					{
 						// the buttons are the game's; F and a Companion button (the back button's job by default) also
-						// switch the panel between its menu and the companion
+						// switch the panel between its menu and the companion. The back button's on its release, and
+						// only when let go within a second: held longer, bananad saves and quits the game (BACK_HOLD)
+						if (ev.code == BTN_Z && (ev.type == InputEvent::PRESS || ev.type == InputEvent::RELEASE))
+						{
+							if (ev.type == InputEvent::PRESS) { backDownMs = nowMs(); return; }
+							const bool tap = backDownMs > 0 && nowMs() - backDownMs < 1000;
+							backDownMs = 0;
+							if (!tap) return;
+							std::lock_guard<std::mutex> l(worker.uiLock);
+							if (settingsView.gameButton(ev.code, nowMs())) want = true;
+							return;
+						}
 						if (ev.type == InputEvent::PRESS)
 						{
 							std::lock_guard<std::mutex> l(worker.uiLock);
