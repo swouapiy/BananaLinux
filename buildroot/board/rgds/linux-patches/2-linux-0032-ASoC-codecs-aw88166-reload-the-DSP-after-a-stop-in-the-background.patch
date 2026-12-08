@@ -16,25 +16,25 @@ so no I2C runs once the bus sleeps.
 ---
 --- a/sound/soc/codecs/aw88166.c
 +++ b/sound/soc/codecs/aw88166.c
-@@ -37,6 +37,8 @@
+@@ -27,6 +27,8 @@
+ 	struct gpio_desc *reset_gpio;
+ 	struct delayed_work start_work;
  	struct delayed_work fw_work;
- 	unsigned int clk_waits;	/* start_work passes spent waiting for the I2S clock */
- 	bool playing;		/* between the playback widget's PRE_PMU and POST_PMD */
 +	struct work_struct stop_work;	/* a stop's DSP reload and power-down, after POST_PMD */
 +	bool reload_pending;	/* stopped with SYSINT set: the DSP reload still to do (under lock) */
  	unsigned int fw_retries;
  	struct regmap *regmap;
  	struct aw_container *aw_cfg;
-@@ -1212,6 +1214,8 @@
- out:
+@@ -1208,6 +1210,8 @@
+ 	aw88166_start_pa(aw88166);
  	mutex_unlock(&aw88166->lock);
  }
 +
 +static void aw88166_finish_pending_stop(struct aw88166 *aw88166);
  
- static void aw88166_start(struct aw88166 *aw88166, bool sync_start)
- {
-@@ -1223,6 +1227,7 @@
+ /*
+  * The PA's PLL locks to the I2S bit clock, which the CPU DAI only drives once
+@@ -1242,6 +1246,7 @@
  	if (aw88166->aw_pa->status == AW88166_DEV_PW_ON)
  		return;
  
@@ -42,7 +42,7 @@ so no I2C runs once the bus sleeps.
  	ret = aw88166_dev_fw_update(aw88166, AW88166_DSP_FW_UPDATE_OFF, aw88166->phase_sync);
  	if (ret) {
  		dev_err(aw88166->aw_pa->dev, "fw update failed\n");
-@@ -1252,17 +1257,40 @@
+@@ -1267,17 +1272,40 @@
  	return 0;
  }
  
@@ -85,7 +85,7 @@ so no I2C runs once the bus sleeps.
  	}
  
  	aw_dev->status = AW88166_DEV_PW_OFF;
-@@ -1279,18 +1307,36 @@
+@@ -1294,18 +1322,36 @@
  
  	aw_dev_amppd(aw_dev, true);
  
@@ -126,10 +126,10 @@ so no I2C runs once the bus sleeps.
 +	mutex_unlock(&aw88166->lock);
 +}
 +
- static struct snd_soc_dai_driver aw88166_dai[] = {
- 	{
- 		.name = "aw88166-aif",
-@@ -1459,6 +1505,7 @@
+ /* atomic context: only the flags, and the start queued once the clock runs */
+ static int aw88166_dai_trigger(struct snd_pcm_substream *substream, int cmd,
+ 			       struct snd_soc_dai *dai)
+@@ -1516,6 +1562,7 @@
  	}
  
  	if (aw88166->aw_pa->status) {
@@ -137,10 +137,10 @@ so no I2C runs once the bus sleeps.
  		aw88166_stop(aw88166->aw_pa);
  		aw88166_start(aw88166, AW88166_SYNC_START);
  	}
-@@ -1690,7 +1737,22 @@
- 	case SND_SOC_DAPM_POST_PMD:
- 		aw88166->playing = false;	/* (a start still waiting for the clock gives up) */
- 		cancel_delayed_work(&aw88166->start_work);
+@@ -1752,7 +1799,22 @@
+ 		/* a start still queued or retrying must not power the PA on after the stop */
+ 		cancel_delayed_work_sync(&aw88166->start_work);
+ 		mutex_lock(&aw88166->lock);
 -		aw88166_stop(aw88166->aw_pa);
 +		/*
 +		 * The amplifier silent and off here; its DSP reload and power-down
@@ -158,10 +158,10 @@ so no I2C runs once the bus sleeps.
 +			queue_work(system_dfl_wq, &aw88166->stop_work);
 +			break;
 +		}
+ 		mutex_unlock(&aw88166->lock);
  		break;
  	default:
- 		break;
-@@ -1743,6 +1805,7 @@
+@@ -1805,6 +1867,7 @@
  	int ret;
  
  	INIT_DELAYED_WORK(&aw88166->start_work, aw88166_startup_work);
@@ -169,7 +169,7 @@ so no I2C runs once the bus sleeps.
  	INIT_DELAYED_WORK(&aw88166->fw_work, aw88166_fw_work);
  
  	ret = aw88166_request_firmware_file(aw88166);
-@@ -1769,11 +1832,22 @@
+@@ -1831,11 +1894,22 @@
  
  	cancel_delayed_work_sync(&aw88166->fw_work);
  	cancel_delayed_work_sync(&aw88166->start_work);
