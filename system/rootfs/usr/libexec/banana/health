@@ -40,7 +40,7 @@ has() {
             set -- ${rest#*=}
             i=$(($# - n / 64))
             [ $i -ge 1 ] || continue
-            eval "w=\${$i}"
+            w=; eval "w=\${$i}"
             [ $(((0x$w >> (n % 64)) & 1)) = 1 ] && exit 0
         done
         exit 1
