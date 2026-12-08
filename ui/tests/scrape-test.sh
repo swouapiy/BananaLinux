@@ -32,8 +32,9 @@ run() {
 colour() {
     [ -f "$1" ] || { echo none; return; }
     python3 -I - "$1" <<'EOF'
-import subprocess, sys
-o = subprocess.run(['magick', sys.argv[1], '-resize', '1x1!', '-depth', '8', 'rgb:-'], capture_output=True).stdout
+import shutil, subprocess, sys
+# (ImageMagick 7's magick, else 6's convert: CI's Ubuntu has only that)
+o = subprocess.run([shutil.which('magick') or 'convert', sys.argv[1], '-resize', '1x1!', '-depth', '8', 'rgb:-'], capture_output=True).stdout
 print('?' if len(o) < 3 else 'rgb'[max(range(3), key=lambda i: o[i])])
 EOF
 }

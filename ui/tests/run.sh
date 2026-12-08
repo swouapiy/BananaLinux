@@ -528,8 +528,9 @@ for size in 640x480 1024x768; do
     FA=$OUT/fixture-art; "$HERE/tests/fixture.sh" "$FA" >/dev/null; mkdir -p "$FA/roms/snes/media/box-igdb"
     convert -size 420x380 xc:'#00e8e8' "$FA/roms/snes/media/box-igdb/Super Smoothie World.png"
     cyan() { python3 -I - "$1" <<'PY'
-import subprocess, sys
-o = subprocess.run(['magick', sys.argv[1], '-depth', '8', 'rgb:-'], capture_output=True).stdout
+import shutil, subprocess, sys
+# (ImageMagick 7's magick, else 6's convert: CI's Ubuntu has only that)
+o = subprocess.run([shutil.which('magick') or 'convert', sys.argv[1], '-depth', '8', 'rgb:-'], capture_output=True).stdout
 print(sum(1 for i in range(0, len(o) - 2, 3) if o[i] < 60 and o[i + 1] > 180 and o[i + 2] > 180))
 PY
     }
