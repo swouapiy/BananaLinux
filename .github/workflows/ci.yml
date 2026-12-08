@@ -115,7 +115,8 @@ jobs:
       - name: Shell scripts (ShellCheck's warnings)
         run: |
           shellcheck --version
-          for f in system/rootfs/etc/init.d/* system/rootfs/usr/bin/* system/rootfs/usr/libexec/banana/* system/rootfs/etc/banana/sleep.d/* buildroot/board/rgds/*.sh tools/*.sh; do
+          for f in system/rootfs/etc/init.d/* system/rootfs/usr/bin/* system/rootfs/usr/libexec/banana/* system/rootfs/usr/libexec/banana/pico8-bin/* system/rootfs/etc/banana/sleep.d/* buildroot/board/rgds/*.sh tools/*.sh; do
+            [ -f "$f" ] || continue
             case "$(head -n 1 "$f")" in '#!'*python*) continue;; esac
             echo "$f"
           done | xargs shellcheck -s dash -S warning -e SC2046,SC2034,SC2164,SC2155,SC1007,SC2088,SC2125,SC2209
