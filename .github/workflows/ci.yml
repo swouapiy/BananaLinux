@@ -76,6 +76,9 @@ jobs:
       # engine.test.js compares its pictures with banana-ui's and warns when it was built from other sources
       - name: Theme Studio (expressions, the browser's engine against banana-ui, the preview server, Chrome, Firefox, the schema)
         run: make theme-studio
+        # fork test line only (user's OK, 2026-12-08): the engine is upstream's and doesn't draw our logos/Glass/Plaza yet;
+        # reported, not blocking, until tools/theme-studio's engine is ported
+        continue-on-error: true
       - name: banana-ui with ALSA
         run: make -C ui clean && make -C ui
       - name: bananad (native and aarch64)
