@@ -28,6 +28,17 @@ ini_set() {
         END { if (!seen) print s; if (!done) print k " = " v }' $INI > $INI.new && mv $INI.new $INI
 }
 
+# the Mali-G52's lighter settings (as ROCKNIX's RK3566 ones): no anisotropic filtering (memory bandwidth, its weak
+# point), curves at low quality, textures rehashed less often. Given once to a memory stick made before them (a marker
+# beside ppsspp.ini); a change in PPSSPP's menu afterwards is kept.
+TUNE=$S/.banana-tune
+if [ "$(cat $TUNE 2>/dev/null)" != 1 ]; then
+    ini_set Graphics AnisotropyLevel 0
+    ini_set Graphics SplineBezierQuality 0
+    ini_set Graphics TextureBackoffCache True
+    echo 1 > $TUNE
+fi
+
 # controls_key <hotkey> <mapping>: a mapping added to one of controls.ini's lines (PPSSPP keeps a list, comma-separated)
 CTL=$S/controls.ini
 controls_key() {
