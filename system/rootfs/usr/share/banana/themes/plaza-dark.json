@@ -1,4 +1,5 @@
 {
+  // where Parental controls' play time left goes (the menu's pill, with a daily limit): between the clock and Wi-Fi
   "timeLeft": { "x": 440, "y": 18 },
   // Plaza dark: bright tiles on soft stripes and dots, the systems in a grid you zoom with L and R, every button on
   // the bottom screen. Plaza dark is the same in the evening's colours: tools/plaza-theme/make.py writes it from this
@@ -148,8 +149,8 @@
             { "type": "text", "w": 20, "y": 1, "align": "center", "text": "R", "font": "nunito-black", "size": 12, "color": "=chipInk" } ] } ] }
       ]
     },
-    // the top screen's bar: the date on the left, the time in the middle, Wi-Fi and the battery on the right (the
-    // play time left, Parental controls': the menu's own pill, at "timeLeft", between the time and Wi-Fi)
+    // the top screen's bar: the date on the left, the time in the middle; the play time left (Parental controls),
+    // Wi-Fi and the battery on the right
     "status": {
       "type": "group", "x": 0, "y": 0, "w": 640, "h": 36,
       "children": [

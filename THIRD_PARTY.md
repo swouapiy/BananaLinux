@@ -4,7 +4,8 @@ Banana's own code (ui/src, system/, buildroot/package, tools/) is under the MIT 
 
 | What | Where | From | License |
 |---|---|---|---|
-| ROCKNIXDS Pixel's engine (RndsRaster, RndsUI) and its theme assets (icons, sounds, Pixelify Sans) | ui/rnds, ui/assets/rnds | [ROCKNIXDS](https://github.com/JorreFog/ROCKNIXDS), imported by tools/import-rnds.sh | MIT; Pixelify Sans: SIL OFL 1.1 (fonts/OFL.txt), modified for Banana: Cyrillic О and П mapped to its O and Π glyphs (it had no others for them); console icons: BenJelter's Console Icon Pack (see systems.cfg) |
+| ROCKNIXDS Pixel's engine (RndsRaster, RndsUI) and its theme assets (icons, sounds, Pixelify Sans) | ui/rnds, ui/assets/rnds | [ROCKNIXDS](https://github.com/Bananalinux/ROCKNIXDS), imported by tools/import-rnds.sh | MIT; Pixelify Sans: SIL OFL 1.1 (fonts/OFL.txt), modified for Banana: Cyrillic О and П mapped to its O and Π glyphs (it had no others for them); console icons: BenJelter's Console Icon Pack (see systems.cfg) |
+| M PLUS Rounded 1c Medium, the Store's typeface in its 3DS and DSi styles | buildroot/patches/rocknixds-store/0007 (src/nfont_data.h) | [google/fonts](https://github.com/google/fonts/tree/main/ofl/mplusrounded1c), baked by the patch's tools/make-nfont.py | SIL OFL 1.1 (src/OFL-MPLUSRounded.txt in the patch) |
 | Bistro's pictures (Kenney's Food Kit renders, some tinted or heaped by tools/bake.py; the customers' bubbles from Kenney's Emotes Pack), its title font (Kenney Future) and its sounds (Kenney's Interface Sounds), baked into its headers | store/apps/bistro/bistro-assets.h, bistro-sounds.h | [Kenney](https://kenney.nl): Food Kit 2.0, UI Pack, Interface Sounds, Emotes Pack (OpenGameArt's copies) | CC0 1.0 |
 | Bistro's music ("Catchy Swing", a 60 s loop, as 4-bit ADPCM) | store/apps/bistro/bistro-sounds.h | Doge, [OpenGameArt](https://opengameart.org/content/catchy-swing) | CC0 1.0 |
 | Inter (the Carts theme's typeface; also Bistro's small text) | ui/assets/banana/fonts | [rsms/inter](https://github.com/rsms/inter) v4.1 | SIL OFL 1.1 (fonts/Inter-LICENSE.txt) |
@@ -18,15 +19,21 @@ Banana's own code (ui/src, system/, buildroot/package, tools/) is under the MIT 
 | The Italian translation | ui/assets/lang/it.tsv | by Olympicus | given to BananaOS by its translator |
 | The Finnish translation | ui/assets/lang/fi.tsv | by HANHITSI | given to BananaOS by its translator |
 | The Spanish translation | ui/assets/lang/es.tsv | by Pixelado Dev | given to BananaOS by its translator |
+| The Brazilian Portuguese translation | ui/assets/lang/pt-br.tsv | by marlupatrocinio | given to BananaOS by its translator |
+| The Traditional Chinese translation | ui/assets/lang/zh-hant.tsv | by Majirefy and Zhimiao | given to BananaOS by its translators |
 | The BananaUI banana mark (redrawn as pixel art by tools/make-pixel-banana.py) | ui/assets/banana, the logo and boot animation | [JorreFog/helios](https://github.com/JorreFog/helios) app/src/main/res/drawable-nodpi/banana_mark.png | the same author's |
 | DraStic settings and button map for the RG DS | buildroot/board/rgds/drastic.cfg | ROCKNIX drastic-sa (config/RK3566/drastic.cfg.rgds) | GPL-2.0 (ROCKNIX) |
-| stb_image, stb_image_write | ui/third_party | [nothings/stb](https://github.com/nothings/stb) | public domain / MIT |
+| stb_truetype (v1.28; Activity's CJK fallback, #405) | store/apps/activity | [nothings/stb](https://github.com/nothings/stb) | public domain / MIT |
+| stb_image, stb_image_write | ui/third_party, store/apps/randomizer | [nothings/stb](https://github.com/nothings/stb) | public domain / MIT |
+| QR Code generator (the pairing screen's QR code) | ui/src/qr | [nayuki/QR-Code-generator](https://github.com/nayuki/QR-Code-generator) v1.8.0, unchanged (ui/src/qr/UPSTREAM) | MIT |
 | rcheevos' rhash (identifies a game's file for the Achievements page), unmodified, only the hashing parts | ui/third_party/rcheevos | [RetroAchievements/rcheevos](https://github.com/RetroAchievements/rcheevos) v12.5.0 | MIT (rcheevos/LICENSE); its md5.c: zlib-style licence (L. Peter Deutsch, Aladdin Enterprises, in the file); its aes.c: tiny-AES-c, the Unlicense |
 | Kernel patches, RG DS and RG DS Plus device trees, kernel config, U-Boot patches | buildroot/board/rgds | [ROCKNIX](https://github.com/ROCKNIX/distribution), pinned in board/rgds/ROCKNIX | GPL-2.0 |
 | Generic DSI panel driver | buildroot/board/rgds/kernel/panel-generic-dsi.c | ROCKNIX (stolen/overlay_server) | GPL-2.0 |
 | ROCKNIX joypad driver | buildroot/board/rgds/kernel/rocknix-* | [hackbar/rocknix-joypad](https://github.com/hackbar/rocknix-joypad) | GPL-2.0-or-later |
 | RK3568 TF-A (BL31) | buildroot/board/rgds/rkbin | [rockchip-linux/rkbin](https://github.com/rockchip-linux/rkbin) | Rockchip's binary license (rkbin/LICENSE) |
 | Nintendo DS cheat files (Action Replay codes, for BananaDS) | buildroot/package/libretro-cheats-nds (tarball) | [libretro/libretro-database](https://github.com/libretro/libretro-database) cht/Nintendo - Nintendo DS at 12c21cf | CC BY-SA 4.0 |
+
+Randomizer's baked glyphs (`store/apps/randomizer/randomizer-font.h`) are Pixelify Sans (SIL OFL 1.1), generated from `ui/assets/rnds/fonts` by Activity's `tools/make-font.py`; its `stb_image.h` is a copy of `ui/third_party/stb_image.h`. The die shelf icon is Banana's own drawing (`store/apps/randomizer/tools/make-icon.py`).
 
 Bshare (`ui/src/bshare.cpp`, `ui/src/settings_bshare.cpp`) is Banana's own code: it speaks the open protocol of
 [LocalSend](https://localsend.org), the free and open-source app by Tien Do Nam and its contributors, as documented in

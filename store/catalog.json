@@ -101,7 +101,9 @@
     "entry": "GBADS.sh",
     "launch": "launch.sh",
     "ports": false,
-    "media": {"image": "images/icon.png"}
+    "media": {
+     "image": "images/icon.png"
+    }
    }
   },
   {
@@ -321,13 +323,14 @@
    "players": "1",
    "releasedate": "20261114T000000",
    "accent": "#2a7d46",
-   "summary": "PSP games with Vulkan on the RG DS Plus: PPSSPP, ready to play.",
-   "description": "A ready-to-play PPSSPP for the RG DS Plus: the buttons mapped, the game on the screen you choose (top or bottom) with the other one switched off, Select + Menu quits and Select + Up / Down sets the brightness. Tekken 6 plays at 60 FPS at twice the PSP's resolution. Put games in roms/psp on the card (the banana share's roms\\psp folder). While a game runs, it uses the Mali Vulkan driver it brings with it in place of the system's Panfrost driver, and gives Panfrost back when you quit; that driver is made for BananaOS's kernel, so after a BananaOS update that changes the kernel it says so and won't start until it gets a new version. Its settings and saves stay in banana/easypsp/userdata, also when the app is removed. RG DS Plus only. Made by artmanul7 (free software, GPL-2.0 or later; the Mali driver is ARM's own); it updates itself too (Settings > System > EasyPSP), and the Store follows its releases.",
+   "summary": "PSP games with Vulkan on the RG DS and RG DS Plus: PPSSPP, ready to play.",
+   "description": "A ready-to-play PPSSPP for the RG DS and RG DS Plus: the buttons mapped, the game on the screen you choose (top or bottom) with the other one switched off, Select + Menu quits and Select + Up / Down sets the brightness. Tekken 6 plays at 60 FPS at twice the PSP's resolution on the RG DS Plus; on the RG DS its menus are made smaller to fit the 640x480 screens. Put games in roms/psp on the card (the banana share's roms\\psp folder). While a game runs, it uses the Mali Vulkan driver it brings with it in place of the system's Panfrost driver, and gives Panfrost back when you quit; that driver is made for BananaOS's kernel, so after a BananaOS update that changes the kernel it says so and won't start until it gets a new version. Its settings and saves stay in banana/easypsp/userdata, also when the app is removed. Made by artmanul7 (free software, GPL-2.0 or later; the Mali driver is ARM's own); it updates itself too (Settings > System > EasyPSP), and the Store follows its releases.",
    "icon": "apps/easypsp/icon.png",
    "screenshots": [
     "apps/easypsp/screen.png"
    ],
    "devices": [
+    "rgds",
     "rgds-plus"
    ],
    "requires": {
@@ -420,7 +423,7 @@
     "dir": "/usr/share/banana/apps/bank"
    },
    "release": {
-    "github": "JorreFog/ROCKNIXDS",
+    "github": "Bananalinux/ROCKNIXDS",
     "tag_prefix": "bank-v",
     "asset": "rocknixds-bank-{version}-aarch64.tar.gz"
    },
@@ -495,23 +498,26 @@
     "rgds-plus"
    ],
    "requires": {
-    "bananaos": "0.5.4.1"
+    "bananaos": "0.6.0"
    },
    "release": {
-    "github": "JorreFog/pocket-native",
-    "tag_prefix": "pocketnative-v",
-    "asset": "pocket-native-bananaos-{version}-aarch64.zip"
+    "github": "whovian64/pocket-native",
+    "tag_prefix": "v",
+    "asset": "pocket-native-kit-{version}.zip"
    },
    "package": {
-    "root": "pocket-native",
+    "root": ".",
     "dest": "/storage/.config/rocknixds/pocketnative",
     "check": "pocket-native",
-    "executable": [
-     "pocket-native",
-     "power.sh"
-    ],
-    "version_file": "VERSION",
-    "version_match": "([0-9][0-9.]*)"
+    "setup": [
+     "/bin/sh",
+     "-c",
+     "set -eu; pkg=$1 dest=$2 ver=$3; src=\"$pkg/pocket-native-kit-$ver\"; [ -d \"$src\" ] || src=$pkg; [ -f \"$src/bin/aarch64/pocket-native\" ] && [ -f \"$src/scripts/device/power.sh\" ] && [ -d \"$src/titles\" ] || { echo 'Package incomplete'; exit 1; }; new=\"$dest.new\" old=\"$dest.old\"; rm -rf \"$new\" \"$old\"; trap 'rm -rf \"$new\"' EXIT; mkdir -p \"$new/titles\"; cp \"$src/bin/aarch64/pocket-native\" \"$new/pocket-native\"; cp \"$src/scripts/device/power.sh\" \"$new/power.sh\"; for p in \"$src\"/titles/*/profile.toml; do [ -f \"$p\" ] || continue; tid=${p%/*}; tid=${tid##*/}; mkdir -p \"$new/titles/$tid\"; cp \"$p\" \"$new/titles/$tid/profile.toml\"; done; for f in bin/aarch64/THIRD_PARTY_LICENSES.txt LICENSE CREDITS.md assets/fonts/OFL.txt; do [ ! -f \"$src/$f\" ] || cp \"$src/$f\" \"$new/\"; done; printf '%s\\n' \"$ver\" > \"$new/VERSION\"; chmod 0755 \"$new/pocket-native\" \"$new/power.sh\"; if [ -d \"$dest\" ]; then mv \"$dest\" \"$old\"; if ! mv \"$new\" \"$dest\"; then mv \"$old\" \"$dest\" 2>/dev/null || true; exit 1; fi; rm -rf \"$old\"; else mv \"$new\" \"$dest\"; fi; trap - EXIT",
+     "sh",
+     "{package}",
+     "{dest}",
+     "{version}"
+    ]
    }
   },
   {
@@ -522,7 +528,7 @@
    "developer": "PokeDaisy",
    "genre": "Emulator",
    "players": "1",
-   "releasedate": "20261126T000000",
+   "releasedate": "20261202T000000",
    "accent": "#e0a526",
    "summary": "Pokémon games from Game Boy to DS with a companion: party, Pokédex, routes and more beside the game.",
    "description": "An emulator made for the Pokémon games (Game Boy, Game Boy Color, Game Boy Advance and DS) with a companion beside the game: your party and its stats, the Pokédex, what can be caught on the route you're on, type match-ups in battle. It lists the Pokémon games in your roms/gb, gbc, gba and nds folders by itself (and its own folder, /data/apps/pokedaisy/roms). The Menu button opens its menu, where you quit. Its saves are its own (in /data/apps/pokedaisy, with its states and settings; removing it leaves them): they are not the saves the other emulators keep, copy a .sav in to carry on with a game. It runs on the top screen. Made by the PokeDaisy team (pokedaisy.com, free software, GPL-3.0); the Store follows its releases.",
@@ -538,10 +544,10 @@
     "bananaos": "0.5.4.1"
    },
    "release": {
-    "url": "https://pokedaisy.com/dl/v1.6.2.2/pokedaisy-portmaster-aarch64.zip",
-    "version": "1.6.2.2",
-    "sha256": "6fda4a7a5b8af3e61a2f2ad085d7370c9c1e15dcb4d5d775362d065dbad8da67",
-    "size": 15303993
+    "url": "https://pokedaisy.com/dl/v1.7.0/pokedaisy-portmaster-aarch64.zip",
+    "version": "1.7.0",
+    "sha256": "6d1edd72c1cb90baf816316e6ecdcbec5430da2e2816f72a99077ec5753771a5",
+    "size": 16073364
    },
    "package": {
     "root": "pokedaisy-portmaster-aarch64/pokedaisy",
@@ -608,6 +614,58 @@
     "entry": "PortMaster.sh",
     "launch": "PortMaster.sh",
     "ports": false
+   }
+  },
+  {
+   "id": "bilinana",
+   "name": "Bilinana",
+   "tile": "Bilinana",
+   "kind": "app",
+   "developer": "Majirefy",
+   "genre": "Media",
+   "players": "1",
+   "releasedate": "20261205T200000",
+   "accent": "#FB7299",
+   "summary": "Bilibili on both screens: video on top, touch UI and comments below.",
+   "description": "A native dual-screen Bilibili client for BananaOS on the RG DS Plus. The top screen plays the video and shows the selected video's info; the bottom screen has the feed, search, comments, history, favourites and a touch control panel. The 1.1 UI is GPU-composited: cached top/cards/chrome/comment layers are blended on the bottom EGL/GBM surface and the two panel flips are batched, while a complete software fallback is retained. Sign in by QR code to sync your account. Comments support finger scrolling, expanding replies and loading more pages. Built-in libmpv with software decoding; 720p AVC playback is the recommended mode on current BananaOS kernels. Requires an internet connection for Bilibili. Video and danmaku stay local to the app folder, and data/cache are kept across updates.",
+   "icon": "apps/bilinana/icon.png",
+   "screenshots": [
+    "apps/bilinana/screen-home.png",
+    "apps/bilinana/screen-player.png",
+    "apps/bilinana/screen-settings.png"
+   ],
+   "devices": [
+    "rgds-plus"
+   ],
+   "release": {
+    "github": "Majirefy/Bilinana",
+    "tag_prefix": "v",
+    "asset": "Bilinana-{version}-aarch64.zip"
+   },
+   "package": {
+    "root": "Bilinana",
+    "dest": "/storage/.config/rocknixds/bilinana",
+    "check": "bin/bilinana",
+    "keep": [
+     "data",
+     "cache"
+    ],
+    "executable": [
+     "launch.sh",
+     "bin/bilinana"
+    ],
+    "version_file": "VERSION",
+    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)"
+   },
+   "menu": {
+    "system": "bilinana",
+    "folder": "/storage/.config/rocknixds/apps/bilinana",
+    "entry": "Bilinana.sh",
+    "launch": "launch.sh",
+    "ports": false,
+    "media": {
+     "image": "assets/icon-256.png"
+    }
    }
   }
  ]

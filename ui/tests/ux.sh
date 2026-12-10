@@ -325,7 +325,7 @@ ux_run splash-b "splash ux-boot-word 700"
 # (the RG DS Plus adds a note to the Shader rows); "helpcheck" lays each out as the panel does
 HCFX=$OUT/ux-help-fixture-$size
 rm -rf "$HCFX"; "$HERE/tests/fixture.sh" "$HCFX" >/dev/null
-for hl in en zh-cn ru it fi fr; do
+for hl in en zh-cn zh-hant ru it fi pt-br fr; do
     for he in superdrastic bananads; do
         for hb in rgds rgds-plus; do
             touch "$HCFX/data/settings.conf"; sed -i '/^language\b/d; /^nds_emulator\b/d' "$HCFX/data/settings.conf"
@@ -338,6 +338,43 @@ for hl in en zh-cn ru it fi fr; do
             hc=$(sed -n 's/.*helpcheck: \([0-9]*\) texts/\1/p' "$OUT/$size-$hn.log")
             [ "${hc:-0}" -ge 100 ] || { echo "FAIL $size ($hn): helpcheck checked ${hc:-no} texts"; fail=1; }
             grep 'helpcheck .*OVERFLOW' "$OUT/$size-$hn.log" | sed "s/^banana-ui: helpcheck /FAIL $size ($hn): help text too long: /" | grep . && fail=1
+        done
+    done
+done
+# the Home server's Server row says what its paired server's certificate is checked against, a whole line for each case
+# and so one a language has: with the check off, with a certificate trusted on the handheld (the card's file, or the
+# one waiting in the run folder), for RomM and for Romhost, in every language (put together from two sentences, the
+# line matched none and the whole help came out in English)
+HSFX=$OUT/ux-hs-help-$size
+rm -rf "$HSFX"; "$HERE/tests/fixture.sh" "$HSFX" >/dev/null; mkdir -p "$HSFX/run"
+hs_help() {	# <language> <backend> <case>: the row's help
+    touch "$HSFX/data/settings.conf"; sed -i '/^language\b/d; /^homesync_tls\b/d' "$HSFX/data/settings.conf"
+    rm -f "$HSFX/data/homesync-server.pem" "$HSFX/run/server-trusted.pem"
+    printf 'language = %s\n' "$1" >> "$HSFX/data/settings.conf"
+    printf '{"backend": "%s", "server": "https://home.example.com:8443", "token": "t", "serverName": "Shelf", "name": "RG DS"}\n' "$2" > "$HSFX/data/romsync.json"
+    case $3 in
+    off) echo 'homesync_tls = off' >> "$HSFX/data/settings.conf" ;;
+    card) printf '# for https://home.example.com:8443\n-----BEGIN CERTIFICATE-----\n' > "$HSFX/data/homesync-server.pem" ;;
+    waiting) printf '# for https://home.example.com:8443\n-----BEGIN CERTIFICATE-----\n' > "$HSFX/run/server-trusted.pem" ;;
+    other) printf '# for https://other.example.com\n-----BEGIN CERTIFICATE-----\n' > "$HSFX/data/homesync-server.pem" ;;
+    esac
+    BANANA_RUN="$HSFX/run" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --splash "$HERE/assets/splash" \
+        --banana "$HERE/assets/banana" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$HSFX/roms" --data "$HSFX/data" \
+        --script "home 0; helpof hs_server" 2>&1 | sed -n 's/.*helpof hs_server: //p'
+}
+for hb in romm romhost; do
+    en_plain=$(hs_help en $hb plain); en_off=$(hs_help en $hb off); en_card=$(hs_help en $hb card)
+    case $en_plain in *Shelf*home.example.com:8443*) ;; *) echo "FAIL $size: the Server row's help ($hb) doesn't name the paired server: $en_plain"; fail=1 ;; esac
+    case $en_plain in *certificate\ is*|*"isn't checked"*) echo "FAIL $size: the Server row ($hb) says something of a certificate checked the usual way: $en_plain"; fail=1 ;; esac
+    case $en_off in *"isn't checked"*) ;; *) echo "FAIL $size: the Server row ($hb) doesn't say its certificate isn't checked: $en_off"; fail=1 ;; esac
+    case $en_card in *"one you trusted"*) ;; *) echo "FAIL $size: the Server row ($hb) doesn't say its certificate was trusted by hand: $en_card"; fail=1 ;; esac
+    [ "$(hs_help en $hb waiting)" = "$en_card" ] || { echo "FAIL $size: the Server row ($hb) doesn't count a certificate still waiting for its pairing: $(hs_help en $hb waiting)"; fail=1; }
+    [ "$(hs_help en $hb other)" = "$en_plain" ] || { echo "FAIL $size: the Server row ($hb) takes another server's certificate for this one's: $(hs_help en $hb other)"; fail=1; }
+    for hl in ru zh-cn fi it; do
+        for hc in plain off card; do
+            got=$(hs_help $hl $hb $hc); eval "en=\$en_$hc"
+            case $got in *Shelf*home.example.com:8443*) ;; *) got= ;; esac
+            { [ -n "$got" ] && [ "$got" != "$en" ]; } || { echo "FAIL $size: the Server row's help ($hb, $hc) isn't translated in $hl: $(hs_help $hl $hb $hc)"; fail=1; }
         done
     done
 done
@@ -654,3 +691,106 @@ ux_mid() { convert "$1" -crop "$(awk -v k=$ux_k -v w=$2 -v x=$3 'BEGIN { printf 
 zh_word=$(ux_mid "$OUT/$size-ux-zh-lib-bot.png" 46 62); zh_cap=$(ux_mid "$OUT/$size-ux-zh-lib-bot.png" 20 34)
 awk -v a="$zh_word" -v b="$zh_cap" -v k=$ux_k 'BEGIN { d = a - b; if (d < 0) d = -d; exit !(a != "" && b != "" && d <= 2 * k) }' \
     || { echo "FAIL $size: Chinese text isn't in the middle of its button (the word's middle at $zh_word, the key cap's at $zh_cap)"; fail=1; }
+# Artwork cache regression: a fixed background image remains visible while scrolling past more than the cache limit
+# of distinct game images. Use the stock canvas theme, with a temporary fixed image inserted for this test only.
+LRUFX=$OUT/ux-lru-fixture-$size
+rm -rf "$LRUFX"; "$HERE/tests/fixture.sh" "$LRUFX" >/dev/null
+mkdir -p "$LRUFX/roms/gba/media/box"
+convert -size 300x200 "gradient:#c04080-#203060" "$OUT/lru-art.png"
+convert -size 300x200 xc:'#26a56b' "$OUT/lru-wallpaper.png"
+for i in $(seq 100 299); do cp "$LRUFX/roms/gba/Orchard Tactics.gba" "$LRUFX/roms/gba/LRU $i.gba"; printf '%s' "$i" >> "$LRUFX/roms/gba/LRU $i.gba"; cp "$OUT/lru-art.png" "$LRUFX/roms/gba/media/box/LRU $i.png"; done
+LRUTHEME=$OUT/ux-lru-theme-$size.json
+python3 - "$HERE/../system/rootfs/usr/share/banana/themes/canvas.json" "$LRUTHEME" "$OUT/lru-wallpaper.png" <<'PY'
+import pathlib, sys
+source, output, wallpaper = map(pathlib.Path, sys.argv[1:])
+theme = source.read_text()
+marker = '        { "type": "rect", "gradient": { "angle": 90, "stops": [ "=alpha(bg, 0.95)", "=alpha(bg, 0.5)" ] } },'
+insert = marker + '\n        { "type": "image", "src": "' + str(wallpaper) + '", "fit": "cover", "x": 0, "y": 0, "w": 60, "h": 30 },'
+if marker not in theme:
+    raise SystemExit("canvas theme library marker missing")
+output.write_text(theme.replace(marker, insert, 1))
+PY
+gl_script="lib 1 0; wait 5000; shot ux-lru-first; unlink $OUT/lru-wallpaper.png"
+for i in $(seq 200); do gl_script="$gl_script; press down; wait 40; snap ux-lru-$i"; done
+"$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --banana "$HERE/assets/banana" \
+    --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$LRUFX/roms" --data "$LRUFX/data" \
+    --theme "$LRUTHEME" --script "$gl_script" 2> "$OUT/$size-lru.log" || { echo "FAIL $size: banana-ui (image cache) exited $?"; fail=1; }
+gl_full_crop() { awk -v k=$ux_k 'BEGIN { printf "%dx%d+%d+%d", 60 * k, 30 * k, 0, 0 }'; }
+gl_probe_crop() { awk -v k=$ux_k 'BEGIN { printf "%dx%d+%d+%d", 6 * k, 6 * k, 1 * k, 1 * k }'; }
+gl_corner() { convert "$1" -crop "$(gl_full_crop)" -format '%[fx:int(255*mean.g)]' info: 2>/dev/null; }
+gl_rgb() { convert "$1" -crop "$(gl_full_crop)" -format '%[fx:int(255*mean.r)],%[fx:int(255*mean.g)],%[fx:int(255*mean.b)]' info: 2>/dev/null; }
+gl_probe() { convert "$1" -crop "$(gl_probe_crop)" -format '%[fx:int(255*mean.r)],%[fx:int(255*mean.g)],%[fx:int(255*mean.b)]' info: 2>/dev/null; }
+a=$(gl_probe "$OUT/$size-ux-lru-first-top.png"); first_rgb=$(gl_rgb "$OUT/$size-ux-lru-first-top.png"); gl_bad=0
+[ "$a" = "38,165,107" ] || { echo "FAIL $size: fixed wallpaper wasn't visible before cache pressure (probe RGB $a; corner mean green $(gl_corner "$OUT/$size-ux-lru-first-top.png"); corner RGB $first_rgb)"; fail=1; }
+for i in $(seq 200); do
+    frame="$OUT/$size-ux-lru-$i-top.png"
+    current=$(gl_probe "$frame")
+    if [ "$current" != "$a" ]; then
+        gl_bad=$((gl_bad + 1))
+        echo "LRU_DIAG $size frame=$i probe_rgb=$current expected_probe_rgb=$a corner_mean_green=$(gl_corner "$frame") corner_rgb=$(gl_rgb "$frame") expected_corner_rgb=$first_rgb"
+    fi
+done
+[ -n "$a" ] && [ $gl_bad = 0 ] || { echo "FAIL $size: fixed wallpaper probe differed in $gl_bad of 200 frames (initial probe RGB $a; corner RGB $first_rgb)"; fail=1; }
+rm -f "$OUT/$size"-ux-lru-[0-9]*
+
+# the volume and brightness keys (bananad) change the volume and the backlights while Look & sound is open (#362): the
+# rows follow them within a second or two, and a press on Volume sets the level the next key starts from. The volume
+# script and the backlights are stand-ins in files (BANANA_VOLUME, BANANA_BACKLIGHT). The Volume row has no key of
+# its own (a live row, not a saved setting), so it is reached from Screen colours, the keyed row above it
+VB=$UXFX/levels; rm -rf "$VB"; mkdir -p "$VB/bl/backlight0" "$VB/bl/backlight1" "$VB/run"
+echo 255 > "$VB/bl/backlight0/max_brightness"; echo 255 > "$VB/bl/backlight1/max_brightness"
+echo 128 > "$VB/bl/backlight0/brightness"; echo 128 > "$VB/bl/backlight1/brightness"; echo 30 > "$VB/volume.level"
+cat > "$VB/volume" <<EOS
+#!/bin/sh
+case \$1 in get) cat "$VB/volume.level" ;; set) echo "\$2" > "$VB/volume.level" ;; esac
+EOS
+chmod +x "$VB/volume"
+( sleep 1; echo 90 > "$VB/volume.level"; echo 51 > "$VB/bl/backlight1/brightness" ) &
+# (on our line the brightness rows are on Look & sound > Screens and Volume on Look & sound > Sound: a page reads
+# again only its own rows, so the brightness first, then Volume on its page, its first row)
+ux_run levels "home nds; press start; row Look & sound colors; press down; sleep 300; levels; sleep 3500; levels; row Look & sound sounds; press up; sleep 1500; levels; press right; sleep 300; press left" \
+    BANANA_VOLUME="$VB/volume" BANANA_BACKLIGHT="$VB/bl" BANANA_RUN="$VB/run"
+wait
+# (the line lists the rows in the order the page has them: the brightness rows come before Volume now)
+ux_check levels "levels: Top brightness 4, Bottom brightness 4, Volume 3"
+ux_check levels "levels: Top brightness 1, Bottom brightness 4, Volume 3"
+ux_check levels "levels: Top brightness 1, Bottom brightness 4, Volume 9"
+[ "$(cat "$VB/volume.level")" = 90 ] || { echo "FAIL $size (levels): Right then Left on Volume left the level at $(cat "$VB/volume.level"), not 90 (a stale row stepped from its old one)"; fail=1; }
+# Plaza: the games in pages side by side (5 x 3 at its start). Right at a row's end goes on to the next page's same
+# row, a swipe turns the page, up stays on the page; R and L zoom (kept per system in zoom.txt); the A-Z button
+# (tapped) goes to the next letter's first game; a tapped X is the host's (the game's page)
+PZFX=$OUT/ux-plaza-fixture-$size
+rm -rf "$PZFX"; "$HERE/tests/fixture.sh" "$PZFX" >/dev/null
+rm -f "$PZFX"/roms/gba/*.gba
+for i in $(seq 10 29); do : > "$PZFX/roms/gba/Apple $i.gba"; done
+for i in $(seq 10 19); do : > "$PZFX/roms/gba/Berry $i.gba"; done
+"$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --banana "$HERE/assets/banana" \
+    --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$PZFX/roms" --data "$PZFX/data" \
+    --theme "$HERE/../system/rootfs/usr/share/banana/themes/plaza-light.json" \
+    --script "lib gba 0; wait 1500; shot ux-plaza; press right; press right; press right; press right; press right; press up; swipe 100 240 500 240; swipe 500 240 100 240; press l2; press r2; press r2; press down; press r; press r; press l; touch 1 560 31; touch 1 300 450" \
+    2> "$OUT/$size-plaza.log" || { echo "FAIL $size: banana-ui (plaza) exited $?"; fail=1; }
+ux_check plaza "press right: used, view 1 sys [0-9]* game 4"
+ux_check plaza "press right: used, view 1 sys [0-9]* game 15"          # the next page, the same (first) row
+ux_check plaza "press up: unused, view 1 sys [0-9]* game 15"           # (the page's top row)
+ux_check plaza "swipe 100 240 -> 500 240: used"                         # back a page: 0, the same place
+ux_check plaza "swipe 500 240 -> 100 240: used"                         # on again: 15
+ux_check plaza "press l2: used, view 1 sys [0-9]* game 0"              # L2: back a page, the same place
+ux_check plaza "press r2: used, view 1 sys [0-9]* game 15"             # R2: on a page
+ux_check plaza "press r2: unused"                                      # (the last page already)
+ux_check plaza "press down: used, view 1 sys [0-9]* game 20"
+ux_check plaza "press r: used"
+ux_check plaza "press r: unused"                                       # (the biggest already)
+grep -q "gba 1" "$PZFX/data/zoom.txt" 2>/dev/null || { echo "FAIL $size: Plaza's zoom isn't kept for the system ($(cat "$PZFX/data/zoom.txt" 2>/dev/null))"; fail=1; }
+ux_check plaza "touch 560 31: used"                                    # A-Z: Berry 10, the first B
+ux_check plaza "touch 300 450: used"
+ux_check plaza "touch: key x"
+if grep "theme:" "$OUT/$size-plaza.log"; then echo "FAIL $size: Plaza's theme has errors"; fail=1; fi
+
+
+# with BananaDS chosen, Nintendo DS > Emulator configurations > BananaDS opens BananaDS's own page (its header isn't
+# SuperDrastic's)
+echo "nds_emulator = bananads" >> "$UXFX/data/settings.conf"
+ux_run emu-bds "home 0; press start; row Emulator configurations nds_emu_bds; press a; wait 400; shot ux-emu-bds"
+ux_head "$OUT/$size-ux-emu-bds-bot.png" "$OUT/$size-ux-emu-bds-head.png"
+[ "$(ux_diff "$OUT/$size-ux-emu-bds-head.png" "$OUT/$size-ux-sd-page-head.png")" = 0 ] && { echo "FAIL $size: Emulator configurations > BananaDS opened SuperDrastic's page"; fail=1; }
+sed -i '/^nds_emulator = /d' "$UXFX/data/settings.conf"

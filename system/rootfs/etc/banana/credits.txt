@@ -17,12 +17,14 @@ marlupatrocinio = Dev
 
 [Translations]
 Majirefy = 简体中文 translation (Simplified Chinese)
+Majirefy, Zhimiao = 繁體中文 translation (Traditional Chinese)
 Vladislav (LVD) = Русский translation (Russian)
 Ruslan (Nestrahoff) = Русский translation (Russian)
 Olympicus = Italiano translation (Italian)
 HANHITSI = Suomi translation (Finnish)
 Pixelado Dev = Español translation (Spanish)
 swouapiy = Français translation (French)
+marlupatrocinio = Português (Brasil) translation (Brazilian Portuguese)
 
 [Testing]
 Duncan = QA
@@ -45,6 +47,7 @@ Exophase = DraStic (through SuperDrastic)
 melonDS = The DS emulator core behind BananaDS
 Retro Game Corps = For showing BananaOS to a lot of people
 forthenext = For showing BananaOS to a lot of people
+Trenton Faykus = For showing BananaOS to a lot of people
 GammaOS = for all the inspiration
 VektorKnight = The RG DS Plus speaker amplifier fix (sound after the menu sat idle)
 watchmakerers = .7z games for the DS and N64

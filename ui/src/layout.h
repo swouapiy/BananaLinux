@@ -38,7 +38,7 @@ namespace banana
 		bool pressNamed(const std::string& name, bool* used) override;
 		bool touch(int screen, float x, float y, bool down) override;
 		bool touchMove(int screen, float x, float y) override;
-		void touchCancel() override { mDown = false; }
+		void touchCancel() override;
 		std::string takeTapKey() override;
 		void update(double nowMs) override;
 		void render() override;
@@ -55,6 +55,7 @@ namespace banana
 		struct Node;
 		struct Impl;
 	private:
+		bool endDrag();
 		bool runAction(const std::string& action);
 		std::unique_ptr<Impl> d;
 		rnds::Source* src;

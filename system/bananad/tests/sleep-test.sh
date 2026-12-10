@@ -67,6 +67,9 @@ int main(int argc, char **argv)
 }
 EOF
     cp "$W/drastic" "$W/bananads"; cp "$W/drastic" "$W/retroarch"; cp "$W/drastic" "$W/bananafront"
+    # (nds-saves, as bananad runs it for a DS game it quits itself: its arguments in /run/test/nds-saves.log)
+    # (and whether the menu, back from the game by then, could already tell the shutdown: the flag and resume-boot there)
+    printf '#!/bin/sh\necho "$*" >> /run/test/nds-saves.log\n[ -e /run/banana/powering-off ] && [ -e /data/banana/resume-boot ] && echo told > /run/test/nds-saves.when\n' > "$W/nds-saves"; chmod +x "$W/nds-saves"
     [ "$1" = --build ] && exit 0
     mkdir -p /data 2>/dev/null || true
     exec unshare -m -p -f --mount-proc sh "$0" --inside "$W" "$ROOTFS"
@@ -131,9 +134,10 @@ game_is() { [ "$(gstate)" = "$1" ]; }
 game_runs() { [ "$(gstate)" != T ]; }
 start() {   # start [bananad.conf lines]
     echo "s2idle [deep]" > /sys/power/mem_sleep     # the kernel's file always lists both
+    rm -f /run/banana/powering-off                  # (a shutdown of the run before: /run is new at every boot)
     printf '%s\n' "autosleep_minutes = 0" "sleep_check_hours = 0" "$@" > /data/banana/bananad.conf
     # (the lid's sleep at once here, as before its 3 s: LID_DELAY=3 for the scenario that times it)
-    BANANAD_TEST_LID_DELAY=${LID_DELAY:-0} BANANAD_TEST_LID=/run/test/lid BANANAD_TEST_TOUCH=/run/test/touch BANANAD_TEST_WAKE=/run/test/wake BANANAD_TEST_KEYS=/run/test/keys "$W/bananad-test" & BD=$!
+    BANANAD_TEST_LID_DELAY=${LID_DELAY:-0} BANANAD_TEST_LID=/run/test/lid BANANAD_TEST_TOUCH=/run/test/touch BANANAD_TEST_WAKE=/run/test/wake BANANAD_TEST_KEYS=/run/test/keys BANANAD_TEST_NDS_SAVES=$W/nds-saves "$W/bananad-test" & BD=$!
     sleep 0.5
 }
 # SIGTERM, and up to 10 s for it to end (a stopped bananad would have held the wait for good); killed asleep: no wake
@@ -172,6 +176,26 @@ asleep && ok "suspended with only a stale pid" || bad "no suspend"
 [ "$(awk '{print $3}' /proc/$STALE/stat 2>/dev/null)" != T ] && ok "the stale process wasn't stopped" || bad "the stale process was stopped"
 echo 0 > /run/test/lid; wake
 kill $STALE 2>/dev/null || true
+echo $GAME > /run/banana/game.pid
+stop
+
+echo "1c. a port: run-port in game.pid starts it in a session of its own, stopped while asleep too (#455)"
+# (bananad stopped run-port's group alone: the port played on with the lid shut, its music heard on the charger)
+rm -f /run/test/port.pid
+setsid sh -c 'setsid sleep 600 & echo $! > /run/test/port.pid; wait' & RP=$!
+soon test -s /run/test/port.pid || bad "the stand-in port didn't start"
+PORT=$(cat /run/test/port.pid)
+echo $RP > /run/banana/game.pid
+pstate() { awk '{print $3}' /proc/$PORT/stat 2>/dev/null; }
+port_is() { [ "$(pstate)" = "$1" ]; }     # (for soon: read again at each look)
+port_runs() { [ "$(pstate)" != T ]; }
+start
+echo 1 > /run/test/lid; ev $EV_SW $SW_LID 1
+asleep && ok "suspended with a port running" || bad "no suspend"
+soon port_is T && ok "the port stopped while asleep" || bad "the port not stopped ($(pstate))"
+echo 0 > /run/test/lid; wake
+soon port_runs && ok "the port running again after the wake" || bad "the port still stopped"
+kill $PORT $RP 2>/dev/null || true
 echo $GAME > /run/banana/game.pid
 stop
 
@@ -625,7 +649,7 @@ echo "9. turning off after sleeping: the deadline's alarm, the lid still shut: S
 mkdir -p /data/drastic/savestates /data/states/nds
 export TEST_RESUME="/data/drastic/savestates/Peel Quest.resume.dss"
 game drastic "/data/roms/nds/Peel Quest.nds"
-: > /run/test/ui-signals; rm -f /data/banana/resume-boot
+: > /run/test/ui-signals; rm -f /data/banana/resume-boot /run/test/nds-saves.log /run/test/nds-saves.when
 start "sleep_check_hours = 4" "poweroff_minutes = 0.02"    # 1.2 s
 echo 1 > /run/test/lid; ev $EV_SW $SW_LID 1
 asleep && ok "suspended" || bad "no suspend"
@@ -636,6 +660,8 @@ poweroff && ok "shut down cleanly (init asked to power off)" || bad "no shutdown
 grep -qx USR1 /run/test/drastic.log 2>/dev/null && ok "drastic got SIGUSR1 (save a resume state and quit)" || bad "drastic: $(cat /run/test/drastic.log 2>/dev/null)"
 grep -qx saved /run/test/drastic.log 2>/dev/null && ! kill -0 $GAME 2>/dev/null && ok "the shutdown waited for the save" || bad "shut down before the save"
 [ "$(cat /data/banana/resume-boot 2>/dev/null)" = "$(printf 'rom=/data/roms/nds/Peel Quest.nds\nemulator=superdrastic')" ] && ok "resume-boot names the game" || bad "resume-boot: $(cat /data/banana/resume-boot 2>/dev/null)"
+[ "$(cat /run/test/nds-saves.log 2>/dev/null)" = "/data/roms/nds/Peel Quest.nds --played" ] && ok "nds-saves told what the saves hold, as at a game's end in the menu" || bad "nds-saves: $(cat /run/test/nds-saves.log 2>/dev/null)"
+[ "$(cat /run/test/nds-saves.when 2>/dev/null)" = told ] && ok "the shutdown's flag and resume-boot written before nds-saves ran (the menu, back from the game, starts no sync)" || bad "nds-saves ran before the menu could tell the shutdown"
 [ "$(cat /sys/class/backlight/backlight0/bl_power)" = 4 ] && ok "the panels stayed dark" || bad "bl_power $(cat /sys/class/backlight/backlight0/bl_power)"
 [ ! -s /run/test/ui-signals ] && ok "the menu wasn't woken" || bad "the menu was told to redraw"
 grep -q 'the game saved, then turning off' /data/banana/logs/sleep.log && ok "logged" || bad "not logged"
@@ -666,9 +692,11 @@ sleep 1.3; : > /sys/class/rtc/rtc0/wakealarm; wake
 poweroff && ok "shut down" || bad "no shutdown"
 grep -qx USR1 /run/test/bananads.log 2>/dev/null && grep -qx saved /run/test/bananads.log && ok "bananads got SIGUSR1 and saved" || bad "bananads: $(cat /run/test/bananads.log 2>/dev/null)"
 grep -qx emulator=bananads /data/banana/resume-boot 2>/dev/null && ok "resume-boot: bananads" || bad "resume-boot: $(cat /data/banana/resume-boot 2>/dev/null)"
+tail -1 /run/test/nds-saves.log 2>/dev/null | grep -qx "/data/roms/nds/Banana Kart DS.nds --played" && ok "nds-saves told (BananaDS)" || bad "nds-saves: $(cat /run/test/nds-saves.log 2>/dev/null)"
 stop; POWEROFF=0
 
 export TEST_RESUME=
+rm -f /run/test/nds-saves.log
 echo "11. RetroArch: the slot down to its automatic one, SAVE_STATE, QUIT (through its command pipe)"
 mkdir -p /data/retroarch; printf 'state_slot = "2"\n' > /data/retroarch/retroarch.cfg
 rm -f /run/banana/retroarch.cmd; mkfifo /run/banana/retroarch.cmd; exec 8<>/run/banana/retroarch.cmd     # (5 is the "kernel"'s state FIFO)
@@ -682,6 +710,7 @@ ra=$(grep -v AUDIO_REINIT /run/test/retroarch.log 2>/dev/null | tr '\n' ' ')    
 [ "$ra" = "STATE_SLOT_MINUS STATE_SLOT_MINUS STATE_SLOT_MINUS STATE_SLOT_MINUS SAVE_STATE QUIT saved " ] &&
     ok "RetroArch: slot 2 down past 0, saved, quit" || bad "retroarch: $ra"
 grep -qx emulator=retroarch /data/banana/resume-boot 2>/dev/null && ok "resume-boot: retroarch" || bad "resume-boot: $(cat /data/banana/resume-boot 2>/dev/null)"
+[ ! -e /run/test/nds-saves.log ] && ok "nds-saves not run for a game that isn't a DS one" || bad "nds-saves run for RetroArch: $(cat /run/test/nds-saves.log)"
 stop; POWEROFF=0; exec 8>&-; rm -f /run/banana/retroarch.cmd /data/banana/resume-boot; echo 0 > /run/test/lid
 
 echo "11b. SIGPIPE (a RetroArch pipe whose reader closed) must not kill bananad"
@@ -701,6 +730,16 @@ poweroff && ok "shut down" || bad "no shutdown"
 kill -0 $GAME 2>/dev/null && bad "the game wasn't stopped" || ok "the game got SIGTERM"
 [ ! -e /data/banana/resume-boot ] && ok "no resume-boot (nothing to resume)" || bad "resume-boot written"
 stop; POWEROFF=0; echo 0 > /run/test/lid
+
+echo "12b. a shutdown under a DS game (power held): nds-saves told what its saves hold once the game has quit"
+rm -f /run/test/nds-saves.log
+game bananads "/data/roms/nds/Banana Kart DS.nds"
+start "power_long_ms = 300"
+ev $EV_KEY $KEY_POWER 1; sleep 0.6; ev $EV_KEY $KEY_POWER 0
+poweroff && ok "power held: shut down" || bad "no shutdown on power held"
+grep -qx TERM /run/test/bananads.log 2>/dev/null && ok "bananads got SIGTERM" || bad "bananads: $(cat /run/test/bananads.log 2>/dev/null)"
+[ "$(cat /run/test/nds-saves.log 2>/dev/null)" = "/data/roms/nds/Banana Kart DS.nds --played" ] && ok "nds-saves told after the shutdown's SIGTERM" || bad "nds-saves: $(cat /run/test/nds-saves.log 2>/dev/null)"
+stop; POWEROFF=0; rm -f /run/banana/game.pid
 
 echo "13. asleep on the charger the deadline doesn't count; unplugged, it starts from there; opening the lid first wins"
 mkdir -p /sys/class/power_supply/charger

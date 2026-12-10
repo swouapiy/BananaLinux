@@ -45,13 +45,27 @@ if [ -f "$G/vertex/precache.txt" ] && [ "${MEM:-0}" -lt 2000000 ] && [ -z "$POCK
         echo "run-3ds: the precache list set aside (precache.txt.off): too many shaders at once for ${MEM} kB" >&2
 fi
 # power.sh is Pocket Native's Power setting (governors, GPU floor); BananaOS's clock profile for the shelf (perf in
-# systems.conf) is in place before this runs, and power.sh normal puts back what it found
+# systems.conf) is in place before this runs, and power.sh normal puts back what it found. Upstream Store releases ship
+# only the aarch64 binary, so titles/ and power.sh fall back to the kit's folder and /usr/share/pocket-native.
 play() {
-    export POCKET_NATIVE_TITLES="$1/titles" POCKET_NATIVE_POWER="$1/power.sh"
+    T="$1/titles"; [ -d "$T" ] || T="$K/titles"; [ -d "$T" ] || T=/usr/share/pocket-native/titles
+    PW="$1/power.sh"; [ -x "$PW" ] || PW=/usr/share/pocket-native/power.sh; [ -x "$PW" ] || PW="$K/power.sh"
+    if [ -d "$T" ]; then export POCKET_NATIVE_TITLES="$T"; else unset POCKET_NATIVE_TITLES; fi
+    if [ -x "$PW" ]; then export POCKET_NATIVE_POWER="$PW"; else unset POCKET_NATIVE_POWER; fi
     cd "$G" || return 1
     "$1/pocket-native" "$G/game.3ds" > "$G/data/log.txt" 2>&1 &
     P=$!
     trap 'kill -TERM $P 2>/dev/null' TERM INT HUP
+    # a game built for a newer interface than this program reads doesn't stop it: the log says so within the first
+    # seconds and the program goes on interpreting everything, at a few frames a second (#386). Stopped here, so the
+    # kit's own program, the one the game was built with, starts it (below)
+    if [ "$1" != "$K" ] && [ -x "$K/pocket-native" ]; then
+        n=0
+        while [ $n -lt 10 ] && kill -0 $P 2>/dev/null; do
+            grep -q "of the interface" "$G/data/log.txt" 2>/dev/null && { kill -TERM $P 2>/dev/null; break; }
+            sleep 1; n=$((n + 1))
+        done
+    fi
     wait $P; S=$?
     while kill -0 $P 2>/dev/null; do wait $P; S=$?; done
     trap - TERM INT HUP
@@ -63,8 +77,8 @@ while true; do
     play "$R"; S=$?
     # the game's menu Reset asks for a new start (status 3)
     [ $S -eq 3 ] && continue
-    # BananaOS's program didn't take the game (built for a newer interface than it reads, or gone within 10 s of
-    # the start): once more with the program from the kit's own folder, the one the kit built the game with
+    # BananaOS's program didn't take the game (built for a newer interface than it reads, stopped above, or gone
+    # within 10 s of the start): once more with the program from the kit's own folder, the one the kit built the game with
     if [ $S -ne 0 ] && [ "$R" != "$K" ] && [ -x "$K/pocket-native" ] && { grep -q "of the interface" "$G/data/log.txt" 2>/dev/null ||
         [ $(( $(cut -d. -f1 /proc/uptime) - T0 )) -lt 10 ]; }; then
         cp -f "$G/data/log.txt" "$G/data/log-builtin.txt" 2>/dev/null
@@ -73,6 +87,6 @@ while true; do
     fi
     break
 done
-[ -x "$R/power.sh" ] && "$R/power.sh" normal >/dev/null 2>&1
+[ -x "$PW" ] && "$PW" normal >/dev/null 2>&1
 [ $S -ne 0 ] && echo "exit status $S" >> "$G/data/log.txt"
 exit $S

@@ -23,6 +23,9 @@ define BANANA_UI_BUILD_CMDS
 	# Bistro (store/apps/bistro): its pictures, fonts, sounds and music are baked into its headers
 	$(TARGET_CXX) $(TARGET_CXXFLAGS) -O2 -std=c++17 $(TARGET_LDFLAGS) -o $(@D)/banana-bistro \
 		$(BR2_EXTERNAL_BANANA_PATH)/../store/apps/bistro/bistro.cpp -lasound -lpthread
+	# Randomizer (store/apps/randomizer): the same, one C++ file with its font atlas and stb_image
+	$(TARGET_CXX) $(TARGET_CXXFLAGS) -O2 -std=c++17 $(TARGET_LDFLAGS) -o $(@D)/banana-randomizer \
+		$(BR2_EXTERNAL_BANANA_PATH)/../store/apps/randomizer/banana-randomizer.cpp
 endef
 
 define BANANA_UI_INSTALL_TARGET_CMDS
@@ -33,6 +36,9 @@ define BANANA_UI_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/banana-bistro $(TARGET_DIR)/usr/bin/banana-bistro
 	mkdir -p $(TARGET_DIR)/usr/share/banana/apps/bistro
 	touch "$(TARGET_DIR)/usr/share/banana/apps/bistro/Bistro.app"
+	$(INSTALL) -D -m 0755 $(@D)/banana-randomizer $(TARGET_DIR)/usr/bin/banana-randomizer
+	mkdir -p $(TARGET_DIR)/usr/share/banana/apps/randomizer
+	touch $(TARGET_DIR)/usr/share/banana/apps/randomizer/Randomizer.app
 endef
 
 $(eval $(generic-package))

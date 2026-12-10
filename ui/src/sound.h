@@ -45,7 +45,7 @@ namespace banana
 		std::thread th;
 		std::mutex m;
 		std::condition_variable cv;
-		std::string queued;
+		std::shared_ptr<const Clip> queued;
 		bool stop = false, closeNow = false, closeAfterQueued = false;
 		bool releaseTimed = false;	// release() asked at releasedAt: its close logged (under m)
 		std::chrono::steady_clock::time_point releasedAt;

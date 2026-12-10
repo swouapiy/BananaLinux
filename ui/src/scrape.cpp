@@ -1,8 +1,11 @@
 // banana-scrape: box art, title screens, genres and years for the games on the card, from libretro's free
 // collections (no account): libretro-thumbnails (thumbnails.libretro.com: <System>/Named_Boxarts and Named_Titles,
-// PNGs named after the No-Intro/Redump names) and libretro-database's metadat (genre and releaseyear DATs). Written
+// PNGs named after the No-Intro/Redump names; its directory listing went empty in Dec 2026, so the collection's
+// GitHub repository supplies the index and the pictures then) and libretro-database's metadat (genre and releaseyear
+// DATs). Written
 // where the menu's library looks (library.cpp): <system folder>/media/box/<rom name>.jpg (the cover),
-// media/label/<rom name>.jpg (the title screen, the cartridge label's art), and the genre and year as a game entry in
+// media/label/<rom name>.jpg (the title screen, the cartridge label's art), media/marquee/<rom name>.png (the game's
+// logo, from Named_Logos, for the layout themes' "marquee"; not for DS games, which have their own icon), and the genre and year as a game entry in
 // the folder's gamelist.xml (added to one that is there; entries already in it are left alone).
 //   banana-scrape [--force]     --force fetches again what is already there
 // Progress in /run/banana/scrape.status, one line: "running <done> <total> <system name>|<game>", then
@@ -13,6 +16,7 @@
 //                                                    banana/boxart-match.tsv ("<system>/<file name without .ext>\t<name>"),
 //                                                    which every scrape after looks in first
 // Names are matched on letters and digits only, the bracketed tags left out, preferring the file's own region.
+// A PBP has no game name in its file name (EBOOT.PBP, a serial): its PARAM.SFO's TITLE is matched instead (pbp.h).
 // Box art from (boxart_source) picks the cover written to media/box. A screen given one source's cover (boxart_top,
 // boxart_bottom, their .<system> lines, banana/boxart-pick.tsv: boxart_pick.h) gets that source's too, in
 // media/box-<source>/<rom name>.jpg; only the games whose screens name a source are asked for it.
@@ -21,7 +25,7 @@
 // and year for the games libretro's DATs have none for. A game it doesn't know isn't asked about again
 // (banana/cache/igdb-miss.txt) unless --force.
 // For the PC test (tests/scrape-test.sh): BANANA_DATA (/data/banana), BANANA_RUN (/run/banana) and the servers'
-// addresses BANANA_SCRAPE_LIBRETRO, _META, _IGDB, _IGDB_IMG and _TWITCH.
+// addresses BANANA_SCRAPE_LIBRETRO, _LIBRETRO_GH, _LIBRETRO_GH_API, _META, _IGDB, _IGDB_IMG and _TWITCH.
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
@@ -49,6 +53,7 @@
 #include <ctime>
 #include "boxart_pick.h"
 #include "json.h"
+#include "pbp.h"
 
 #include "artsystems.h"
 
@@ -58,6 +63,10 @@ namespace
 	std::string envOr(const char* k, const char* def) { const char* v = getenv(k); return v && *v ? v : def; }
 	const std::string DATA = envOr("BANANA_DATA", "/data/banana"), RUN = envOr("BANANA_RUN", "/run/banana");
 	const std::string LIBRETRO_URL = envOr("BANANA_SCRAPE_LIBRETRO", "https://thumbnails.libretro.com");
+	// the collections' repositories, where an index is read when the site's directory listing is gone: the pictures
+	// themselves, and GitHub's tree API for the names (the index kept in banana/cache for a week, #371)
+	const std::string LIBRETRO_GH = envOr("BANANA_SCRAPE_LIBRETRO_GH", "https://raw.githubusercontent.com/libretro-thumbnails");
+	const std::string LIBRETRO_GH_API = envOr("BANANA_SCRAPE_LIBRETRO_GH_API", "https://api.github.com/repos/libretro-thumbnails");
 	const std::string META_URL = envOr("BANANA_SCRAPE_META", "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat");
 	const std::string IGDB_URL = envOr("BANANA_SCRAPE_IGDB", "https://api.igdb.com/v4");
 	const std::string IGDB_IMG = envOr("BANANA_SCRAPE_IGDB_IMG", "https://images.igdb.com/igdb/image/upload");
@@ -106,7 +115,7 @@ namespace
 		cu.setopt(h, URL, url.c_str());
 		if (post) { cu.setopt(h, POSTFIELDSIZE, (long)post->size()); cu.setopt(h, POSTFIELDS, post->c_str()); }
 		else cu.setopt(h, HTTPGET, 1L);	// (the kept handle's last POST undone)
-		cu.setopt(h, USERAGENT, "BananaOS banana-scrape (+https://github.com/JorreFog/BananaLinux)");
+		cu.setopt(h, USERAGENT, "BananaOS banana-scrape (+https://github.com/Bananalinux/BananaLinux)");
 		cu.setopt(h, NOSIGNAL, 1L);
 		cu.setopt(h, TIMEOUT, 60L);
 		cu.setopt(h, FOLLOWLOCATION, 1L);
@@ -213,6 +222,91 @@ namespace
 			out.push_back(d);
 		}
 		return out;
+	}
+	// ---- libretro's repositories, when thumbnails.libretro.com's directory listing is gone (#371) --------------------
+	// "Nintendo - Game Boy Advance" is the repository "Nintendo_-_Game_Boy_Advance"
+	std::string ghName(const std::string& name) { std::string r = name; for (auto& c : r) if (c == ' ') c = '_'; return r; }
+	// a week-old index file read into out: true when it was there (empty is a real answer: no covers)
+	bool readIdx(const std::string& path, std::vector<std::string>& out)
+	{
+		struct stat st;
+		if (stat(path.c_str(), &st) != 0 || time(nullptr) - st.st_mtime >= 7 * 86400) return false;
+		std::ifstream f(path);
+		for (std::string ln; std::getline(f, ln);) if (!ln.empty()) out.push_back(ln);
+		return true;
+	}
+	void writeIdx(const std::string& path, const std::vector<std::string>& names)
+	{
+		mkdir((DATA + "/cache").c_str(), 0755);
+		std::string tmp = path + ".new";
+		if (FILE* f = fopen(tmp.c_str(), "w"))
+		{
+			for (auto& n : names) fprintf(f, "%s\n", n.c_str());
+			fflush(f); fsync(fileno(f)); fclose(f);
+			rename(tmp.c_str(), path.c_str());
+		}
+	}
+	std::string treeSha(const banana::JVal& root, const std::string& kind)
+	{
+		const banana::JVal* tree = root.get("tree");
+		if (!tree || !tree->isArr()) return "";
+		for (auto& e : tree->arr) if (e && e->str("path") == kind && e->str("type") == "tree") return e->str("sha");
+		return "";
+	}
+	// one of a repository's picture folders (Named_Boxarts, Named_Titles) from GitHub's tree API, names without .png.
+	// The root tree names the folder's tree, which is listed whole (a big system's is over the contents API's 1000).
+	// Kept in banana/cache for a week (#371)
+	bool ghTree(const std::string& repo, const std::string& kind, const std::string& sha, std::vector<std::string>& out)
+	{
+		std::string body = get(LIBRETRO_GH_API + "/" + repo + "/git/trees/" + sha);
+		banana::JPtr d = body.empty() ? nullptr : banana::parseJson(body);
+		if (!d || !d->isObj()) return false;
+		const banana::JVal* tree = d->get("tree");
+		if (!tree || !tree->isArr()) return false;
+		for (auto& e : tree->arr)
+		{
+			if (!e) continue;
+			std::string p = e->str("path");
+			if (p.size() > 4 && lower(p.substr(p.size() - 4)) == ".png") out.push_back(p.substr(0, p.size() - 4));
+		}
+		writeIdx(DATA + "/cache/libretro-" + repo + "-" + kind + ".idx", out);
+		return true;
+	}
+	// a system's cover and title names, and where its pictures are: the site's listing and pictures while it has them,
+	// else its GitHub repository (its list and raw pictures). ok false: neither could be read
+	// logos: the games' logos too (Named_Logos, a layout theme's "marquee")
+	struct LibretroIndex { std::string picBase; std::vector<std::string> boxes, titles, logos; bool ok = false; };
+	LibretroIndex libretroIndex(const std::string& name, bool logos = false)
+	{
+		LibretroIndex r;
+		const std::string site = LIBRETRO_URL + "/" + esc(name) + "/";
+		r.boxes = indexNames(get(site + "Named_Boxarts/"));
+		r.titles = indexNames(get(site + "Named_Titles/"));
+		if (!r.boxes.empty() || !r.titles.empty())
+		{
+			r.picBase = site;
+			if (logos) r.logos = indexNames(get(site + "Named_Logos/"));
+			r.ok = true;
+			return r;
+		}
+		const std::string repo = ghName(name);
+		r.picBase = LIBRETRO_GH + "/" + esc(repo) + "/master/";
+		bool b = readIdx(DATA + "/cache/libretro-" + repo + "-Named_Boxarts.idx", r.boxes);
+		bool t = readIdx(DATA + "/cache/libretro-" + repo + "-Named_Titles.idx", r.titles);
+		bool l = !logos || readIdx(DATA + "/cache/libretro-" + repo + "-Named_Logos.idx", r.logos);
+		if (!b || !t || !l)
+		{
+			std::string root = get(LIBRETRO_GH_API + "/" + repo + "/git/trees/master");
+			banana::JPtr j = root.empty() ? nullptr : banana::parseJson(root);
+			std::string bs = j && j->isObj() ? treeSha(*j, "Named_Boxarts") : "", ts = j && j->isObj() ? treeSha(*j, "Named_Titles") : "";
+			std::string ls = j && j->isObj() && !l ? treeSha(*j, "Named_Logos") : "";
+			if (!b && !bs.empty()) b = ghTree(repo, "Named_Boxarts", bs, r.boxes);
+			if (!t && !ts.empty()) t = ghTree(repo, "Named_Titles", ts, r.titles);
+			// (a collection with no logos: an empty list kept for the week too, not asked again every scrape)
+			if (!l && j && j->isObj()) { if (ls.empty() || !ghTree(repo, "Named_Logos", ls, r.logos)) writeIdx(DATA + "/cache/libretro-" + repo + "-Named_Logos.idx", r.logos); }
+		}
+		r.ok = b || t;
+		return r;
 	}
 	// a metadat DAT's games: name -> the field's value (genre "Role-Playing", releaseyear "2009"; maxusers' users 2,
 	// unquoted)
@@ -365,6 +459,12 @@ namespace
 	{
 		for (auto& c : s) if (strchr("&*/:`<>?\\|", c)) c = '_';
 		return s;
+	}
+	// a connection to the covers: the site's root, else one of the collections' repositories on GitHub's API (its
+	// bare /repos/libretro-thumbnails is no API address and always answers 404, so a repository is asked, #371)
+	bool reachable()
+	{
+		return !get(LIBRETRO_URL + "/").empty() || !get(LIBRETRO_GH_API + "/" + ghName(LIBRETRO.at("nds"))).empty();
 	}
 	std::vector<System> systems(const std::string& conf)
 	{
@@ -657,26 +757,28 @@ int main(int argc, char** argv)
 		bool match = !strcmp(argv[1], "--match");
 		if (match && argc < 5) return 2;
 		if (!cu.load()) { printf("ERROR libcurl is missing\n"); return 1; }
-		std::string base, sysFolder;
+		std::string libretro, sysFolder;
 		for (auto& sys : systems(conf))
 			if (sys.id == argv[2])
 			{
 				auto lr = LIBRETRO.find(sys.id);
-				if (lr != LIBRETRO.end()) base = LIBRETRO_URL + "/" + esc(lr->second) + "/";
+				if (lr != LIBRETRO.end()) libretro = lr->second;
 				sysFolder = sys.folder;
 			}
-		if (base.empty()) { printf("ERROR libretro has no covers for this system\n"); return 1; }
+		if (libretro.empty()) { printf("ERROR libretro has no covers for this system\n"); return 1; }
+		const std::string ghBase = LIBRETRO_GH + "/" + esc(ghName(libretro)) + "/master/";
 		if (!match)
 		{
-			std::string idx = get(base + "Named_Boxarts/");
-			if (idx.empty()) { printf("ERROR no connection\n"); return 1; }
+			LibretroIndex li = libretroIndex(libretro);
+			// (an unreadable list with no answer from either side is the connection: the game page says so, #371)
+			if (!li.ok) { printf(reachable() ? "ERROR the cover list couldn't be read\n" : "ERROR no connection\n"); return 1; }
 			// the words typed, each found in a name (as a whole word: a point, as the start of one: half), the names
 			// with the most first, then as the scrape prefers them (the USA's, the world's, Europe's; demos and betas
 			// last), then the shortest (fewer words besides)
 			std::vector<std::string> want;
 			{ std::istringstream in(words(argv[3])); std::string w; while (in >> w) want.push_back(w); }
 			std::vector<std::pair<int, std::string>> hits;
-			for (auto& n : indexNames(idx))
+			for (auto& n : li.boxes)
 			{
 				std::vector<std::string> have;
 				{ std::istringstream in(words(n)); std::string w; while (in >> w) have.push_back(w); }
@@ -720,7 +822,10 @@ int main(int argc, char** argv)
 			for (auto& d : sysDirs) if (!d.empty() && rom.compare(0, d.size() + 1, d + "/") == 0) dir = d;
 		}
 		std::string stem = file.substr(0, file.rfind('.'));
+		// the site's picture, else the collection's repository (the name picked is one of its own)
+		std::string base = LIBRETRO_URL + "/" + esc(libretro) + "/";
 		std::string box = get(base + "Named_Boxarts/" + esc(name) + ".png");
+		if (box.empty()) box = get(ghBase + "Named_Boxarts/" + esc(name) + ".png");
 		if (box.empty()) { printf("ERROR no cover by that name\n"); return 1; }
 		mkdir((dir + "/media").c_str(), 0755);
 		mkdir((dir + "/media/box").c_str(), 0755);
@@ -729,12 +834,14 @@ int main(int argc, char** argv)
 		// (and libretro's own copy, for a screen given libretro's cover: the name picked is libretro's)
 		if (access((dir + "/media/box-libretro").c_str(), F_OK) == 0) savePicture(box, dir + "/media/box-libretro/" + stem + ".jpg", 512);
 		std::string title = get(base + "Named_Titles/" + esc(name) + ".png");
+		if (title.empty()) title = get(ghBase + "Named_Titles/" + esc(name) + ".png");
 		if (!title.empty())
 		{
 			mkdir((dir + "/media/label").c_str(), 0755);
 			if (savePicture(title, dir + "/media/label/" + stem + ".jpg", 320)) unlink((dir + "/media/label/" + stem + ".png").c_str());
 		}
-		std::string logo = get(base + "Named_Logos/" + esc(name) + ".png");
+		std::string logo = std::string(argv[2]) == "nds" ? std::string() : get(base + "Named_Logos/" + esc(name) + ".png");
+		if (logo.empty() && std::string(argv[2]) != "nds") logo = get(ghBase + "Named_Logos/" + esc(name) + ".png");
 		if (logo.empty())	// (PSP, arcade: LaunchBox's)
 			if (std::string u = launchboxLogo(launchboxLogos(argv[2]), name); !u.empty()) logo = get(u);
 		if (!logo.empty())
@@ -760,16 +867,17 @@ int main(int argc, char** argv)
 	if (FILE* f = fopen((RUN + "/awake.pid").c_str(), "w")) { fprintf(f, "%d\n", (int)getpid()); fclose(f); }
 	struct Unlink { ~Unlink() { unlink((RUN + "/awake.pid").c_str()); } } awake;
 	if (!cu.load()) { status("error libcurl is missing"); return 1; }
-	if (get(LIBRETRO_URL + "/").empty()) { status("error no connection"); return 1; }
+	// the site's root answers even with an empty listing; when even that fails, GitHub's API says whether there is a
+	// connection at all (the collections' repositories serve the index and pictures then)
+	if (!reachable()) { status("error no connection"); return 1; }
+	bool indexFailed = false;
 	std::map<std::string, std::string> matches;	// the games' own matches (--match): "<system>/<stem>" -> name
 	{
 		std::ifstream f(MATCHES);
 		for (std::string ln; std::getline(f, ln);) { size_t t = ln.find('\t'); if (t != std::string::npos) matches[ln.substr(0, t)] = ln.substr(t + 1); }
 	}
 
-	// want: the sources a screen names for the game (media/box-<source>); ig: IGDB's answer, once asked; name, year: an
-	// arcade set's
-	struct Job { System sys; std::string dir, rel, stem, box, title, logo, name, year; std::set<std::string> want; bool igAsked = false; IgdbGame ig; };
+	struct Job { System sys; std::string dir, rel, stem, matchName, box, title, logo, name, year; std::set<std::string> want; bool igAsked = false; IgdbGame ig; };	// (name, year: an arcade set's)
 	std::vector<Job> jobs;
 	// the games' details, per system: norm name -> value (the field's own metadat folder; a system it has none for: none)
 	static const std::vector<std::pair<const char*, const char*>> DETAILS = { { "genre", "genre" }, { "releaseyear", "releaseyear" },
@@ -808,11 +916,12 @@ int main(int argc, char** argv)
 		}
 		if (places.empty()) continue;
 		status("running 0 " + std::to_string(total + count) + " " + sys.name + "|the list of covers");
-		// the collection's names, to match ours against
-		std::string base = LIBRETRO_URL + "/" + esc(lr->second) + "/";
-		std::vector<std::string> boxes = indexNames(get(base + "Named_Boxarts/")), titles = indexNames(get(base + "Named_Titles/"));
-		// the games' logos (the Glass themes' cartridges; a DS game shows its own icon instead)
-		std::vector<std::string> logos = sys.id == "nds" ? std::vector<std::string>() : indexNames(get(base + "Named_Logos/"));
+		// the collection's names, to match ours against (the site's listing, else its GitHub repository's index), and
+		// the games' logos (a layout theme's "marquee"; a DS game shows its own icon instead)
+		LibretroIndex li = libretroIndex(lr->second, sys.id != "nds");
+		std::string base = li.picBase;
+		std::vector<std::string> boxes = li.boxes, titles = li.titles, logos = li.logos;
+		if (!li.ok) indexFailed = true;
 		Logos lb = logos.empty() ? launchboxLogos(sys.id) : Logos();	// (PSP, arcade: none there)
 		std::map<std::string, std::vector<std::string>> byBox, byTitle, byBoxW, byTitleW, byLogo, byLogoW;
 		for (auto& n : boxes) { byBox[norm(n)].push_back(n); byBoxW[words(n)].push_back(n); }
@@ -837,6 +946,8 @@ int main(int argc, char** argv)
 			j.sys = sys; j.dir = dir; j.rel = rel;
 			std::string fname = rel.substr(rel.rfind('/') == std::string::npos ? 0 : rel.rfind('/') + 1);
 			j.stem = fname.substr(0, fname.rfind('.'));
+			// (a PBP has no game name in its file name, EBOOT.PBP: its PARAM.SFO's TITLE, the file's name when it has none)
+			j.matchName = banana::pbp::scrapeName(dir + "/" + rel, j.stem);
 			// (the menu's key for it: "<system>/<rel>", "@sd2/" before a second card's)
 			for (bool bottom : { false, true })
 			{
@@ -855,7 +966,7 @@ int main(int argc, char** argv)
 			}
 			auto si = sets.find(j.stem);
 			if (si != sets.end()) { j.name = si->second.name; j.year = si->second.year; }
-			std::string key = j.name.empty() ? j.stem : thumbName(j.name);
+			std::string key = j.name.empty() ? j.matchName : thumbName(j.name);
 			std::string k = norm(key), kw = words(key);
 			// the same name; the same words in another order; then, as a last try, one name the start of the other
 			// ("Aero the Acro-Bat" and "Aero the Acro-Bat - Rascal Rival Revenge", "Rayman 3 - Hoodlum Havoc" and
@@ -917,7 +1028,7 @@ int main(int argc, char** argv)
 				{
 					j.igAsked = true;
 					{ std::lock_guard<std::mutex> l(missMu); if (igdbMisses.count(missKey)) return ""; }
-					j.ig = igdbGame(igdb, j.sys.id, j.stem);
+					j.ig = igdbGame(igdb, j.sys.id, j.matchName);
 					if (j.ig.asked && j.ig.cover.empty()) { std::lock_guard<std::mutex> l(missMu); igdbMisses.insert(missKey); }
 				}
 				return j.ig.cover.empty() ? "" : get(j.ig.cover);
@@ -993,7 +1104,7 @@ int main(int argc, char** argv)
 		std::string add;
 		for (const Job* j : kv.second)
 		{
-			const std::string& key = j->name.empty() ? j->stem : j->name;
+			const std::string& key = j->name.empty() ? j->matchName : j->name;
 			std::string k = norm(key), kw = words(key);
 			auto& D = details[j->sys.id];
 			auto look = [&](const char* folder)
@@ -1051,6 +1162,7 @@ int main(int argc, char** argv)
 		}
 	}
 	sync();
-	status("done " + std::to_string(found.load()) + " " + std::to_string(total));
+	if (found.load() == 0 && indexFailed) status("error the cover list couldn't be read");
+	else status("done " + std::to_string(found.load()) + " " + std::to_string(total));
 	return 0;
 }

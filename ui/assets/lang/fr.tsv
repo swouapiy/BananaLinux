@@ -3415,3 +3415,241 @@ settings		{name} isn't text: it can't be read here.	{name} n'est pas du texte : 
 systems		Nintendo 3DS	Nintendo 3DS
 settings		Hold back	Maintenir Retour
 settings		In every game and app: held for a second, the game saves where it is (when its emulator can) and quits to the menu.	Dans chaque jeu et application : maintenu une seconde, le jeu sauvegarde là où il en est (si son émulateur le peut) et revient au menu.
+# 0.7.0 (upstream's new lines: the RomM home server, save sync, Display appropriate)
+menu		Syncing the save	Synchronisation de la sauvegarde
+menu		Save not synced	Sauvegarde non synchronisée
+menu		its saves stay on this handheld	ses sauvegardes restent sur cette console
+menu		Save conflict	Conflit de sauvegarde
+menu		{game}: settle it in Settings > Network > Home server > Manage saves.	{game} : à régler dans Paramètres > Réseau > Serveur local > Gérer les sauvegardes.
+menu		Save synced	Sauvegarde synchronisée
+menu		Save up to date	Sauvegarde à jour
+menu		No save here: the server has one, {server}{when}	Pas de sauvegarde ici : le serveur en a une, {server}{when}
+menu		Save conflict: here {here}, server {server}{when}	Conflit de sauvegarde : ici {here}, serveur {server}{when}
+menu		Not synced yet	Pas encore synchronisée
+menu		It syncs when you quit	Elle se synchronise quand vous quittez
+menu		Playing this handheld's save	Partie avec la sauvegarde de cette console
+menu		A: take the server's  B: play without	A : prendre celle du serveur  B : jouer sans
+menu		A: this handheld's  X: the server's  B: later	A : celle de cette console  X : celle du serveur  B : plus tard
+menu		Settling the save...	Résolution de la sauvegarde...
+menu		The save couldn't be settled	La sauvegarde n'a pas pu être résolue
+menu		A: play this handheld's  B: back	A : jouer celle de cette console  B : retour
+menu		The server's newer save didn't arrive	La sauvegarde plus récente du serveur n'est pas arrivée
+menu		A: play this handheld's (older)  B: back	A : jouer celle de cette console (plus ancienne)  B : retour
+menu		Waiting for Wi-Fi...	En attente du Wi-Fi...
+menu		Syncing this game's save...	Synchronisation de la sauvegarde de ce jeu...
+menu		B: play now	B : jouer maintenant
+settings		Display appropriate	Écran d'origine
+settings		Each system as its own screen: an LCD's grid for the handhelds (Game Boy, GBA), a CRT's scanlines for the consoles (NES, Super Nintendo, Mega Drive, PlayStation...).	Chaque système comme son propre écran : la grille d'un LCD pour les portables (Game Boy, GBA), les lignes de balayage d'un CRT pour les consoles de salon (NES, Super Nintendo, Mega Drive, PlayStation...).
+settings		The look of the screen this system was made for: an LCD's grid for a handheld, a CRT's scanlines for a console.	Le rendu de l'écran pour lequel ce système a été conçu : la grille d'un LCD pour une portable, les lignes de balayage d'un CRT pour une console de salon.
+settings		Your saves synced, and your games, from your own RomM or Romhost server.	Vos sauvegardes synchronisées, et vos jeux, depuis votre propre serveur RomM ou Romhost.
+settings		Syncs saves both ways and downloads the games waiting in Get games.	Synchronise les sauvegardes dans les deux sens et télécharge les jeux en attente dans Obtenir des jeux.
+settings		Get games	Obtenir des jeux
+settings		Downloads the server's games, one at a time. Once on the card a game is yours: nothing updates or removes it.	Télécharge les jeux du serveur, un à la fois. Une fois sur la carte, un jeu est à vous : rien ne le met à jour ni ne le supprime.
+settings		Where Get games puts a game.	Où Obtenir des jeux place un jeu.
+settings		The second card's roms folder. With the card out, a game waits for the next sync.	Le dossier roms de la seconde carte. Carte retirée, un jeu attend la synchronisation suivante.
+settings		After you leave a game, and before one with Sync before playing on (B skips the wait).	Après avoir quitté un jeu, et avant d'en lancer un si Synchroniser avant de jouer est activé (B évite l'attente).
+settings		Also every save and the waiting games when Wi-Fi connects. Never while a game runs.	Aussi toutes les sauvegardes et les jeux en attente quand le Wi-Fi se connecte. Jamais pendant une partie.
+settings		Sync before playing	Synchroniser avant de jouer
+settings		Whether a game's save is brought up to date before it starts.	Si la sauvegarde d'un jeu est mise à jour avant son lancement.
+settings		The game starts at once.	Le jeu démarre tout de suite.
+settings		With Auto sync on. B plays at once.	Avec Synchronisation auto activée. B lance tout de suite.
+settings		Save states too. One from RomM is kept in Manage saves, never loaded by itself. Quick-resume states never sync.	Les sauvegardes d'état aussi. Celle venant de RomM est gardée dans Gérer les sauvegardes, jamais chargée d'elle-même. Les états de Reprise rapide ne se synchronisent jamais.
+settings		Manage saves	Gérer les sauvegardes
+settings		Settle conflicts and held-back saves, or put back an older copy of any save the sync replaced.	Régler les conflits et les sauvegardes retenues, ou remettre une copie plus ancienne d'une sauvegarde remplacée par la synchronisation.
+settings		Which systems' saves sync. For one game: X on it in the library, then Save sync.	Les systèmes dont les sauvegardes se synchronisent. Pour un seul jeu : X dessus dans la bibliothèque, puis Synchro des sauvegardes.
+settings		Device name	Nom de l'appareil
+settings		This handheld's name in RomM, shown on the saves it sends.	Le nom de cette console dans RomM, affiché sur les sauvegardes qu'elle envoie.
+settings		Save slot	Emplacement de sauvegarde
+settings		The RomM slot this handheld's saves sync with. Grout and RomM's own page use Autosave.	L'emplacement RomM avec lequel se synchronisent les sauvegardes de cette console. Grout et la page de RomM utilisent Autosave.
+settings		Which of the server's games come to the card. Saves sync for every game on the card.	Les jeux du serveur qui viennent sur la carte. Les sauvegardes se synchronisent pour chaque jeu de la carte.
+settings		Every game of the systems above: on a large server, maybe more than the card holds.	Tous les jeux des systèmes ci-dessus : sur un gros serveur, peut-être plus que la carte ne peut contenir.
+settings		Only the games ticked in Choose games. One unticked later stays until you delete it.	Seulement les jeux cochés dans Choisir les jeux. Un jeu décoché ensuite reste jusqu'à ce que vous le supprimiez.
+settings		After a game, and when Wi-Fi connects. Never while a game runs.	Après une partie, et quand le Wi-Fi se connecte. Jamais pendant une partie.
+settings		On: an https server's certificate is checked, as a browser does. Off: for a self-signed certificate. Keep it On on networks you don't trust.	Activé : le certificat d'un serveur https est vérifié, comme le fait un navigateur. Désactivé : pour un certificat auto-signé. Laissez-le activé sur les réseaux auxquels vous ne faites pas confiance.
+settings		Sync: its games' saves sync with RomM. Skip: they stay on this handheld.	Synchroniser : les sauvegardes de ses jeux se synchronisent avec RomM. Passer : elles restent sur cette console.
+settings		As RomM lists this handheld	Comme RomM liste cette console
+settings		Empty for Autosave	Vide pour Autosave
+settings		night test stopped	test de nuit arrêté
+settings		night test started	test de nuit lancé
+settings		Forgetting the server...	Oubli du serveur...
+settings		{minutes} min left	{minutes} min restantes
+settings		{minutes} h {mm} left	{minutes} h {mm} restantes
+settings		Not paired. A pairs this handheld with RomM or Romhost.	Non associée. A associe cette console à RomM ou Romhost.
+settings		Paired with {n} at {hsPairedUrl}. A opens its address and Check certificate. Connect there pairs again. Its certificate isn't checked (Check certificate is off).	Associée à {n} sur {hsPairedUrl}. A ouvre son adresse et Vérifier le certificat. Connecter, là, l'associe à nouveau. Son certificat n'est pas vérifié (Vérifier le certificat est désactivé).
+settings		Paired with {n} at {hsPairedUrl}. A opens its address and Check certificate. Connect there pairs again. Its certificate is one you trusted on this handheld.	Associée à {n} sur {hsPairedUrl}. A ouvre son adresse et Vérifier le certificat. Connecter, là, l'associe à nouveau. Son certificat est un certificat que vous avez approuvé sur cette console.
+settings		Paired with {n} at {hsPairedUrl}. A opens its address and Check certificate. Connect there pairs again.	Associée à {n} sur {hsPairedUrl}. A ouvre son adresse et Vérifier le certificat. Connecter, là, l'associe à nouveau.
+settings		Paired with {n} (Romhost) at {hsPairedUrl}. A pairs again. Its certificate isn't checked (Check certificate is off).	Associée à {n} (Romhost) sur {hsPairedUrl}. A l'associe à nouveau. Son certificat n'est pas vérifié (Vérifier le certificat est désactivé).
+settings		Paired with {n} (Romhost) at {hsPairedUrl}. A pairs again. Its certificate is one you trusted on this handheld.	Associée à {n} (Romhost) sur {hsPairedUrl}. A l'associe à nouveau. Son certificat est un certificat que vous avez approuvé sur cette console.
+settings		Paired with {n} (Romhost) at {hsPairedUrl}. A pairs again.	Associée à {n} (Romhost) sur {hsPairedUrl}. A l'associe à nouveau.
+settings		Last sync, Get games' downloads: {g} files of games down. The saves weren't synced: Sync now syncs them{er}	Dernière synchronisation, téléchargements d'Obtenir des jeux : {g} fichiers de jeux reçus. Les sauvegardes n'ont pas été synchronisées : Synchroniser maintenant les synchronise{er}
+settings		{value} in conflict (decide in Homeport)	{value} en conflit (à décider dans Homeport)
+settings		{value} in conflict (both are kept and the save is held: choose on Manage saves)	{value} en conflit (les deux sont gardées et la sauvegarde est retenue : choisissez dans Gérer les sauvegardes)
+settings		The last sync couldn't reach the server: {syncLine}. Check Wi-Fi, then Sync now again.	La dernière synchronisation n'a pas pu joindre le serveur : {syncLine}. Vérifiez le Wi-Fi, puis relancez Synchroniser maintenant.
+settings		Renaming	Renommage
+settings		{getWaiting} waiting	{getWaiting} en attente
+settings		Set up	Configurer
+settings		Not renamed: {out}	Pas renommée : {out}
+settings		Unpaired. The games and saves stay on the card. A on Server pairs it again.	Dissociée. Les jeux et les sauvegardes restent sur la carte. A sur Serveur l'associe à nouveau.
+settings		Couldn't unpair: the card didn't take the change. Try again.	Dissociation impossible : la carte n'a pas pris la modification. Réessayez.
+settings		Romhost's address: its name or IP, and :port when it isn't 8092. A types the key, B deletes, L symbols (the dot and colon), START when it is typed.	Adresse de Romhost : son nom ou son IP, et :port quand ce n'est pas 8092. A tape la touche, B efface, L symboles (le point et les deux-points), START une fois saisie.
+settings		As in a browser: romm.example.com, 192.168.1.20, or a full URL. L: symbols, and keys for https://, .com and the like. START when it is typed.	Comme dans un navigateur : romm.example.com, 192.168.1.20, ou une URL complète. L : symboles, et touches pour https://, .com et autres. START une fois saisie.
+settings		Only if RomM isn't on the usual port (443 for HTTPS, 80 for HTTP); empty for the usual. START when it is typed.	Seulement si RomM n'est pas sur le port habituel (443 pour HTTPS, 80 pour HTTP) ; vide pour l'habituel. START une fois saisi.
+settings		A types the key, B deletes, X capitals, L symbols, Y a space, START renames it in RomM.	A tape la touche, B efface, X majuscules, L symboles, Y une espace, START la renomme dans RomM.
+settings		A slot of your own naming: letters, digits, spaces, - and _. Only devices set to the same slot share a game's save; Grout and RomM's page use Autosave. Empty for Autosave. START when it is typed.	Un emplacement nommé par vous : lettres, chiffres, espaces, - et _. Seuls les appareils réglés sur le même emplacement partagent la sauvegarde d'un jeu ; Grout et la page de RomM utilisent Autosave. Vide pour Autosave. START une fois saisi.
+settings		In RomM: Settings > Client API Tokens > Pair device shows a code like ABCD-1234, good for 60 seconds. A client token (rmm_...) works too. START when it is typed.	Dans RomM : Settings > Client API Tokens > Pair device affiche un code comme ABCD-1234, valable 60 secondes. Un jeton client (rmm_...) fonctionne aussi. START une fois saisi.
+settings		The code Homeport shows under ROMs > Pair a device. START when it is typed.	Le code qu'affiche Homeport sous ROMs > Pair a device. START une fois saisi.
+settings		A types the key, B deletes, X capitals, L symbols, Y a space, START searches the server's games: part of a title or a file name is enough. Nothing typed: every game again.	A tape la touche, B efface, X majuscules, L symboles, Y une espace, START cherche dans les jeux du serveur : une partie d'un titre ou d'un nom de fichier suffit. Rien de saisi : tous les jeux à nouveau.
+settings		Stopped before it started.	Arrêté avant d'avoir commencé.
+settings		The server listed no games.	Le serveur n'a listé aucun jeu.
+settings		Couldn't refresh. {reason}	Actualisation impossible. {reason}
+settings		{value} game waits	{value} jeu en attente
+settings		{value} games wait	{value} jeux en attente
+settings		{on} to download: Sync now brings them, and every sync until they're in.	{on} à télécharger : Synchroniser maintenant les apporte, comme chaque synchronisation jusqu'à ce qu'ils soient là.
+settings		On the card already.	Déjà sur la carte.
+settings		The download list can't be written: the card may be read-only.	La liste de téléchargement ne peut pas être écrite : la carte est peut-être en lecture seule.
+settings		Search every system	Chercher dans tous les systèmes
+settings		Search this system	Chercher dans ce système
+settings		waiting, {value}	en attente, {value}
+settings		chosen, {value}	choisis, {value}
+settings		A opens a system. Y searches every system. X gets the server's list again.	A ouvre un système. Y cherche dans tous les systèmes. X recharge la liste du serveur.
+settings		A downloads a game, or cancels one waiting. L and R jump a page. B clears the search.	A télécharge un jeu, ou annule un jeu en attente. L et R sautent d'une page. B efface la recherche.
+settings		A downloads a game, or cancels one waiting. Y searches this system. L and R jump a page.	A télécharge un jeu, ou annule un jeu en attente. Y cherche dans ce système. L et R sautent d'une page.
+settings		{value} · didn't come	{value} · non reçu
+settings		{value} · waiting to download	{value} · en attente de téléchargement
+settings		{failed}. The next sync tries again.	{failed}. La prochaine synchronisation réessaiera.
+settings		Every system	Tous les systèmes
+settings		Refreshing...	Actualisation...
+settings		Listed just now	Listé à l'instant
+settings		Listed {age} min ago	Listé il y a {age} min
+settings		Listed {age} h ago	Listé il y a {age} h
+settings		Listed {age} days ago	Listé il y a {age} jours
+settings		, {in} on card	, {in} sur la carte
+settings		, {ch} waiting	, {ch} en attente
+settings		No games match "{pickQuery}".	Aucun jeu ne correspond à « {pickQuery} ».
+settings		No games here.	Aucun jeu ici.
+settings		Waiting	En attente
+settings		Refresh	Actualiser
+settings		Refreshing	Actualisation
+settings		Get	Obtenir
+settings		Done.	Terminé.
+settings		Not done.	Non terminé.
+settings		%lld bytes	%lld octets
+settings		Held back	Retenue
+settings		Conflict	Conflit
+settings		, from {device}	, de {device}
+settings		This handheld: {here}. The server: {server}{from}{when}. The one not chosen stays in the vault.	Cette console : {here}. Le serveur : {server}{from}{when}. Celle qui n'est pas choisie reste dans le coffre.
+settings		Changed here and on the server. The next sync that reaches the server fetches its copy to choose from.	Modifiée ici et sur le serveur. La prochaine synchronisation qui joint le serveur récupère sa copie pour que vous choisissiez.
+settings		Missing or blank here since the last sync. Nothing is put back by itself.	Absente ou vide ici depuis la dernière synchronisation. Rien n'est remis tout seul.
+settings		DraStic's and BananaDS's saves differ. Starting the game brings them together.	Les sauvegardes de DraStic et de BananaDS diffèrent. Lancer le jeu les réunit.
+settings		DraStic's save here can't be read. The game isn't synced until it can.	La sauvegarde DraStic ici est illisible. Le jeu n'est pas synchronisé tant qu'elle ne l'est pas.
+settings		The server's save is in a format or size this handheld can't use. It stays on the server.	La sauvegarde du serveur a un format ou une taille que cette console ne peut pas utiliser. Elle reste sur le serveur.
+settings		Keep this handheld's	Garder celle de cette console
+settings		Use the server's	Utiliser celle du serveur
+settings		Last good	Dernière valide
+settings		Restore {when} ({f})	Restaurer {when} ({f})
+settings		Working...	En cours...
+settings		Saves	Sauvegardes
+settings		Reading the card...	Lecture de la carte...
+settings		Nothing here: no conflicts, nothing held, and no kept copies.	Rien ici : aucun conflit, rien de retenu, et aucune copie gardée.
+settings		A puts a kept copy back, and the save it replaces is kept too. The next sync sends it.	A remet une copie gardée, et la sauvegarde qu'elle remplace est gardée aussi. La prochaine synchronisation l'envoie.
+settings		A opens a game. A conflict stays as it is until you settle it: nothing is lost meanwhile.	A ouvre un jeu. Un conflit reste tel quel jusqu'à ce que vous le régliez : rien n'est perdu en attendant.
+settings		Save sync can't be changed: the card may be read-only.	La synchro des sauvegardes ne peut pas être modifiée : la carte est peut-être en lecture seule.
+settings		On: this game's saves sync with RomM. Off: they stay on this handheld only, for a playthrough of its own here; the server's are left as they are.	Activée : les sauvegardes de ce jeu se synchronisent avec RomM. Désactivée : elles restent uniquement sur cette console, pour une partie propre à celle-ci ; celles du serveur restent telles quelles.
+settings		Save sync	Synchro des sauvegardes
+settings		Off: saves stay here	Désactivée : sauvegardes ici
+settings		This game's saves	Les sauvegardes de ce jeu
+settings		ROM file	Fichier ROM
+settings		A port is a number from 1 to 65535, or nothing for the usual one.	Un port est un nombre de 1 à 65535, ou rien pour le port habituel.
+settings		The name can't be empty.	Le nom ne peut pas être vide.
+settings		The last name is still being set. Try again in a moment.	Le nom précédent est encore en cours d'enregistrement. Réessayez dans un instant.
+settings		A slot's name is letters, digits, spaces, - and _, up to 64.	Le nom d'un emplacement se compose de lettres, chiffres, espaces, - et _, 64 au plus.
+settings		Saves sync with Autosave from the next sync, as Grout's and RomM's page's do.	Les sauvegardes se synchronisent avec Autosave dès la prochaine synchronisation, comme celles de Grout et de la page de RomM.
+settings		Saves sync with {now} from the next sync. Only devices set to the same slot share them.	Les sauvegardes se synchronisent avec {now} dès la prochaine synchronisation. Seuls les appareils réglés sur le même emplacement les partagent.
+settings		No code typed: the QR code is still the way to pair.	Aucun code saisi : le QR code reste le moyen d'associer.
+settings		{value} conflict	{value} conflit
+settings		{value} conflicts	{value} conflits
+settings		{hsHeld} held	{hsHeld} retenue(s)
+settings		The server's certificate isn't trusted. For a certificate of your own making, turn off Check certificate below (or put your CA's certificate on the card as homesync_ca), then pair again.	Le certificat du serveur n'est pas approuvé. Pour un certificat que vous avez créé, désactivez Vérifier le certificat ci-dessous (ou mettez le certificat de votre autorité sur la carte en tant que homesync_ca), puis associez à nouveau.
+settings		No Romhost answered. Its address	Aucun Romhost n'a répondu. Son adresse
+settings		No Romhost answers there. Check the address (and :port, when it isn't 8092) and that the handheld is on the same network as Homeport. For RomM, choose RomM instead: A on Server.	Aucun Romhost ne répond à cette adresse. Vérifiez l'adresse (et :port, quand ce n'est pas 8092) et que la console est sur le même réseau que Homeport. Pour RomM, choisissez plutôt RomM : A sur Serveur.
+settings		Paired with {ln}. Saves now sync as you leave a game (Auto sync). Sync now, below, gets the games and saves.	Associée à {ln}. Les sauvegardes se synchronisent désormais quand vous quittez un jeu (Synchronisation auto). Synchroniser maintenant, ci-dessous, récupère les jeux et les sauvegardes.
+settings		copy, move, rename, delete, unpack, a new folder. B goes up.	copier, déplacer, renommer, supprimer, décompresser, un nouveau dossier. B remonte.
+settings		Still finishing the last search. Try Connect again in a moment.	La recherche précédente se termine encore. Réessayez Connecter dans un instant.
+settings		Type RomM's address first.	Saisissez d'abord l'adresse de RomM.
+settings		RomM {ver}: until it's 5.4 or newer, saves sync after a game, not before one, and there are no save slots.	RomM {ver} : tant qu'il n'est pas en 5.4 ou plus récent, les sauvegardes se synchronisent après une partie, pas avant, et il n'y a pas d'emplacements de sauvegarde.
+settings		Reading the server's certificate...	Lecture du certificat du serveur...
+settings		The server's certificate couldn't be read. Check the address and try Connect again.	Le certificat du serveur n'a pas pu être lu. Vérifiez l'adresse et réessayez Connecter.
+settings		{f} to {f}	{f} au {f}
+settings		The certificate couldn't be kept on the card. Is the card full?	Le certificat n'a pas pu être gardé sur la carte. La carte est-elle pleine ?
+settings		banana-sync didn't answer.	banana-sync n'a pas répondu.
+settings		Stopping the last pairing...	Arrêt de l'association précédente...
+settings		Asking {hsName} for a code...	Demande d'un code à {hsName}...
+settings		Pairing with the code...	Association avec le code...
+settings		Paired with {srv}. Saves now sync before you play and as you leave a game. Get games brings games over.	Associée à {srv}. Les sauvegardes se synchronisent désormais avant de jouer et quand vous quittez un jeu. Obtenir des jeux apporte les jeux.
+settings		Paired with {srv}. Saves now sync as you leave a game (Auto sync). Get games brings games over.	Associée à {srv}. Les sauvegardes se synchronisent désormais quand vous quittez un jeu (Synchronisation auto). Obtenir des jeux apporte les jeux.
+settings		Paired with {srv}. Get games brings games over.	Associée à {srv}. Obtenir des jeux apporte les jeux.
+settings		Paired as {dev} with {srv}. Saves now sync before you play and as you leave a game. Get games brings games over.	Associée en tant que {dev} à {srv}. Les sauvegardes se synchronisent désormais avant de jouer et quand vous quittez un jeu. Obtenir des jeux apporte les jeux.
+settings		Paired as {dev} with {srv}. Saves now sync as you leave a game (Auto sync). Get games brings games over.	Associée en tant que {dev} à {srv}. Les sauvegardes se synchronisent désormais quand vous quittez un jeu (Synchronisation auto). Obtenir des jeux apporte les jeux.
+settings		Paired as {dev} with {srv}. Get games brings games over.	Associée en tant que {dev} à {srv}. Obtenir des jeux apporte les jeux.
+settings		Refused in RomM. A asks for a new code.	Refusé dans RomM. A demande un nouveau code.
+settings		The code ran out before it was approved. A asks for a new one.	Le code a expiré avant d'être approuvé. A en demande un nouveau.
+settings		The pairing stopped by itself. A tries again.	L'association s'est arrêtée d'elle-même. A réessaie.
+settings		A sync is running. Wait for it to end, or stop it on Sync now, then pair.	Une synchronisation est en cours. Attendez qu'elle se termine, ou arrêtez-la dans Synchroniser maintenant, puis associez.
+settings		Can't find {host}. Check the address, and that this Wi-Fi reaches the network RomM is on.	{host} introuvable. Vérifiez l'adresse, et que ce Wi-Fi atteint le réseau où se trouve RomM.
+settings		{host} refused the connection. Check the port, and HTTPS or HTTP.	{host} a refusé la connexion. Vérifiez le port, et HTTPS ou HTTP.
+settings		{host} didn't answer in time. Is it reachable from this Wi-Fi? Check the port, and HTTPS or HTTP.	{host} n'a pas répondu à temps. Est-il joignable depuis ce Wi-Fi ? Vérifiez le port, et HTTPS ou HTTP.
+settings		The server's certificate isn't trusted. For a certificate of your own making, Y shows it, to trust that one certificate (or put your CA's certificate on the card as homesync_ca).	Le certificat du serveur n'est pas approuvé. Pour un certificat que vous avez créé, Y l'affiche, pour approuver ce seul certificat (ou mettez le certificat de votre autorité sur la carte en tant que homesync_ca).
+settings		The certificate can't be checked yet: the clock isn't set from the internet. Wait a minute on Wi-Fi and try again.	Le certificat ne peut pas encore être vérifié : l'horloge n'est pas réglée depuis internet. Attendez une minute en Wi-Fi et réessayez.
+settings		homesync_ca names a file that can't be read: check it in banana/settings.conf.	homesync_ca désigne un fichier illisible : vérifiez-le dans banana/settings.conf.
+settings		{host} answers with another page, not RomM: a login in front of it, most likely. The handheld can't log in there: let RomM's API (/api) through without one. Your phone still logs in, for the page that approves the handheld.	{host} répond avec une autre page, pas RomM : sans doute une connexion placée devant. La console ne peut pas s'y connecter : laissez passer l'API de RomM (/api) sans connexion. Votre téléphone se connecte toujours, pour la page qui approuve la console.
+settings		The server sends this address to {hsMoved}. Y uses that address.	Le serveur renvoie cette adresse vers {hsMoved}. Y utilise cette adresse.
+settings		The server sends this address elsewhere, not to RomM: {detail}	Le serveur renvoie cette adresse ailleurs, pas vers RomM : {detail}
+settings		{host} refused access ({detail}). Something in front of RomM may be blocking the handheld (a firewall, bot protection, a login page): let /api through.	{host} a refusé l'accès ({detail}). Quelque chose devant RomM bloque peut-être la console (un pare-feu, une protection anti-robots, une page de connexion) : laissez passer /api.
+settings		{host} answered {detail} where RomM's API should be. Check the host, and the path if RomM is served under one (https://example.com/romm).	{host} a répondu {detail} là où devrait se trouver l'API de RomM. Vérifiez l'hôte, et le chemin si RomM est servi sous un chemin (https://example.com/romm).
+settings		Something answers at {url}, but not RomM's API. Check the host, and the path if RomM is served under one (https://example.com/romm).	Quelque chose répond à {url}, mais pas l'API de RomM. Vérifiez l'hôte, et le chemin si RomM est servi sous un chemin (https://example.com/romm).
+settings		No answer from {host}.	Pas de réponse de {host}.
+settings		No answer from {host} ({detail}).	Pas de réponse de {host} ({detail}).
+settings		Port (443 if empty)	Port (443 si vide)
+settings		Port (80 if empty)	Port (80 si vide)
+settings		Pairing code	Code d'association
+settings		Trust it	Lui faire confiance
+settings		Certificate	Certificat
+settings		Use it	L'utiliser
+settings		Use a code	Utiliser un code
+settings		Home server > RomM	Serveur local > RomM
+settings		Pair with a server	Associer à un serveur
+settings		RomM, on this network or the internet. You approve this handheld by scanning a QR code with your phone.	RomM, sur ce réseau ou sur internet. Vous approuvez cette console en scannant un QR code avec votre téléphone.
+settings		Romhost (Homeport), on this network: found by itself, then paired with the code Homeport shows.	Romhost (Homeport), sur ce réseau : trouvé tout seul, puis associé avec le code affiché par Homeport.
+settings		This replaces the pairing with {homeServer}.	Ceci remplace l'association avec {homeServer}.
+settings		Trust this certificate?	Faire confiance à ce certificat ?
+settings		RomM's address	Adresse de RomM
+settings		Issued to	Délivré à
+settings		Issued by	Délivré par
+settings		Valid	Validité
+settings		No authority vouches for it. Trust it only if it is your own server's: from then on this certificate, and no other, is accepted for this server.	Aucune autorité ne le garantit. Faites-lui confiance seulement s'il s'agit de celui de votre propre serveur : dès lors ce certificat, et aucun autre, est accepté pour ce serveur.
+settings		HTTPS for a server on the internet or with a certificate. HTTP for a plain one on this network.	HTTPS pour un serveur sur internet ou avec un certificat. HTTP pour un serveur simple sur ce réseau.
+settings		As in a browser: romm.example.com, 192.168.1.20, or a full URL such as https://example.com:8443/romm.	Comme dans un navigateur : romm.example.com, 192.168.1.20, ou une URL complète comme https://example.com:8443/romm.
+settings		Only if RomM isn't on the usual port (443 for HTTPS, 80 for HTTP).	Seulement si RomM n'est pas sur le port habituel (443 pour HTTPS, 80 pour HTTP).
+settings		On: the server's certificate is checked, as a browser does. Off: for a self-signed certificate. Keep it On on networks you don't trust. A change holds at once.	Activé : le certificat du serveur est vérifié, comme le fait un navigateur. Désactivé : pour un certificat auto-signé. Laissez-le activé sur les réseaux auxquels vous ne faites pas confiance. Un changement s'applique tout de suite.
+settings		Asks {hsBase} for RomM, then shows a QR code to approve this handheld from your phone.	Interroge {hsBase} pour trouver RomM, puis affiche un QR code pour approuver cette console depuis votre téléphone.
+settings		the address	l'adresse
+settings		{value} It pairs this handheld again.	{value} Cela associe à nouveau cette console.
+settings		Scan the QR code below with your phone, or open:	Scannez le QR code ci-dessous avec votre téléphone, ou ouvrez :
+settings		Waiting for approval in RomM...	En attente d'approbation dans RomM...
+settings		Scan with your phone	Scannez avec votre téléphone
+settings		Asking RomM	Interrogation de RomM
+settings		A: Sync now syncs the saves. B: back to Home server.	A : Synchroniser maintenant synchronise les sauvegardes. B : retour au Serveur local.
+settings		A moment...	Un instant...
+settings		A asks RomM for a new code. X pairs with a code from RomM instead. B goes back to the address.	A demande un nouveau code à RomM. X associe plutôt avec un code de RomM. B revient à l'adresse.
+settings		Which server?	Quel serveur ?
+settings		Address and QR code	Adresse et QR code
+settings		On this network	Sur ce réseau
+settings		Usual (443)	Habituel (443)
+settings		Usual (80)	Habituel (80)
+settings		On, its own trusted	Activé, le sien approuvé
+menu		% played	% joué
+settings		can't mark slot {value} for its first boot	impossible de marquer l'emplacement {value} pour son premier démarrage
+settings		can't clear the old trial mark	impossible d'effacer l'ancienne marque d'essai
+settings		extlinux.conf reads back wrong	extlinux.conf relu incorrect
+settings		can't write {boot}/{slot}/{file}	impossible d'écrire {boot}/{slot}/{file}
+settings		{boot}/{slot}/{file} reads back wrong	{boot}/{slot}/{file} relu incorrect

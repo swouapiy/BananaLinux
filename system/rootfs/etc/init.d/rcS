@@ -4,6 +4,9 @@
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
+# the crash records of the last reset, in RAM (ramoops): mounted early so boot-log, 20 s in, finds them; a kernel
+# with no pstore or no ramoops node (QEMU) has nothing to fill it, and the empty mount is harmless
+mount -t pstore pstore /sys/fs/pstore 2>/dev/null
 mount -t devtmpfs devtmpfs /dev 2>/dev/null
 mkdir -p /dev/pts /dev/shm
 mount -t devpts devpts /dev/pts
@@ -136,8 +139,8 @@ if /usr/libexec/banana/shutdown-log boot; then
     sync; umount /data 2>/dev/null || mount -o remount,ro /data; poweroff -f
 fi
 # the boot's milestones on the card every 2 s until the menu is up: a boot that stops leaves where it stopped
-# (banana/logs/boot-progress.txt)
-/usr/libexec/banana/boot-guard progress
+# (banana/logs/boot-progress.txt, the boot before in .1.txt; #90)
+/usr/libexec/banana/boot-guard progress &
 # started by a charger plugged in while it was off, or turned off with one in: charging, as a phone does while off,
 # until the power button is held (then the boot goes on) or the charger is pulled out (off again). Started with the
 # lid shut (the power button or reset, no charger): off again at once, the same way (bananad.conf lid_start)
@@ -151,7 +154,17 @@ esac
 # both panels powered up now, beside the rest of the boot: the menu waited for that at its start (the RG DS Plus's
 # panels ~1.2 s, the RG DS's ~0.3 s); its own start then finds them lit. Only the display, nothing on the card. (After
 # the charging decision above: a start for charging, or with the lid shut, keeps the panels dark, as a phone does)
-banana-ui --panels-on </dev/null >/dev/null 2>&1 &
+# Its lines go to the kernel log, kept by boot-log as logs/dmesg.txt (banana.console=1 puts them on the console too).
+# A failed light-up leaves one panel (or both) dark, and a line or two says why. Only its stderr is taken (stdout
+# stays on /dev/null), and every line is read even after the 64th: a `head` that exits would give banana-ui SIGPIPE
+# in the middle of the light-up
+banana-ui --panels-on </dev/null 2>&1 >/dev/null | {
+    n=0
+    while IFS= read -r l || [ -n "$l" ]; do
+        n=$((n + 1))
+        if [ "$n" -le 64 ]; then printf '<3>panels-on: %s\n' "$l" > /dev/kmsg 2>/dev/null; fi
+    done
+} &
 
 bananad &
 # the power and volume keys live before the menu's boot animation (#87): bananad creates bananad-ready once its loop

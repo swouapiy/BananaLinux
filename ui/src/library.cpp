@@ -127,9 +127,7 @@ namespace banana
 		return trim(r);
 	}
 
-	// file: the folder's gamelist.xml, or another list in the same form whose paths are the folder's too (a port's
-	// gameinfo.xml); entries already in out are kept
-	static void readGamelistFile(const std::string& dir, const std::string& file, std::map<std::string, GlEntry>& out)
+	static void readGamelistFile(const std::string& dir, const std::string& file, std::map<std::string, GlEntry>& out, bool fallback)
 	{
 		std::ifstream f(file);
 		if (!f) return;
@@ -158,24 +156,38 @@ namespace banana
 			e.image = rel(xmlText(b, "image")); e.thumb = rel(xmlText(b, "thumbnail"));
 			e.cart = rel(xmlText(b, "cartridge")); e.boxback = rel(xmlText(b, "boxback")); e.marquee = rel(xmlText(b, "marquee"));
 			e.developer = xmlText(b, "developer"); e.publisher = xmlText(b, "publisher"); e.players = xmlText(b, "players"); e.esrb = xmlText(b, "esrb");
-			out.emplace(path, e);
+			if (!fallback) { out[path] = std::move(e); continue; }
+			auto it = out.find(path);
+			if (it == out.end()) { out.emplace(std::move(path), std::move(e)); continue; }
+			// A user's gamelist wins field by field; a name-only entry need not hide a port's own artwork.
+			GlEntry& current = it->second;
+			if (current.name.empty()) current.name = e.name;
+			if (current.sortname.empty()) current.sortname = e.sortname;
+			if (current.genre.empty()) current.genre = e.genre;
+			if (current.date.empty()) current.date = e.date;
+			if (current.image.empty() && current.thumb.empty()) { current.image = e.image; current.thumb = e.thumb; }
+			if (current.cart.empty()) current.cart = e.cart;
+			if (current.boxback.empty()) current.boxback = e.boxback;
+			if (current.marquee.empty()) current.marquee = e.marquee;
+			if (current.developer.empty()) current.developer = e.developer;
+			if (current.publisher.empty()) current.publisher = e.publisher;
+			if (current.players.empty()) current.players = e.players;
+			if (current.esrb.empty()) current.esrb = e.esrb;
 		}
 	}
 
-	// the folder's gamelist.xml; with ports, each PortMaster port's own gameinfo.xml too (in its folder, the same form,
-	// its picture the cover or screenshot it came with): PortMaster adds them to a frontend's gamelist.xml only on the
-	// systems it knows, and BananaOS isn't one. The folder's gamelist.xml goes first (an owner's edits win).
-	static std::map<std::string, GlEntry> readGamelist(const std::string& dir, bool ports = false)
+	// PortMaster's installed gameinfo.xml paths are relative to the ports root, like gamelist.xml.
+	static std::map<std::string, GlEntry> readGamelist(const std::string& dir, bool ports)
 	{
 		std::map<std::string, GlEntry> out;
-		readGamelistFile(dir, dir + "/gamelist.xml", out);
-		if (!ports) return out;
-		if (DIR* d = opendir(dir.c_str()))
-		{
-			while (dirent* e = readdir(d))
-				if (e->d_name[0] != '.') readGamelistFile(dir, dir + "/" + e->d_name + "/gameinfo.xml", out);
-			closedir(d);
-		}
+		readGamelistFile(dir, dir + "/gamelist.xml", out, false);
+		if (ports)
+			if (DIR* d = opendir(dir.c_str()))
+			{
+				while (dirent* e = readdir(d))
+					if (e->d_name[0] != '.') readGamelistFile(dir, dir + "/" + e->d_name + "/gameinfo.xml", out, true);
+				closedir(d);
+			}
 		return out;
 	}
 
@@ -272,7 +284,7 @@ namespace banana
 		loadLooks();
 	}
 
-	// systems.conf: [id] sections of key = value (name, maker, folder, ext, run, perf, always, flat, changed)
+	// systems.conf: [id] sections of key = value (name, maker, folder, ext, run, pick, perf, always, flat, changed)
 	void Library::loadDefs()
 	{
 		defs.clear();
@@ -297,6 +309,7 @@ namespace banana
 			else if (k == "maker") cur->maker = v;
 			else if (k == "folder") cur->folder = v;
 			else if (k == "run") cur->run = v;
+			else if (k == "pick") cur->pick = v;
 			else if (k == "perf") cur->perf = v;
 			else if (k == "always") cur->always = v == "yes" || v == "1" || v == "true";
 			else if (k == "flat") cur->flat = v == "yes" || v == "1" || v == "true";
@@ -553,14 +566,29 @@ namespace banana
 		return (cut == std::string::npos ? std::string(".") : dataDir.substr(0, cut)) + "/store";
 	}
 
-	std::vector<std::string> Library::roots() const
+	// the second SD card's ROM folder, as bananad's sd2 script names it in /run/banana/sd2/roms ("" when the card
+	// isn't in, or when Settings > System > Second SD card is off)
+	static std::string sd2RomsPath()
 	{
-		std::vector<std::string> r = { romRoot };
 		const char* run = getenv("BANANA_RUN");	// (the tests' stand-in for /run/banana, as Settings')
 		std::ifstream f(std::string(run ? run : "/run/banana") + "/sd2/roms");
 		std::string ln;
-		if (f && std::getline(f, ln) && !trim(ln).empty() && trim(ln) != romRoot) r.push_back(trim(ln));
+		if (!f || !std::getline(f, ln)) return "";
+		return trim(ln);
+	}
+
+	std::vector<std::string> Library::roots() const
+	{
+		std::vector<std::string> r = { romRoot };
+		std::string sd2 = sd2RomsPath();
+		if (!sd2.empty() && sd2 != romRoot) r.push_back(sd2);
 		return r;
+	}
+
+	bool Library::sd2RootAppeared() const
+	{
+		std::string sd2 = sd2RomsPath();
+		return !sd2.empty() && sd2 != romRoot && std::find(scannedRoots.begin(), scannedRoots.end(), sd2) == scannedRoots.end();
 	}
 
 	// the folders under a system's folder that listRoms looks into (not art's or ES's own), to watch them as well: a game
@@ -685,6 +713,11 @@ namespace banana
 		apps.order = 1 << 22;
 		apps.def.id = "storeapps"; apps.def.name = "Apps"; apps.def.maker = "Apps & tools";
 		auto isApp = [this](const SystemDef& d) { return lookOf(d.id).app || d.id == "storeapps" || d.run.compare(0, 7, "banana:") == 0; };
+		// the roots once for the whole read: the second card's roms folder is named while its mount is being made, and
+		// read per system it gave a library with some systems from the card and some not. A card that comes in after
+		// this is a change the menu hears (its watches are installed before this read), or sd2RootAppeared() names it.
+		std::vector<std::string> rootList = roots();
+		scannedRoots = rootList;
 		for (auto& def : defs)
 		{
 			if (hidden.count(def.id)) continue;
@@ -693,7 +726,6 @@ namespace banana
 			Shelf sh;
 			sh.def = def;
 			sh.order = (int)(&def - &defs[0]);
-			auto rootList = roots();
 			for (size_t ri = 0; ri < rootList.size(); ri++)
 			{
 				if (ri > 0 && !def.folder.empty() && def.folder[0] == '/') continue;	// an absolute folder: one place
@@ -1149,9 +1181,18 @@ namespace banana
 		return r;
 	}
 
+	// the clock the status bar draws: the real one, or the one a test names. Two headless renders a minute apart
+	// must draw the same picture (the verbatim check compares them pixel for pixel), and the wall clock alone made
+	// that fail whenever a minute boundary fell between them.
+	static time_t clockNow()
+	{
+		const char* f = getenv("BANANA_FAKE_NOW");
+		return f && *f ? (time_t)strtoll(f, nullptr, 10) : time(nullptr);
+	}
+
 	std::string Library::clockText()
 	{
-		time_t now = time(nullptr);
+		time_t now = clockNow();
 		struct tm t;
 		localtime_r(&now, &t);
 		char b[16];
@@ -1161,7 +1202,7 @@ namespace banana
 
 	std::string Library::dateText()
 	{
-		time_t now = time(nullptr);
+		time_t now = clockNow();
 		struct tm t;
 		localtime_r(&now, &t);
 		return lang::date(dateFormat, t);
@@ -1173,16 +1214,6 @@ namespace banana
 		timespec ts;
 		clock_gettime(CLOCK_BOOTTIME, &ts);
 		return ts.tv_sec + ts.tv_nsec / 1e9;
-	}
-
-	// read again at most every 2 s: the top screen asks on every frame it draws (a directory and five files a frame
-	// while the shelf scrolls)
-	long Library::playLeft()
-	{
-		double now = monoSec();
-		if (now - playLeftAt < 20) return playLeftSeen;
-		playLeftAt = now;
-		return playLeftSeen = parental::playLeft(dataDir);
 	}
 
 	int Library::zoom(const std::string& view)
@@ -1328,4 +1359,11 @@ namespace banana
 		return "Copy " + ext + "files to roms/" + s.def.folder;
 	}
 
+	long Library::playLeft()
+	{
+		double now = monoSec();
+		if (now - playLeftAt < 20) return playLeftSeen;
+		playLeftAt = now;
+		return playLeftSeen = parental::playLeft(dataDir);
+	}
 }

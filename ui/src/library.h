@@ -22,6 +22,7 @@ namespace banana
 		bool always = false;			// on the shelf with no games (the DS: a fresh card shows where games go)
 		bool flat = false;				// games only in the folder itself (ports: their own folders hold scripts too)
 		std::string changed;			// a command run when its folder changes (Game & Watch: names and covers)
+		std::string pick;				// a command run before a game starts that may name its run line (main.cpp pickRun)
 	};
 
 	struct Game
@@ -74,6 +75,10 @@ namespace banana
 		// the folders with system folders in them: romRoot, then the second SD card's roms folder while it's in and
 		// Settings lets it be read (bananad's sd2 script names it in /run/banana/sd2/roms); its games' rel is "@sd2/..."
 		std::vector<std::string> roots() const;
+		// true when the second card's roms folder is named now but wasn't among the roots the last scan read: the card
+		// was mounted while the library was being read. The menu's watches are installed before that read, so the
+		// folder's coming is a change they hear; this is for a read that ran before the card came (main.cpp).
+		bool sd2RootAppeared() const;
 		// a favourite was starred or unstarred since the shelf was arranged: arrange() puts the Favorites collection
 		// and the favourite systems right (from memory; the host calls it when the shelf is showing)
 		bool favouritesChanged() const { return changed; }
@@ -108,11 +113,6 @@ namespace banana
 		double powerAt = 0, onlineAt = 0;
 		bool onlineSeen = false;
 
-		// Parental controls' daily play time (parental::playLeft): the seconds left today, -1 with no limit. Read at most
-		// every 20 s (a layout theme's status bar asks each frame)
-		long playLeft();
-		double playLeftAt = -1e9;
-		long playLeftSeen = -1;
 		// a layout theme's zoom (its "behavior.zoom"), kept per view: "home", or a system's id. -1: none yet. In
 		// banana/zoom.txt, "<view> <level>" a line
 		int zoom(const std::string& view);
@@ -152,6 +152,11 @@ namespace banana
 		// Parental controls (parental.h): on as of the last scan, and every game for the Allowed games page
 		bool parentalOn() const { return kids; }
 		const std::vector<parental::GameRef>& allGames() const { return everything; }
+		// the daily play time (parental::playLeft): the seconds left today, -1 with no limit. Read at most every 20 s
+		// (the top screen asks on every frame it draws)
+		long playLeft();
+		double playLeftAt = -1e9;
+		long playLeftSeen = -1;
 		// Settings > Look & sound > Theme options > Game pictures: "box" (the scraped box art, the game's own icon without one) or
 		// "icon" (the DS game's own icon on every cartridge, as the DSi menu shows it)
 		bool dsCartIcons = false;
@@ -176,6 +181,7 @@ namespace banana
 		int lib = 0, home = 0, launchGame = -1;
 		bool changed = false;
 		std::string query;
+		std::vector<std::string> scannedRoots;	// roots() as the last scan read them (the second card can mount beside it)
 
 		void loadDefs();
 		void loadLooks();

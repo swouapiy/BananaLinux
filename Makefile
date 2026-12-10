@@ -52,6 +52,7 @@ ui:
 
 test: ui
 	ui/tests/run.sh
+	@sh store/apps/randomizer/tests/run.sh
 	@if [ -x ui/banana-bshare ]; then sh ui/tests/bshare-test.sh; fi
 	sh ui/tests/together-test.sh
 	$(MAKE) -C store/apps/bistro test

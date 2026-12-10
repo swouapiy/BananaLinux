@@ -5,7 +5,7 @@ check a change on a PC: almost nothing here needs a handheld.
 
 ## Reports and ideas
 
-Use the forms under [New issue](https://github.com/JorreFog/BananaLinux/issues/new/choose). A report that can be
+Use the forms under [New issue](https://github.com/Bananalinux/BananaLinux/issues/new/choose). A report that can be
 acted on says which handheld (RG DS or RG DS Plus), which version (Settings › System › About, slot included), which
 emulator for a game, how to make it happen, and brings the logs: they are in `banana/logs/` on the card's `BANANA`
 drive, and [docs/FIRST-BOOT.md](docs/FIRST-BOOT.md#when-something-is-wrong) says what each file holds. One problem
@@ -111,9 +111,9 @@ In the pull request, say the same, and which of the commands above you ran.
 
 ## Translations
 
-The languages are `ui/assets/lang/<code>.tsv` (Spanish, Finnish, Italian, Russian and Simplified Chinese so far):
-tab-separated lines of part, context, English, translation, with the language's name and the translator's at the
-top. The menu, the settings, BananaDS and SuperDrastic all read the same file.
+The languages are `ui/assets/lang/<code>.tsv` (Spanish, Finnish, Italian, Brazilian Portuguese, Russian and
+Simplified Chinese so far): tab-separated lines of part, context, English, translation, with the language's name and
+the translator's at the top. The menu, the settings, BananaDS and SuperDrastic all read the same file.
 
 - **A new language:** open an issue to ask for the translation document, a Word file with every line on screen,
   where it is shown and a column to fill in. `tools/lang-from-docx.py <document> <code> ui/assets/lang/<code>.tsv`
@@ -131,7 +131,7 @@ top. The menu, the settings, BananaDS and SuperDrastic all read the same file.
 ## Themes, companions and apps
 
 - A theme: [docs/MAKE-A-THEME.md](docs/MAKE-A-THEME.md) and [docs/THEMES.md](docs/THEMES.md); the
-  [Banana Theme Studio](https://jorrefog.github.io/BananaLinux/theme-studio/) edits one in the browser.
+  [Banana Theme Studio](https://bananalinux.github.io/BananaLinux/theme-studio/) edits one in the browser.
 - A game companion (a second-screen page for a game): [docs/COMPANIONS.md](docs/COMPANIONS.md), checked with
   `python3 tools/companions/validate.py <file>`.
 - An emulator or a port in the image: [docs/EMULATORS.md](docs/EMULATORS.md) has the contract a launcher keeps to.
