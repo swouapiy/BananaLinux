@@ -27,6 +27,7 @@ ports	run	/bin/sh %ROM%
 psx	ext	chd cue bin iso img mdf pbp m3u
 psx	perf	balanced
 psx	run	/usr/libexec/banana/run-retroarch pcsx_rearmed %ROM%
+retroarch	perf	balanced
 rocknixdsbank	name	Bank & Trade
 snes	ext	sfc smc zip
 snes	perf	balanced
