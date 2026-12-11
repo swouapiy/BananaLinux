@@ -1,3 +1,4 @@
+#include "settings_storage.h"
 #include <ctime>
 #include "settings.h"
 
@@ -1607,7 +1608,7 @@ namespace banana
 		// RetroArch's version: it comes with BananaOS's updates (its Online Updater doesn't update RetroArch itself)
 		std::string ra = readLine("/usr/share/retroarch/version");
 		std::string ssid = wstat.connected ? wstat.ssid : "";
-		std::string sd2 = access("/run/banana/sd2/slot", F_OK) == 0 ? space("/run/sd2") : "";
+		std::string sd2 = banana::storage::mounted("/run/sd2") ? space("/run/sd2") : "";	// (the slot's marker says there is a slot, not a card in it)
 		// Sleep & power > Battery: the rk817 gauge's own readings (micro units), the time left at the power used now
 		std::string btCharge = "Unknown", btTime = "Unknown", btPower = "Unknown", btVolt = "Unknown", btCap = "Unknown", btCycles;
 		{
