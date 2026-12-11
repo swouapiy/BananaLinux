@@ -1173,5 +1173,25 @@ check "$(grep -c '^\[ \$ONCE = 1 \] || \[ \$FRESH = 1 \] && fix savestate_auto_l
 ffresh() { (ra_cfg() { echo "$AUTO"; }; AUTO=$1 BANANA_FRESH=$2; set --; eval "$(sed -n '/^if \[ "$(ra_cfg savestate_auto_save)" = true \]; then$/,/^fi$/p' "$L/run-bananafront")"; echo "[$*]"); }
 check "$(ffresh true 0) $(ffresh true 1) $(ffresh false 1)" "[--resume-save --resume-load] [--resume-save] []" "run-bananafront: fresh saves on the way out, loads nothing"
 
+echo "launchers: the wait after a trap ends when wait says the game is not a child (bash 5.3's kill -0 spin)"
+# each launcher's loop on its own, with kill and wait as functions: kill -0 answers yes for the first 1000 asks (a pid
+# bash 5.3 still lets kill see after wait has collected it), wait answers 127; a loop that doesn't stop on that spins
+# until the 1000th ask. The status variable (S, R or RC) holds the first wait's, which the loop must not overwrite.
+for l in run-3ds run-bananafront run-drastic run-gw run-pokedaisy run-port run-psp run-retroarch run-store-app; do
+    loop=$(grep -h '^[[:space:]]*while kill -0 \$[A-Z]* 2>/dev/null; do wait' "$L/$l" | head -1)
+    [ -n "$loop" ] || { check "no loop" "a loop in $l" "(the test itself: $l's wait loop is found)"; continue; }
+    sv=$(echo "$loop" | sed 's/.*[; ]\([A-Z]*\)=\$W; done.*/\1/')
+    got=$( n=0 S=7 R=7 RC=7 P=1 PID=1 C=1
+        kill() { n=$((n + 1)); [ $n -lt 1000 ]; }
+        wait() { return 127; }
+        eval "$loop"; eval "echo \$n \$$sv" )
+    check "$got" "1 7" "$l: a wait saying 127 ends the loop after one kill -0, the game's status kept"
+    got=$( n=0 S=7 R=7 RC=7 P=1 PID=1 C=1
+        kill() { n=$((n + 1)); [ $n -lt 3 ]; }
+        wait() { return 9; }
+        eval "$loop"; eval "echo \$n \$$sv" )
+    check "$got" "3 9" "$l: a real status from a later wait is kept, the loop going on while the game runs"
+done
+
 echo "launchers-test: $passed passed, $failed failed"
 [ $failed = 0 ]
