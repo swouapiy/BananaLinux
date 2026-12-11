@@ -1,21 +1,9 @@
 # sleep-test.sh scenario: wake attribution and dark-while-charging suspend timing
 # (sourced by sleep-test.sh, after its own: its helpers start, stop, ev, wake, asleep, ok and bad)
 
-echo "wake-attribution 1. open-lid sleep woken without KEY_POWER attributes wake to 'other', not 'lid opened' or 'power button'"
-L0=$(wc -l < /data/banana/logs/sleep.log 2>/dev/null || echo 0)
-echo 0 > /run/test/lid
-start
-ev $EV_KEY $KEY_POWER 1; ev $EV_KEY $KEY_POWER 0
-asleep && ok "suspended on power button with lid open" || bad "no suspend on power button"
-wake; sleep 0.2
-SLOG=$(tail -n +$((L0 + 1)) /data/banana/logs/sleep.log)
-printf '%s\n' "$SLOG" | grep -q 'awake (other)' && ok "wake without KEY_POWER attributed to 'other'" || bad "expected 'awake (other)', got: $(printf '%s\n' "$SLOG" | grep 'awake' | tail -n 1)"
-if printf '%s\n' "$SLOG" | grep -qE 'awake \((lid opened|power button)\)'; then
-    bad "falsely claimed specific wake source without evidence: $(printf '%s\n' "$SLOG" | grep 'awake' | tail -n 1)"
-else
-    ok "did not falsely claim 'lid opened' or 'power button'"
-fi
-stop
+# (upstream's case 1, a lid-open wake with no key event logged as "other", isn't ours: with the lid open and neither the
+# RTC's alarm nor the charger, only the power button is left on this handheld, its event sometimes late - "power
+# button", wake.sh's scenario 2)
 
 echo "wake-attribution 2. open-lid sleep woken with KEY_POWER attributes wake to 'power button'"
 L0=$(wc -l < /data/banana/logs/sleep.log 2>/dev/null || echo 0)
@@ -59,26 +47,6 @@ fi
 rm -rf /sys/class/power_supply/charger
 stop
 
-echo "wake-attribution 5. pre-suspend KEY_POWER during pre hooks is drained and does not misattribute a later non-button wake"
-L0=$(wc -l < /data/banana/logs/sleep.log 2>/dev/null || echo 0)
-cat > /etc/banana/sleep.d/99-test-pre-power <<'EOF'
-#!/bin/sh
-[ "$1" = pre ] || exit 0
-python3 -c '
-import struct
-with open("/dev/input/event0", "wb", buffering=0) as f:
-    for v in (1, 0):
-        f.write(struct.pack("@llHHi", 0, 0, 1, 116, v))
-        f.write(struct.pack("@llHHi", 0, 0, 0, 0, 0))
-'
-EOF
-chmod +x /etc/banana/sleep.d/99-test-pre-power
-echo 0 > /run/test/lid
-start
-ev $EV_KEY $KEY_POWER 1; ev $EV_KEY $KEY_POWER 0
-asleep && ok "suspended after pre-hook injected KEY_POWER" || bad "no suspend with pre-hook KEY_POWER"
-wake; sleep 0.2
-rm -f /etc/banana/sleep.d/99-test-pre-power
-SLOG=$(tail -n +$((L0 + 1)) /data/banana/logs/sleep.log)
-printf '%s\n' "$SLOG" | grep -q 'awake (other)' && ok "pre-suspend KEY_POWER drained before suspend; non-button wake attributed to 'other'" || bad "expected 'awake (other)', got: $(printf '%s\n' "$SLOG" | grep 'awake' | tail -n 1)"
-stop
+# (upstream's case 5, a KEY_POWER during the pre hooks drained and the sleep gone on with, isn't ours: on our line a
+# power press while the handheld goes to sleep keeps it awake, as Android's screen turning off does - sleep-test.sh's
+# own scenarios check that)

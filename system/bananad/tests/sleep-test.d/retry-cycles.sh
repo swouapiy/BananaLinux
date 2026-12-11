@@ -16,7 +16,8 @@ while [ $i -lt 200 ]; do
     sleep 0.01
     i=$((i + 1))
 done
-rmdir /sys/power/state && mkfifo /sys/power/state
+# (and held open, as sleep-test.sh holds its own: the "kernel" takes the retry's "mem" at once)
+rmdir /sys/power/state && mkfifo /sys/power/state && exec 5<>/sys/power/state
 asleep && ok "succeeded on the retry" || bad "retry did not suspend"
 echo 0 > /run/test/lid; wake; sleep 0.2
 SLOG=$(tail -n +$((L0 + 1)) /data/banana/logs/sleep.log)
