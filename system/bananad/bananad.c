@@ -544,6 +544,7 @@ static int power_held_long(void)
  * button pressed in a bag, the battery check): straight back to sleep, without running anything again. */
 static void shutdown_now(const char *why);
 static int battery_discharging_pct(void);
+static int battery_level(void);
 /* shutting down (#46): shutdown_now started, or rcK runs (a shutdown from the menu or over SSH writes
  * /run/banana/powering-off first). No sleep from then on: the lid still shut while the game saves and the card is
  * unmounted put the handheld to sleep instead, found asleep hours later */
@@ -1296,6 +1297,7 @@ static void suspend_now(const char *why)
 	double asleep_bat = 0;	/* the part of it on the battery: what turning off counts (a charger's time doesn't drain) */
 	const char *woke = "?";
 	int charger0 = charger_online();
+	int charge_cap = -1;	/* the level when it went to sleep on the charger (a charger that can't keep up: it falls from there) */
 	/* the lid's sleeps ("lid closed", "lid still closed", "lid closed, the download done"): the lid looked at again
 	 * before each suspend, below */
 	int by_lid = !strncmp(why, "lid", 3);
@@ -1338,6 +1340,9 @@ static void suspend_now(const char *why)
 		/* on the charger: no turning off, and a look every 10 minutes for the charging light (amber until full).
 		 * Unplugged, the time on the charger doesn't count: the turn-off is poweroff_minutes from there */
 		int on_charger = charger_online();
+		/* (measured from when it went to sleep on the charger, or was plugged in again: the weak charger's check below) */
+		if (on_charger) { if (charge_cap < 0) charge_cap = battery_level(); }
+		else charge_cap = -1;
 		if (on_charger) secs = secs > 0 && secs < 600 ? secs : 600;
 		else if (off_in > 0 && (secs <= 0 || off_in < secs)) secs = (int)off_in + (off_in > (int)off_in);
 		else if (cfg.poweroff_min > 0 && off_in <= 0) secs = 1;	/* (due: woken straight away to turn off) */
@@ -1422,6 +1427,21 @@ static void suspend_now(const char *why)
 				if (pg > 0) game_signal(game, pg, SIGCONT);	/* the game gets SIGTERM next, to write its saves */
 				shutdown_now("battery empty while asleep");
 				return;
+			}
+			/* a charger too weak for the handheld (a phone's 0.5 A plug, a computer's port): the battery's status can't
+			 * say (the RK817 says Discharging or Not charging while it still charges, see charger_online, and
+			 * battery_discharging_pct is -1 on the charger), so the level: once it has fallen to sleep_poweroff_percent
+			 * from where it was when it went to sleep on the charger, a clean shutdown. Only once it has fallen: a low
+			 * battery on a good charger (plugged in at 4%, the lid shut) charges, and shutting down then would cut the
+			 * game and the charging light for nothing. (The maintainer's safeguard from #295's review.) */
+			if (charger_online()) {
+				int cap = battery_level();
+				if (cap >= 0 && cap <= cfg.sleep_poweroff_pct && charge_cap >= 0 && cap < charge_cap) {
+					sleep_log("asleep on the charger, but the battery is down to %d%% (from %d%%): shutting down", cap, charge_cap);
+					if (pg > 0) game_signal(game, pg, SIGCONT);	/* the game gets SIGTERM next, to write its saves */
+					shutdown_now("battery empty while charging");
+					return;
+				}
 			}
 			/* asleep long enough: off, as a held power button does (not on the charger: as a phone, it sleeps on while
 			 * plugged in, and turns off at the first look after the cable comes out) */
@@ -2890,6 +2910,14 @@ static void cycles_step(int pct)
 	if (!f) return;
 	fprintf(f, "%.0f %lld\n", used, since);
 	if (fclose(f) == 0) rename("/data/banana/battery-cycles.new", path);
+}
+
+/* the battery's level whatever its status says (-1: no battery) */
+static int battery_level(void)
+{
+	char name[64];
+	int pct = -1, charging = 0;
+	return battery_state(name, sizeof name, &pct, &charging) ? pct : -1;
 }
 
 static int battery_discharging_pct(void)

@@ -311,6 +311,36 @@ wake
 rm -rf /sys/class/power_supply/charger
 stop
 
+echo "8c. asleep on a charger that can't keep up: once the level has fallen to sleep_poweroff_percent, a clean shutdown"
+echo "    (the RK817 says Discharging while it still charges, so not by its status); a good charger at 4% sleeps on"
+mkdir -p /sys/class/power_supply/charger
+echo USB > /sys/class/power_supply/charger/type; echo 1 > /sys/class/power_supply/charger/online
+echo 6 > /sys/class/power_supply/battery/capacity
+echo $GAME > /run/banana/game.pid
+start "sleep_poweroff_percent = 5"
+echo 1 > /run/test/lid; ev $EV_SW $SW_LID 1
+asleep && ok "asleep on the charger at 6%" || bad "no sleep on the charger"
+: > /sys/class/rtc/rtc0/wakealarm; wake      # the 10-minute look, the level as it was
+asleep && [ $POWEROFF = 0 ] && ok "a look, the level not fallen: asleep again" || bad "no sleep after the look"
+echo 4 > /sys/class/power_supply/battery/capacity
+: > /sys/class/rtc/rtc0/wakealarm; printf x >&6     # the next look: down to 4% on the charger
+for i in $(seq 30); do [ $POWEROFF = 1 ] && break; sleep 0.1; done
+[ $POWEROFF = 1 ] && ok "down from 6% to 4% on the charger: shut down cleanly" || bad "no shutdown at 4% on a weak charger"
+kill -0 $GAME 2>/dev/null && bad "the game wasn't told to quit and save" || ok "the game was told to quit and save first"
+grep -q 'asleep on the charger, but the battery is down to 4% (from 6%)' /data/banana/logs/sleep.log && ok "logged" || bad "not logged: $(tail -n1 /data/banana/logs/sleep.log)"
+stop; POWEROFF=0
+setsid sleep 600 & GAME=$!; sleep 0.1; echo $GAME > /run/banana/game.pid
+start "sleep_poweroff_percent = 5"      # plugged in at 4% on a good charger: it charges, no shutdown
+echo 1 > /run/test/lid; ev $EV_SW $SW_LID 1
+asleep && ok "asleep on the charger at 4%" || bad "no sleep on the charger at 4%"
+: > /sys/class/rtc/rtc0/wakealarm; wake
+asleep && [ $POWEROFF = 0 ] && kill -0 $GAME 2>/dev/null && ok "4% and not falling on the charger: asleep again, the game kept" || bad "shut down on a good charger at 4%"
+echo 0 > /run/test/lid; wake
+echo 50 > /sys/class/power_supply/battery/capacity
+rm -rf /sys/class/power_supply/charger
+rm -f /run/banana/game.pid
+stop; POWEROFF=0
+
 echo "9. the power button: a press sleeps, and the press that woke it doesn't send it back to sleep"
 echo $GAME > /run/banana/game.pid
 start
