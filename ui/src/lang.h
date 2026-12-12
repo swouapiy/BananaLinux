@@ -29,8 +29,8 @@ namespace banana::lang
 	// text (English: text). For a question that must be readable in the language being switched to
 	std::string trIn(const std::string& dir, const std::string& code, const std::string& text);
 
-	// the date as Settings > Look & sound > Date has it (the menu's top bar): "md" 11/16, "dm" 16/11, "dm." 16.11.,
-	// "iso" 2026-11-16, "mon-d" Nov 16, "d-mon" 16 Nov, "wd-mon-d" Mon, Nov 16, "wd-d-mon" Mon 16 Nov (another: "md").
+	// the date as Settings > Look & sound > Date has it (the menu's top bar): "md" 11/16, "dm" 16/11, "dm." 16.11., "dmy" 16/11/2026,
+	// "mdy" 11/16/2026, "iso" 2026-11-16, "mon-d" Nov 16, "d-mon" 16 Nov, "wd-mon-d" Mon, Nov 16, "wd-d-mon" Mon 16 Nov (another: "md").
 	// The month's and the day's short names translated as any line is
 	std::string date(const std::string& format, const struct tm& t);
 	extern const char* const DATE_FORMATS[];	// the formats above, in that order (nullptr after the last)

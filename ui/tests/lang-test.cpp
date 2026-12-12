@@ -4,6 +4,7 @@
 #include "lang.h"
 #include <cstdio>
 #include <string>
+#include <ctime>
 namespace lang = banana::lang;
 static int fails;
 static void expect(const std::string& got, const std::string& want, const char* what)
@@ -82,6 +83,14 @@ int main(int argc, char** argv)
 	expect(lang::tr("5m"), "5m", "en: 5m");
 	expect(lang::tr("1h 05m"), "1h 05m", "en: 1h 05m");
 	expect(lang::tr("1 h 5 min"), "1 h 5 min", "en: 1 h 5 min");
+	{
+		struct tm t = {};
+		t.tm_year = 2026 - 1900; t.tm_mon = 11; t.tm_mday = 31; t.tm_wday = 4;
+		expect(lang::date("dmy", t), "31/12/2026", "date dmy");
+		expect(lang::date("mdy", t), "12/31/2026", "date mdy");
+		expect(lang::date("iso", t), "2026-12-31", "date iso");
+		expect(lang::date("md", t), "12/31", "date md");
+	}
 	if (!fails) fprintf(stderr, "lang-test: all passed\n");
 	return fails ? 1 : 0;
 }

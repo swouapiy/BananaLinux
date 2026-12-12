@@ -688,7 +688,7 @@ namespace banana
 			std::vector<std::string> names, values;
 			for (int i = 0; lang::DATE_FORMATS[i]; i++) { values.push_back(lang::DATE_FORMATS[i]); names.push_back(lang::date(lang::DATE_FORMATS[i], t)); }
 			add(D, "picture", "Date", "How the date shows on the top screen, in the themes that show it.", menu, "date_format", names, values);
-			hint({ "Month, then day.", "Day, then month.", "Day, then month, with dots.", "Year, month, day.", "The month's name, then the day.",
+			hint({ "Month, then day.", "Day, then month.", "Day, then month, with dots.", "Day, month, year.", "Month, day, year.", "Year, month, day.", "The month's name, then the day.",
 				"The day, then the month's name.", "The weekday, the month's name, the day.", "The weekday, the day, the month's name." });
 		}
 		add(D, "picture", "Battery", "How the battery shows on the top screen.", menu, "battery", { "Icon", "Icon and %" }, { "icon", "percent" });
