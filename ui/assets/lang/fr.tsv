@@ -3002,6 +3002,8 @@ settings		How the date shows on the top screen, in the themes that show it.	Comm
 settings		Month, then day.	Le mois, puis le jour.
 settings		Day, then month.	Le jour, puis le mois.
 settings		Day, then month, with dots.	Le jour, puis le mois, avec des points.
+settings		Day, month, year.	Jour, mois, année.
+settings		Month, day, year.	Mois, jour, année.
 settings		Year, month, day.	Année, mois, jour.
 settings		The month's name, then the day.	Le nom du mois, puis le jour.
 settings		The day, then the month's name.	Le jour, puis le nom du mois.
