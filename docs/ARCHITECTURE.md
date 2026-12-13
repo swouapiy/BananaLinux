@@ -700,6 +700,26 @@ minute, the dim or sleep deadline, a pending save), so an idle handheld wakes it
 down cleanly. Settings: `/etc/banana/bananad.conf`, overridden by `/data/banana/bananad.conf`
 (the settings screen writes it and sends SIGHUP).
 
+### The game switcher
+
+F held alone for a second in a game (no other button pressed with it, so F + volume and the emulators' own F
+combinations are left alone) closes the game the way Power off after sleeping does (`game_save_quit`: a resume state
+written, then the emulator quits), and the menu opens on the last games played instead of where it was. bananad
+writes `/run/banana/switching` as it asks, and `/run/banana/switch-request` once the game is gone (its ROM, the
+emulator, `saved=1` when the resume state is newer than the ask); a game still there after 60 s (10 for one that
+only had `SIGTERM`) gets `SIGTERM` again, and 5 s after that the request is written anyway. No sleep starts while it waits. banana-ui, at the game's end, waits up
+to 3 s for the request while `switching` is there, and takes it only when its ROM is the game that just ended.
+`game_switcher = off` in `bananad.conf` (Settings › System › Game switcher) leaves F to the emulator.
+
+banana-ui keeps the games in `banana/switcher` (`when<TAB>saved<TAB>rom`, newest first, 20 at most; `switcher.h`):
+every game that ends goes first, apps never (`playtime.h`). The switcher (`settings_switcher.cpp`, a Settings page)
+shows those the library still has, as many as `switcher_games` says, each with its box art. A on one starts it with
+its ROM in `/run/banana/resume-once`, so its resume state loads once, Quick resume on or off; Start fresh sets
+`BANANA_FRESH=1` for that one start instead, and the launchers neither load the resume state nor keep it (run-drastic
+and run-bananads drop it, RetroArch and BananaFront skip the automatic load). B goes back into the game just left.
+F in the menu opens the same switcher. Ports, the 3DS, Game & Watch and PICO-8's own player start from their title
+screen: nothing of theirs keeps a resume state bananad can ask for.
+
 ## What it costs
 
 Measured in the VM (`tools/qemu-boot.sh`, a 1 GB machine, idle in the menu): 95 MB used in all, the kernel and its

@@ -70,6 +70,25 @@ namespace banana
 		// they are done at once)
 		bool filesAsync = false;
 		bool filesWorking() const;	// a Files job still at work on its thread (the headless test waits for it)
+		// the game switcher (settings_switcher.cpp, switcher.h): the last games played, newest first, each with its box art.
+		// The host gives the games, the list's that the library has; A on one is LAUNCH with launchPath, and switchResume
+		// (its resume state loaded this once: the host writes resume-once) or switchFresh (from its title screen: the host
+		// sets BANANA_FRESH=1 for that start). fromGame: opened as a game was left (F held in it): that game is first,
+		// marked Now, the one before it picked, and B goes back into it
+		struct SwitchGame
+		{
+			std::string rom, title, system, art;	// art: its box art's file ("" none)
+			long long when = 0;		// its last play (unix time)
+			long seconds = 0;		// its play time
+			bool saved = false;		// left through the switcher with a resume state written
+			bool resumable = true;	// its emulator keeps a resume state (not a port, PICO-8's own, the 3DS, Game & Watch)
+		};
+		void openSwitcher(const std::vector<SwitchGame>& games, bool fromGame);
+		bool switchResume = false, switchFresh = false;
+		// Remove and Clear: the host takes the game ("" every game) out of banana/switcher
+		std::function<void(const std::string& rom)> switchDrop;
+		bool switcherOpen() const { return mOpen && page == SWITCHER; }
+		std::string switcherState() const;	// (tests) "<picked> <games> <options row or -1> <fromGame>", or "closed"
 		// a roms folder on the second card not offered to the library yet (a download or an unpacking made it): offered
 		void offerSd2Roms();
 		// banana-fetch's session (Files' servers) stopped: when Settings closes, and the menu at its end
@@ -307,7 +326,7 @@ namespace banana
 		std::string wifiInfo, ip;
 
 		// the Wi-Fi pages: the networks around, and the keyboard for a password (settings-wifi.cpp)
-		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, PIN, KIDGAMES, TOGETHER, SPEAKEREQ, SAVES, HOMESRV, ACHIEVEMENTS, TEXT } page = LIST;
+		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, PIN, KIDGAMES, TOGETHER, SPEAKEREQ, SAVES, HOMESRV, ACHIEVEMENTS, TEXT, SWITCHER } page = LIST;
 		// Home server > Choose games: the server's games (banana-sync games), a system at a time, ticked to sync
 		struct PickGame { std::string sys, key, title, failed; long long bytes = 0; bool on = false, there = false; };	// failed: why its download didn't come (Get games)
 		std::vector<PickGame> pickGames;
@@ -398,6 +417,22 @@ namespace banana
 		void openCredits();
 		Result pressCredits(Key k);
 		void renderCredits();
+		// the game switcher's page (settings_switcher.cpp): the games, the one picked, the options' row (-1: the games
+		// themselves), Clear's first A (swArmed), the covers it has decoded
+		std::vector<SwitchGame> swGames;
+		int swSel = 0, swOpt = -1;
+		bool swFromGame = false, swArmed = false;
+		std::string swNow;	// the game left as the switcher opened (B goes back into it), "" opened from the menu
+		std::map<std::string, rnds::TexPtr> swTex;
+		struct SwOpt { int id; std::string label, sub; };
+		std::vector<SwOpt> swOptions() const;
+		rnds::TexPtr swArt(const std::string& path);
+		void swPicture(const SwitchGame& g, float x, float y, float w, float h, float alpha);
+		Result swLaunch(int i, bool fresh);
+		Result swRemove(int i);
+		Result pressSwitcher(Key k);
+		Result touchSwitcher(float cx, float cy);
+		void renderSwitcher();
 		// the credits list's lines: a section's heading, then its names (index into credits; -1 - section for a heading)
 		std::vector<int> crLines;
 		// Look & sound > Theme, A: the themes as a gallery, each a picture of its home screen (the theme's own
@@ -1088,6 +1123,7 @@ namespace banana
 		std::vector<float> chipXs(const std::vector<Chip>& cs, std::vector<float>& ws);
 		std::vector<Chip> keyboardChips();
 		std::vector<Chip> achChips(int n);	// the Achievements page's buttons: Back, and L / R Page for a list longer than the panel
+		std::vector<Chip> swChips() const;	// the game switcher's buttons (settings_switcher.cpp)
 		// the reader (settings_text.cpp, #173, #203): a text file on both panels, read-only, opened by Files and by a game's
 		// page (its guide); B goes back to textBack. openText: "" when it opened, else why not (a file that isn't text).
 		// The place in each file is kept for the session in Files' own store of where each folder was (readAt)

@@ -9,6 +9,8 @@ override CXXFLAGS += -std=c++17 -Wall -Wno-unused-function
 override LDLIBS += -lpthread
 
 SRC = src/main.cpp src/recorder.cpp src/lang.cpp src/soft.cpp src/kms.cpp src/colors.cpp src/input.cpp src/library.cpp src/sound.cpp src/splash.cpp src/arrival.cpp src/settings.cpp src/glass.cpp src/parental.cpp src/settings_parental.cpp src/speaker_eq.cpp src/settings_pal.cpp src/settings_defaults.cpp src/wifi.cpp src/bluetooth.cpp src/zip.cpp src/zipdir.cpp src/carts.cpp src/cart3d.cpp src/theme.cpp src/pokemon.cpp src/pokemap.cpp src/gamecomp.cpp src/vkbd.cpp src/json.cpp src/expr.cpp src/layout.cpp src/fileops.cpp src/settings_files.cpp src/settings_text.cpp src/textfile.cpp src/complink.cpp src/bcomp.c rnds/RndsRaster.cpp rnds/RndsUI.cpp src/settings_gamepanel.cpp src/gamesync.cpp
+# (the game switcher's page: switcher.h has its list)
+SRC += src/settings_switcher.cpp
 # (the DS Pokémon companion: the overlay BananaDS shows, its pages, the ROM reader, the guide data)
 SRC += src/bovl.c src/nds/overlay.cpp src/nds/pages.cpp src/nds/model.cpp src/nds/nitro.cpp src/nds/rom.cpp src/nds/townmap.cpp src/nds/guide.cpp src/nds/ram.cpp src/nds/logic.cpp src/nds/session.cpp src/nds/romfile.cpp src/gba/gen3live.cpp src/gba/host.cpp src/gba/panel.cpp src/gba/gen3rom.cpp src/gba/hacks.cpp src/gba/gen3map.cpp src/gba/expansion.cpp
 # (Bshare's pages: its helper, banana-bshare, does the network)
@@ -167,6 +169,10 @@ tests/settings-test: tests/settings-test.cpp src/settings_defaults.cpp src/setti
 tests/playtime-test: tests/playtime-test.cpp src/playtime.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/playtime-test.cpp
 
+# the game switcher's list (tests/run.sh runs it)
+tests/switcher-test: tests/switcher-test.cpp src/switcher.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/switcher-test.cpp
+
 # a game's play time without the time away: the lid shut, asleep, dark on the charger (tests/run.sh runs it)
 tests/away-test: tests/away-test.cpp src/away.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/away-test.cpp
@@ -222,7 +228,7 @@ install:
 
 clean:
 	rm -rf rc-obj
-	rm -f tests/kms-retry-test tests/sd2-race-test
+	rm -f tests/kms-retry-test tests/sd2-race-test tests/switcher-test
 	rm -f banana-ui banana-leaseshim.so libasound_module_pcm_banana_eq.so banana-scrape banana-sync banana-bshare banana-together banana-fetch tests/pokemon-test tests/gamecomp-test tests/input-test tests/wav-test tests/eq-test tests/lang-raw-test tests/lang-test tests/complink-test tests/nds-pages-test tests/nds-rom-test tests/nds-rom-dump tests/nds-ram-test tests/nds-logic-test tests/nds-romfile-test tests/nds-townmap-test tests/gba-live-test tests/gba-pages-test tests/gba-rom-test tests/gba-items-gen tests/soft-base-test tests/gba-exp-test tests/gba-expitems-gen tests/gba-hidden-items tests/ach-test tests/boxart-pick-test tests/gbarun-test tests/settings-test tests/playtime-test tests/away-test
 	rm -f tests/pbp-test
 

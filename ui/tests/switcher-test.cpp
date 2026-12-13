@@ -1,0 +1,78 @@
+// The game switcher's list (switcher.h): /data/banana/switcher read and written, a game played again moved to the top,
+// bananad's switch-request read, and the rows' "... ago"
+#include "switcher.h"
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <unistd.h>
+using namespace banana::switcher;
+static int fails;
+static void expect(bool ok, const char* what) { if (!ok) { fprintf(stderr, "FAIL %s\n", what); fails++; } }
+static void put(const std::string& path, const char* text) { FILE* f = fopen(path.c_str(), "w"); fputs(text, f); fclose(f); }
+int main()
+{
+	char dir[] = "/tmp/switcher-test-XXXXXX";
+	if (!mkdtemp(dir)) { fprintf(stderr, "FAIL no temporary folder\n"); return 1; }
+	const std::string d = dir, list = d + "/switcher";
+
+	// no file yet (a new card): no games
+	expect(read(list).empty(), "no list yet: no games");
+
+	// a game played moves to the top, once; the list keeps KEPT games
+	std::vector<Entry> l;
+	touch(l, "/data/roms/nds/Peel Quest.nds", 100, true);
+	touch(l, "/data/roms/gba/Starfall.gba", 200, false);
+	touch(l, "/data/roms/nds/Peel Quest.nds", 300, false);
+	expect(l.size() == 2, "a game played again is in the list once");
+	expect(l[0].rom == "/data/roms/nds/Peel Quest.nds" && l[0].when == 300 && !l[0].saved, "...at the top, with its last play");
+	for (int i = 0; i < 30; i++) touch(l, "/data/roms/nes/" + std::to_string(i) + ".nes", 400 + i, false);
+	expect(l.size() == KEPT, "the list keeps KEPT games");
+	expect(l[0].rom == "/data/roms/nes/29.nes", "...the newest first");
+
+	// written and read back as it was; a name with spaces and a tab-free path survive
+	std::vector<Entry> w = { { "/data/roms/snes/Moss Knight (USA).sfc", 1700000000, true }, { "/run/sd2/roms/gb/Block.gb", 1690000000, false } };
+	expect(write(list, w), "the list is written");
+	expect(access((list + ".new").c_str(), F_OK) != 0, "...with no .new left beside it");
+	auto r = read(list);
+	expect(r.size() == 2 && r[0].rom == w[0].rom && r[0].when == w[0].when && r[0].saved && r[1].rom == w[1].rom && !r[1].saved,
+		"...and read back as it was");
+
+	// a file written by hand or cut short: its broken lines left out, a game twice taken once
+	put(list, "1700000000\t1\t/data/roms/nds/A.nds\nnot a line\n1690000000\t0\t/data/roms/nds/A.nds\n12\t0\n1600000000\t0\t/data/roms/gb/B.gb\r\n");
+	r = read(list);
+	expect(r.size() == 2 && r[0].rom == "/data/roms/nds/A.nds" && r[1].rom == "/data/roms/gb/B.gb", "broken lines and a second line for a game are left out");
+
+	// drop: the game's line goes, the others stay in order
+	expect(drop(r, "/data/roms/nds/A.nds") && r.size() == 1 && r[0].rom == "/data/roms/gb/B.gb", "a game taken out of the switcher");
+	expect(!drop(r, "/data/roms/nds/A.nds"), "...and not twice");
+
+	// bananad's word on a switch
+	Request q;
+	put(d + "/req", "rom=/data/roms/nds/Peel Quest.nds\nemulator=bananads\nsaved=1\n");
+	expect(readRequest(d + "/req", q) && q.rom == "/data/roms/nds/Peel Quest.nds" && q.emulator == "bananads" && q.saved, "a switch-request is read");
+	put(d + "/req", "rom=/data/roms/ports/Celeste.sh\nemulator=\nsaved=0\n");
+	expect(readRequest(d + "/req", q) && q.emulator.empty() && !q.saved, "...one for a game with no resume state");
+	put(d + "/req", "emulator=retroarch\n");
+	expect(!readRequest(d + "/req", q), "...and one with no game isn't taken");
+	expect(!readRequest(d + "/none", q), "...nor no file");
+
+	// "... ago"
+	setenv("TZ", "UTC0", 1);
+	tzset();
+	const long long now = 1765630800;	// 2025-12-13 13:00 UTC
+	expect(ago(now - 20, now) == "just now", "under a minute: just now");
+	expect(ago(now - 5 * 60, now) == "5 min ago", "minutes");
+	expect(ago(now - 90 * 60, now) == "1 hour ago", "an hour and a half: 1 hour");
+	expect(ago(now - 5 * 3600, now) == "5 hours ago", "hours");
+	expect(ago(now - 30 * 3600, now) == "yesterday", "yesterday by the calendar");
+	expect(ago(now - 3 * 86400, now) == "3 days ago", "days");
+	expect(ago(now - 10 * 86400, now) == "Dec 3", "more than a week: the date");
+	expect(ago(now - 400 * 86400, now) == "Nov 8, 2024", "another year: with the year");
+	expect(ago(0, now).empty(), "no time: nothing");
+
+	unlink(list.c_str());
+	unlink((d + "/req").c_str());
+	rmdir(dir);
+	if (!fails) fprintf(stderr, "switcher-test: all passed\n");
+	return fails ? 1 : 0;
+}
