@@ -85,7 +85,8 @@ static struct {
 							 * first for the next boot (0: never) */
 	int recorder;			/* the flight recorder (below): everything bananad sees, written to banana/logs/sessions */
 	int lid_start;			/* the power button (or reset) starts it with the lid shut too; no: off again at once */
-} cfg = { "auto", 5, 8, 10, 1, 2000, 0, "deep", 128, 20, 5, 1, 1, 4, 5, 2, 30, 12, 60, 0, 0 };
+	int switcher_ms;		/* F held alone this long in a game: the game switcher (game_switcher; 0: off) */
+} cfg = { "auto", 5, 8, 10, 1, 2000, 0, "deep", 128, 20, 5, 1, 1, 4, 5, 2, 30, 12, 60, 0, 0, 1000 };
 
 static int devfd[MAXDEV], ndev;
 static void leds_update(void);
@@ -103,6 +104,8 @@ static void find_bottom_bl(void);
 static char bottom_bl[64];	/* the bottom panel's backlight name; banana-ui's idle dim owns it while it runs */
 static int headphones;
 static int fn_held, power_down, lid_closed;
+static int fn_alone;	/* F held with no other button pressed since it went down (the game switcher's hold) */
+static double fn_since;
 static int lid_retry_off;	/* a suspend failed with the lid shut: no retry until it opens */
 static double lid_sleep_at;	/* the lid shut: the sleep a moment later (lid_closing) */
 static pid_t lid_paused, lid_paused_game;	/* the game's group (and the game) stopped by the lid closing, 0 none (lid_closing) */
@@ -187,6 +190,7 @@ static void load_conf(const char *path)
 		/* (idle_in_games: gone, the idle timers are everywhere now; an older card's line is left alone) */
 		else if (!strcmp(k, "idle_in_games")) ;
 		else if (!strcmp(k, "recorder")) cfg.recorder = !strcmp(v, "on") || !strcmp(v, "yes") || !strcmp(v, "1");
+		else if (!strcmp(k, "game_switcher")) cfg.switcher_ms = !strcmp(v, "off") || !strcmp(v, "no") ? 0 : 1000;
 	}
 	fclose(f);
 	/* a value out of its range, a typo or an old file's, is brought back into it (and said so): power_long_ms = 0
@@ -1216,6 +1220,89 @@ static double playtime_step(double now)
 	return pt_close_at - now;
 }
 
+/* ---- the game switcher ----------------------------------------------------------------------------------------------
+ * F held alone for a second in a game (game_switcher, Settings > System > Game switcher): the game saves its resume state
+ * and quits, as for a power-off from sleep (game_save_quit), and the menu opens its switcher instead of the game's list.
+ * /run/banana/switching ("rom=") is there from the hold until the game has gone, so the menu, whose game has just ended,
+ * knows a word is coming; then /run/banana/switch-request: "rom=", "emulator=" and "saved=1" when a new resume state was
+ * written, 0 when the game can only start again from its title screen (a port, PICO-8, a save that didn't come). */
+static pid_t sw_game, sw_pg;
+static double sw_until;
+static int sw_termed;
+static const char *sw_emu;
+static char sw_rom[1024];
+static time_t sw_asked;
+
+/* a file the menu reads, written beside and renamed over it (never seen half written) */
+static void put_run_file(const char *path, const char *text)
+{
+	char tmp[300];
+	snprintf(tmp, sizeof tmp, "%s.new", path);
+	FILE *f = fopen(tmp, "w");
+	if (!f) return;
+	fputs(text, f);
+	fclose(f);
+	rename(tmp, path);
+}
+
+static void switcher_start(void)
+{
+	fn_alone = 0;	/* (one switch a hold) */
+	pid_t game = pid_of("/run/banana/game.pid");
+	if (!game || sw_game || pt_closing == game || powering_off()) return;
+	sw_pg = getpgid(game);
+	game_rom(game, sw_rom, sizeof sw_rom);
+	struct timespec t;
+	clock_gettime(CLOCK_REALTIME, &t);
+	sw_asked = t.tv_sec - 1;	/* (a filesystem's timestamps may be coarser than the clock) */
+	char m[1100];
+	snprintf(m, sizeof m, "rom=%s\n", sw_rom);
+	unlink("/run/banana/switch-request");
+	put_run_file("/run/banana/switching", m);
+	double wait;
+	sw_emu = game_save_quit(game, sw_pg, &wait);
+	sw_game = game;
+	sw_until = mono() + wait;
+	sw_termed = 0;
+	say("F held: the game switcher, %s saving %s", sw_emu ? sw_emu : "a game with no resume state", sw_rom);
+	rec("switcher", "F held: %s", sw_emu ? sw_emu : "no resume state");
+}
+
+/* a switch under way, looked at each turn of the loop: once the game has gone, the menu is told */
+static void switcher_check(double now)
+{
+	if (!sw_game) return;
+	if (kill(sw_game, 0) == 0) {
+		if (now < sw_until) return;
+		if (!sw_termed) {
+			/* it didn't quit in time: as a shutdown would end it, and no resume state to trust */
+			say("the game switcher: the game hasn't quit, stopped");
+			kill(sw_pg > 0 ? -sw_pg : sw_game, SIGTERM);
+			sw_termed = 1;
+			sw_emu = NULL;
+			sw_until = now + 5;
+			return;
+		}
+		/* still there: the menu is told all the same (it takes the word when its game does end) */
+	}
+	int saved = 0;
+	if (sw_emu && sw_rom[0]) {
+		/* SuperDrastic, BananaDS and BananaFront: a resume state newer than the hold; RetroArch's QUIT waited for its
+		 * own save, and game_save_quit gave no emulator when its pipe was closed */
+		char rs[1400];
+		struct stat st;
+		resume_state_path(sw_emu, sw_rom, rs, sizeof rs);
+		saved = !rs[0] || (stat(rs, &st) == 0 && st.st_mtim.tv_sec >= sw_asked);
+	}
+	char m[1200];
+	snprintf(m, sizeof m, "rom=%s\nemulator=%s\nsaved=%d\n", sw_rom, sw_emu ? sw_emu : "", saved);
+	put_run_file("/run/banana/switch-request", m);
+	unlink("/run/banana/switching");
+	say("the game switcher: %s %s", sw_rom, saved ? "saved" : "closed without a resume state");
+	rec("switcher", "the game gone, %s", saved ? "saved" : "no resume state");
+	sw_game = 0;
+}
+
 static void sleep_poweroff(pid_t game, pid_t pg, double asleep)
 {
 	sleep_log("asleep %.0f min: the game saved, then turning off", asleep / 60);
@@ -1276,6 +1363,8 @@ static void suspend_now(const char *why)
 {
 	/* (stopping: a TERM the loop took while it was busy, the stop next: no sleep before it) */
 	if (powering_off() || stopping) { static int told; if (!told++) say("no sleep (%s): shutting down", why); return; }
+	/* (a game switch saving: the game mustn't be stopped halfway through its save; the lid's check comes back to it) */
+	if (sw_game) { say("no sleep (%s): the game switcher is saving the game", why); return; }
 	term_to_loop = 0;	/* (a TERM while asleep or dark: gone at once, see on_term) */
 	double t0 = mono();
 	in_suspend = 1;
@@ -2694,7 +2783,7 @@ static void read_held(void)
 	}
 	if (!known) return;
 	if (power_down && !power) { power_down = 0; say("the power button's release was lost while the input devices were opened again: not held"); }
-	if (fn_held && !fn) fn_held = 0;
+	if (fn_held && !fn) fn_held = fn_alone = 0;
 	if (sel_down && !sel) sel_down = 0;
 }
 
@@ -2826,8 +2915,14 @@ static void handle(const struct input_event *e)
 		if ((e->code != KEY_VOLUMEUP && e->code != KEY_VOLUMEDOWN) || now - last_repeat < 0.15) return;
 		last_repeat = now;
 	}
+	/* any other button pressed while F is down: F is a combo's (F + START, F + R, F + volume), not the switcher's hold */
+	if (e->value == 1 && e->code != BTN_MODE) fn_alone = 0;
 	switch (e->code) {
-	case BTN_MODE: fn_held = e->value; break;
+	case BTN_MODE:
+		if (e->value == 1) { fn_since = now; fn_alone = 1; }
+		else if (e->value == 0) fn_alone = 0;
+		fn_held = e->value != 0;
+		break;
 	/* (with F held they are RetroArch's own hotkeys: F + L2 rewinds) */
 	case BTN_TL2: if (e->value == 1 && !fn_held) ra_button("l2"); break;
 	case BTN_TR2: if (e->value == 1 && !fn_held) ra_button("r2"); break;
@@ -3189,6 +3284,7 @@ int main(int argc, char **argv)
 		if (pt_due >= 0 && pt_due < wait) wait = pt_due;	/* Parental controls: a game's time counted, its warnings, its end */
 		if (recst.on && sel_down && !sel_marked && wait > 0.1) wait = 0.1;	/* (Select held: the marker at 2 s) */
 		if (sound_child > 0 && wait > 0.05) wait = 0.05;	/* the sound's setup running: its end looked for (the first second or so) */
+		if (sw_game && wait > 0.1) wait = 0.1;
 		int timeout = wait <= 0 ? 20 : (int)(wait * 1000) + 20;
 		/* SIGHUP and SIGTERM are held back from the look at their flags until the wait itself has begun (ppoll lets
 		 * them in as it starts to wait). A SIGHUP that came while the loop was busy (alsactl storing the volume, the
@@ -3256,6 +3352,8 @@ int main(int argc, char **argv)
 		}
 
 		if (power_down && now - power_since >= cfg.power_long_ms / 1000.0) { power_down = 0; shutdown_now("power held"); }
+		if (cfg.switcher_ms > 0 && fn_held && fn_alone && now - fn_since >= cfg.switcher_ms / 1000.0) switcher_start();
+		switcher_check(now);
 		if (recst.on && sel_down && !sel_marked && now - sel_since >= 2.0) { sel_marked = 1; rec_mark(); }
 
 		/* idle, in the menu and in games: the panels dim, then it sleeps, then it turns off (suspend_now counts the
