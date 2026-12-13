@@ -135,7 +135,9 @@ mkdir -p $D/savestates
 QR=0; grep -q '^ *quick_resume *= *on' /data/banana/settings.conf 2>/dev/null && QR=1
 RLOAD=0
 if [ -f "$R" ]; then
-    if [ $QR = 1 ] || [ $ONCE = 1 ]; then RLOAD=1; else rm -f "$R"; fi
+    # (the game switcher's Start fresh, BANANA_FRESH=1 for that one start: from the title, the spot dropped as with
+    # Quick resume off)
+    if [ "${BANANA_FRESH:-0}" != 1 ] && { [ $QR = 1 ] || [ $ONCE = 1 ]; }; then RLOAD=1; else rm -f "$R"; fi
 fi
 export DSFLIP_RESUME_FILE="$R" DSFLIP_RESUME_LOAD=$RLOAD DSFLIP_RESUME_ON_QUIT=$QR
 # the settings screen's choices (KEY=value lines), exported to SuperDrastic

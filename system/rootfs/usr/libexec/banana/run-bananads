@@ -164,6 +164,9 @@ if ! grep -q '^ *quick_resume *= *on' /data/banana/settings.conf 2>/dev/null; th
     export BANANADS_RESUME_ON_QUIT=off
     [ $ONCE = 1 ] || export BANANADS_RESUME_ON_START=off
 fi
+# the game switcher's Start fresh (banana-ui sets BANANA_FRESH=1 for that one start): from the title, the spot dropped
+# below as with Quick resume off
+[ "${BANANA_FRESH:-0}" = 1 ] && [ $ONCE = 0 ] && export BANANADS_RESUME_ON_START=off
 # the RetroAchievements account from the setup (banana/accounts.conf), for BananaDS's achievements (as run-drastic
 # gives SuperDrastic's)
 A=/data/banana/accounts.conf

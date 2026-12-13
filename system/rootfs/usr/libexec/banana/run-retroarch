@@ -263,6 +263,10 @@ set_cfg savestate_auto_load ${q:-false}
 # (/run/banana/resume-once names it): the automatic state loaded this once, Quick resume on or off
 ONCE=0
 [ -f /run/banana/resume-once ] && [ "$(cat /run/banana/resume-once 2>/dev/null)" = "${BANANA_ROM:-$ROM}" ] && { ONCE=1; rm -f /run/banana/resume-once; echo "run-retroarch: resuming after Power off after sleeping" >&2; }
+# the game switcher's Start fresh (banana-ui sets BANANA_FRESH=1 for that one start): the automatic state not loaded,
+# Quick resume on or off (its save on the way out still comes, and takes the spot's place)
+FRESH=0
+[ "${BANANA_FRESH:-0}" = 1 ] && [ $ONCE = 0 ] && FRESH=1
 # (the slot as it was before the game: bananad's save leaves -1, the automatic one, and RetroArch writes it on exit)
 SLOT=$(sed -n '/^state_slot = "\(-*[0-9]*\)"/{s//\1/;h};${x;p}' $CFG); SLOT=${SLOT:-0}
 # the RetroAchievements account from the setup (banana/accounts.conf) for RetroArch: its name in retroarch.cfg, but its
@@ -486,6 +490,7 @@ if [ -n "$BANANA_DRM_LEASE_FD" ]; then
     L=/run/banana/retroarch-panel.cfg
     printf 'video_monitor_index = "1"\nstdin_cmd_enable = "true"\n' > $L
     [ $ONCE = 1 ] && echo 'savestate_auto_load = "true"' >> $L
+    [ $FRESH = 1 ] && echo 'savestate_auto_load = "false"' >> $L
     [ -n "$GBASAVE" ] && printf 'savefile_directory = "%s"\nsort_savefiles_enable = "false"\n' $GBASAVE >> $L
     rm -f /run/banana/retroarch.log
     # the Pokemon companion (Settings > Other systems): RetroArch's stdout, where it answers the panel's
@@ -508,6 +513,7 @@ else
     printf 'stdin_cmd_enable = "true"\n' > $L
     [ "$SMON" != "${MON:-2}" ] && echo "video_monitor_index = \"$SMON\"" >> $L
     [ $ONCE = 1 ] && echo 'savestate_auto_load = "true"' >> $L
+    [ $FRESH = 1 ] && echo 'savestate_auto_load = "false"' >> $L
     [ -n "$GBASAVE" ] && printf 'savefile_directory = "%s"\nsort_savefiles_enable = "false"\n' $GBASAVE >> $L
     ra --config $CFG --appendconfig "$L|$RA$BA$SA$RBA" $NP1 ${NP2:+"$NP2"} < $FIFO &
     P=$!
@@ -539,7 +545,7 @@ fix_d=; fix_l=
 fix() { fix_d="$fix_d/^$1 = /d;"; fix_l="$fix_l$1 = \"$2\"
 "; }
 [ -n "$SLOT" ] && [ "$SLOT" != -1 ] && grep -qx 'state_slot = "-1"' $CFG && fix state_slot "$SLOT"
-[ $ONCE = 1 ] && fix savestate_auto_load ${q:-false}
+[ $ONCE = 1 ] || [ $FRESH = 1 ] && fix savestate_auto_load ${q:-false}
 if [ -n "$GBASAVE" ]; then
     fix savefile_directory "${SVD:-/data/saves}"
     fix sort_savefiles_enable "${SVS:-true}"
