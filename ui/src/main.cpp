@@ -4498,7 +4498,7 @@ int main(int argc, char** argv)
 		if (disp.isOpen()) irisFromGame(disp, be, *ui);
 		// the game's line in banana/switcher, and the switcher itself when the game was closed for it
 		settingsView.setVariant(settings["theme"]);
-		if (switcherAfterGame(lib, settingsView, o.data, "/run/banana", rom, sd.id, gameRel)) { sound.play("select"); recordEvent("switcher", "open after a game"); }
+		if (switcherAfterGame(lib, settingsView, o.data, "/run/banana", rom, sd.id, gameRel)) { sound.play("select"); recordEvent("switcher", "open-after-game"); }
 		if (!forceStorm && stormIrqs >= 0 && disp.isOpen())
 		{
 			long long c = Display::vopIrqCount();

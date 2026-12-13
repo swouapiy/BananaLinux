@@ -12,6 +12,7 @@
 #include "switcher.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <ctime>
 
 using rnds::Color;
@@ -22,13 +23,15 @@ namespace banana
 	{
 		enum { OPT_RESUME, OPT_FRESH, OPT_REMOVE, OPT_CLEAR };
 
-		// "6h 40m", "38m", "under a minute"; "" never played
+		// "6h 40m played", "38m played"; "" never played (whole lines, as switcher::agoLine's, for the translations)
 		std::string playTime(long s)
 		{
 			if (s <= 0) return "";
-			if (s < 60) return "under a minute";
-			long h = s / 3600, m = s % 3600 / 60;
-			return h ? std::to_string(h) + "h " + std::to_string(m) + "m" : std::to_string(m) + "m";
+			if (s < 60) return "Under a minute played";
+			char b[64];
+			int h = (int)(s / 3600), m = (int)(s % 3600 / 60);
+			if (h) snprintf(b, sizeof b, "%dh %dm played", h, m); else snprintf(b, sizeof b, "%dm played", m);
+			return b;
 		}
 
 		// the cards on the bottom panel: the picked one at the middle, two each side (CSS px of a 640x480 panel)
@@ -237,9 +240,7 @@ namespace banana
 		auto when = [&](const SwitchGame& x) -> std::string
 		{
 			if (!swNow.empty() && x.rom == swNow) return "Just left";
-			std::string a = switcher::ago(x.when, nowT);
-			if (a.empty()) return "";
-			return (x.saved ? "Saved " : "Played ") + a;
+			return switcher::agoLine(x.saved, x.when, nowT);
 		};
 
 		// ---- top: the game picked, its cover and what it was ----
@@ -255,7 +256,7 @@ namespace banana
 		std::string w = when(g);
 		if (!w.empty()) text(fit(w, true, 22, 300), true, 22, 296, 214, p.accent);
 		std::string pt = playTime(g.seconds);
-		if (!pt.empty()) text(fit(pt + " played", false, 18, 300), false, 18, 296, 248, p.muted);
+		if (!pt.empty()) text(fit(pt, false, 18, 300), false, 18, 296, 248, p.muted);
 		const char* say = !g.resumable ? "This game can't be saved halfway: it starts from its title screen."
 			: isNow ? "B goes back into it, where you left it."
 			: g.saved ? "A goes back to where you left it."
@@ -304,9 +305,9 @@ namespace banana
 				float tw = std::min(600.f, text(g.title, true, 22, 0, 0, p.ink, false, 0, true));
 				textFit(g.title, true, 22, 320 - tw / 2, 300, tw, p.ink, true);
 			}
-			std::string sub = g.system + (w.empty() ? "" : "  -  " + w);
-			float sw = std::min(600.f, text(sub, false, 17, 0, 0, p.muted, false, 0, true));
-			textFit(sub, false, 17, 320 - sw / 2, 334, sw, p.muted, false);
+			// (the system alone: when it was played is on the top panel, a line of its own a translation finds)
+			float sw = std::min(600.f, text(g.system, false, 17, 0, 0, p.muted, false, 0, true));
+			textFit(g.system, false, 17, 320 - sw / 2, 334, sw, p.muted, false);
 			// where the picked one is in the list: a bar with its part lit
 			float bx = 40, bw = 560, seg = bw / n;
 			be->fill(std::round(X(bx)), std::round(X(378)), std::round(X(bw)), std::round(X(6)), p.line);

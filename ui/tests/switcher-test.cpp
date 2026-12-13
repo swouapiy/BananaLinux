@@ -1,5 +1,5 @@
 // The game switcher's list (switcher.h): /data/banana/switcher read and written, a game played again moved to the top,
-// bananad's switch-request read, and the rows' "... ago"
+// bananad's switch-request read, and the line under a game ("Saved 5 min ago")
 #include "switcher.h"
 #include <cstdio>
 #include <cstdlib>
@@ -60,15 +60,17 @@ int main()
 	setenv("TZ", "UTC0", 1);
 	tzset();
 	const long long now = 1765630800;	// 2025-12-13 13:00 UTC
-	expect(ago(now - 20, now) == "just now", "under a minute: just now");
-	expect(ago(now - 5 * 60, now) == "5 min ago", "minutes");
-	expect(ago(now - 90 * 60, now) == "1 hour ago", "an hour and a half: 1 hour");
-	expect(ago(now - 5 * 3600, now) == "5 hours ago", "hours");
-	expect(ago(now - 30 * 3600, now) == "yesterday", "yesterday by the calendar");
-	expect(ago(now - 3 * 86400, now) == "3 days ago", "days");
-	expect(ago(now - 10 * 86400, now) == "Dec 3", "more than a week: the date");
-	expect(ago(now - 400 * 86400, now) == "Nov 8, 2024", "another year: with the year");
-	expect(ago(0, now).empty(), "no time: nothing");
+	expect(agoLine(false, now - 20, now) == "Played just now", "under a minute: just now");
+	expect(agoLine(true, now - 20, now) == "Saved just now", "...saved");
+	expect(agoLine(false, now - 5 * 60, now) == "Played 5 min ago", "minutes");
+	expect(agoLine(true, now - 90 * 60, now) == "Saved 1 hour ago", "an hour and a half: 1 hour");
+	expect(agoLine(false, now - 5 * 3600, now) == "Played 5 hours ago", "hours");
+	expect(agoLine(true, now - 30 * 3600, now) == "Saved yesterday", "yesterday by the calendar");
+	expect(agoLine(false, now - 3 * 86400, now) == "Played 3 days ago", "days");
+	expect(agoLine(true, now - 10 * 86400, now) == "Saved 2025-12-03", "more than a week: the date, in numbers");
+	expect(agoLine(false, now - 400 * 86400, now) == "Played 2024-11-08", "another year");
+	expect(agoLine(true, now + 30, now) == "Saved just now", "a clock set back: just now");
+	expect(agoLine(false, 0, now).empty(), "no time: nothing");
 
 	unlink(list.c_str());
 	unlink((d + "/req").c_str());

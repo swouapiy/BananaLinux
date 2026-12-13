@@ -90,28 +90,31 @@ namespace banana::switcher
 		return !r.rom.empty();
 	}
 
-	// how long ago, for a row: "just now", "5 min ago", "2 hours ago", "yesterday", "3 days ago", else the date ("Dec 9");
-	// the caller puts "Saved " or "Played " before it
-	inline std::string ago(long long when, long long now)
+	// the line under a game: "Saved 5 min ago", "Played yesterday", "Saved 2025-12-03"... Each one whole, from one
+	// literal, its number a %d: a translation finds a line as a whole (lang.cpp), so "Saved " + "5 min ago" would
+	// never be translated. saved: left through the switcher with a resume state
+	inline std::string agoLine(bool saved, long long when, long long now)
 	{
-		long long d = now - when;
 		if (when <= 0) return "";
-		if (d < 60) return "just now";
-		if (d < 3600) return std::to_string(d / 60) + " min ago";
-		if (d < 2 * 3600) return "1 hour ago";
-		if (d < 24 * 3600) return std::to_string(d / 3600) + " hours ago";
+		char b[80];
+		long long d = now - when;
+		if (d < 0) d = 0;
+		if (d < 60) return saved ? "Saved just now" : "Played just now";
+		if (d < 3600) { snprintf(b, sizeof b, saved ? "Saved %d min ago" : "Played %d min ago", (int)(d / 60)); return b; }
+		if (d < 2 * 3600) return saved ? "Saved 1 hour ago" : "Played 1 hour ago";
+		if (d < 24 * 3600) { snprintf(b, sizeof b, saved ? "Saved %d hours ago" : "Played %d hours ago", (int)(d / 3600)); return b; }
 		// days by the calendar, not by 24-hour stretches: a game played at 23:00 was yesterday at 08:00
-		time_t a = (time_t)when, b = (time_t)now;
+		time_t a = (time_t)when, t = (time_t)now;
 		tm ta, tb;
 		localtime_r(&a, &ta);
-		localtime_r(&b, &tb);
+		localtime_r(&t, &tb);
+		const int y = ta.tm_year + 1900, m = ta.tm_mon + 1, md = ta.tm_mday;
 		ta.tm_hour = tb.tm_hour = 12; ta.tm_min = tb.tm_min = 0; ta.tm_sec = tb.tm_sec = 0;
 		long long days = (long long)((mktime(&tb) - mktime(&ta)) / 86400 + 0.5);
-		if (days <= 1) return "yesterday";
-		if (days < 7) return std::to_string(days) + " days ago";
-		static const char* const MON[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
-		std::string s = std::string(MON[ta.tm_mon]) + " " + std::to_string(ta.tm_mday);
-		if (ta.tm_year != tb.tm_year) s += ", " + std::to_string(1900 + ta.tm_year);
-		return s;
+		if (days <= 1) return saved ? "Saved yesterday" : "Played yesterday";
+		if (days < 7) { snprintf(b, sizeof b, saved ? "Saved %d days ago" : "Played %d days ago", (int)days); return b; }
+		// (the date in numbers: no month names to translate)
+		snprintf(b, sizeof b, saved ? "Saved %04d-%02d-%02d" : "Played %04d-%02d-%02d", y, m, md);
+		return b;
 	}
 }

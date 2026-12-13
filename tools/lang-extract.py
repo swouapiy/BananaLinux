@@ -345,6 +345,8 @@ BL_UI = [
     ("ui/src/settings_gamepanel.cpp", "settings", "Game panel (second screen)"),
     ("ui/src/settings_homesrv.cpp", "settings", "Settings: Home server pairing"),
     ("ui/src/settings_achievements.cpp", "settings", "Achievements list"),
+    ("ui/src/settings_switcher.cpp", "settings", "Game switcher"),
+    ("ui/src/switcher.h", "settings", "Game switcher"),
     ("ui/src/wifi.cpp", "settings", "Settings: Wi-Fi and the keyboard"),
     ("ui/src/bluetooth.cpp", "settings", "Settings: Bluetooth"),
     ("ui/src/scrape.cpp", "settings", "Box art download"),
