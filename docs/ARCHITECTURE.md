@@ -702,8 +702,8 @@ down cleanly. Settings: `/etc/banana/bananad.conf`, overridden by `/data/banana/
 
 ### The game switcher
 
-F pressed twice quickly in a game (two short presses of F alone within half a second; any other button pressed in
-between cancels it, so F + volume and the emulators' own F combinations are left alone) closes the game the way Power off after sleeping does (`game_save_quit`: a resume state
+F held alone for a second in a game (no other button pressed with it, so F + volume and the emulators' own F
+combinations are left alone) closes the game the way Power off after sleeping does (`game_save_quit`: a resume state
 written, then the emulator quits), and the menu opens on the last games played instead of where it was. bananad
 writes `/run/banana/switching` as it asks, and `/run/banana/switch-request` once the game is gone (its ROM, the
 emulator, `saved=1` when the resume state is newer than the ask); a game still there after 60 s (10 for one that
