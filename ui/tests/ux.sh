@@ -512,6 +512,23 @@ ux_check plaza "touch 560 31: used"                                    # A-Z: Be
 ux_check plaza "touch 300 450: used"
 ux_check plaza "touch: key x"
 grep "theme:" "$OUT/$size-plaza.log" && { echo "FAIL $size: Plaza's theme has errors"; fail=1; }
+# Plaza's pages follow a finger: dragged half a page, the next page slides in under it (the picture mid-drag is
+# neither page) and the selection comes to the same place on it; a fifth of a page is a turn too, less goes back;
+# up and down drag nothing; past the last page a little give, then back
+rm -f "$PZFX/data/zoom.txt"	# (the run above zoomed in: back to 5 x 3, two pages of the 30 games)
+"$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --banana "$HERE/assets/banana" \
+    --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$PZFX/roms" --data "$PZFX/data" \
+    --theme "$HERE/../system/rootfs/usr/share/banana/themes/plaza-light.json" \
+    --script "lib gba 0; wait 1500; shot ux-pzdrag-0; touchdown 1 500 240; touchmove 1 470 240; touchmove 1 300 240; shot ux-pzdrag-mid; touchmove 1 150 240; touchup 1 150 240; wait 1500; shot ux-pzdrag-1; touchdown 1 300 240; touchmove 1 330 240; touchmove 1 390 240; touchup 1 390 240; touchdown 1 300 240; touchmove 1 330 240; touchmove 1 480 240; touchup 1 480 240; touchdown 1 300 300; touchmove 1 300 260; touchmove 1 300 60; touchup 1 300 60; press r2; touchdown 1 500 240; touchmove 1 470 240; touchmove 1 100 240; touchup 1 100 240" \
+    2> "$OUT/$size-pzdrag.log" || { echo "FAIL $size: banana-ui (plaza drag) exited $?"; fail=1; }
+ux_check pzdrag "touchmove 300 240: used"
+ux_check pzdrag "touchup 150 240: used, view 1 sys [0-9]* game 15"     # half a page and more: the next page, the same place
+ux_check pzdrag "touchup 390 240: used, view 1 sys [0-9]* game 15"     # 60 px back (under a fifth): stays
+ux_check pzdrag "touchup 480 240: used, view 1 sys [0-9]* game 0"      # 150 px back: the page before
+ux_check pzdrag "touchmove 300 60: unused"                             # (up and down: the pages don't move)
+ux_check pzdrag "touchup 100 240: used, view 1 sys [0-9]* game 15"     # past the last page: it stays the last
+cmp -s "$OUT/$size-ux-pzdrag-mid-bot.png" "$OUT/$size-ux-pzdrag-0-bot.png" && { echo "FAIL $size: Plaza's pages didn't follow the finger"; fail=1; }
+cmp -s "$OUT/$size-ux-pzdrag-mid-bot.png" "$OUT/$size-ux-pzdrag-1-bot.png" && { echo "FAIL $size: Plaza's pages jumped instead of sliding"; fail=1; }
 
 # a PICO-8 cart (.p8.png) is its own picture: with no box art, the cart itself is the game's art (a red one here, on
 # the top screen as its box)
