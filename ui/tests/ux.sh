@@ -513,6 +513,22 @@ ux_check plaza "touch 300 450: used"
 ux_check plaza "touch: key x"
 grep "theme:" "$OUT/$size-plaza.log" && { echo "FAIL $size: Plaza's theme has errors"; fail=1; }
 
+# Settings' lists follow a finger: System (more rows than the five in view) dragged up two rows and held still before
+# letting go (no flick): two rows on, the selection brought into view; a quick flick carries it further; dragged past
+# the top, a little give and back to the first; the scrollbar on the right: a finger at its foot, the end, and dragged
+# up, the list up; a drag across, or on a list that fits (Sound's three rows), moves nothing
+ux_run sdrag "press start; row System language; touchdown 1 300 300; touchmove 1 300 270; touchmove 1 300 206; shot ux-sdrag-mid; touchmove 1 300 142; sleep 200; touchup 1 300 142; shot ux-sdrag-2; touchdown 1 300 300; touchmove 1 300 270; touchmove 1 300 100; touchup 1 300 100; touchdown 1 300 100; touchmove 1 300 130; touchmove 1 300 470; sleep 200; touchup 1 300 470; touchdown 1 630 380; touchup 1 630 380; touchdown 1 630 100; touchmove 1 630 140; sleep 200; touchup 1 630 140; touchdown 1 300 300; touchmove 1 100 300; touchup 1 100 300; press b; row Sound sounds; touchdown 1 300 300; touchmove 1 300 200; touchup 1 300 200"
+ux_check sdrag "touchmove 300 206: settings used"
+grep "touchup 300 142" "$OUT/$size-sdrag.log" | grep -q "top 2 sel 2 of [0-9]* in its page" || { echo "FAIL $size: Settings: a two-row drag didn't move two rows with the selection in view: $(grep 'touchup 300 142' "$OUT/$size-sdrag.log")"; fail=1; }
+sd_top() { grep "touchup $1" "$OUT/$size-sdrag.log" | sed 's/.*top \([0-9]*\).*/\1/'; }
+[ "$(sd_top "300 100")" -gt 2 ] 2>/dev/null || { echo "FAIL $size: Settings: a flick didn't carry the list on ($(sd_top "300 100"))"; fail=1; }
+[ "$(sd_top "300 470")" = 0 ] || { echo "FAIL $size: Settings: dragged past the top it didn't come back to the first row ($(sd_top "300 470"))"; fail=1; }
+[ "$(sd_top "630 380")" -gt 2 ] 2>/dev/null || { echo "FAIL $size: Settings: the scrollbar's foot isn't the end ($(sd_top "630 380"))"; fail=1; }
+[ "$(sd_top "630 140")" -lt "$(sd_top "630 380")" ] 2>/dev/null || { echo "FAIL $size: Settings: dragging the scrollbar up didn't move the list up"; fail=1; }
+ux_check sdrag "touchmove 100 300: settings unused"                     # (across: not the list's way)
+ux_check sdrag "touchmove 300 200: settings unused"                     # (Sound: it all fits)
+cmp -s "$OUT/$size-ux-sdrag-mid-bot.png" "$OUT/$size-ux-sdrag-2-bot.png" && { echo "FAIL $size: Settings: the rows didn't follow the finger mid-drag"; fail=1; }
+
 # a PICO-8 cart (.p8.png) is its own picture: with no box art, the cart itself is the game's art (a red one here, on
 # the top screen as its box)
 P8FX=$OUT/ux-p8-fixture-$size

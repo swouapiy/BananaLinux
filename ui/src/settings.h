@@ -233,6 +233,8 @@ namespace banana
 		std::function<void()> wakeHost;
 		Result press(Key k);
 		Result touch(float x, float y, bool down);	// bottom panel, device px
+		bool touchMove(float x, float y);	// bottom panel, device px: a list follows the finger, or its scrollbar does
+		std::string listState() const { int gb = groupStart(groupOf(sel)); return "top " + std::to_string(top - gb) + " sel " + std::to_string(sel - gb) + " of " + std::to_string(groupEnd(groupOf(sel)) - gb) + " in its page"; }	// (the headless test's)
 		void render();
 		// the textures the pages keep (the headless test's mem): their entries, the bytes they hold, the byte budget
 		struct CacheStats { size_t entries = 0, bytes = 0, budget = 0; };
@@ -304,6 +306,14 @@ namespace banana
 		void renderGroups();
 		bool downOnRow = false;
 		float downX = 0, downY = 0;
+		// a finger on a list: dragging its rows up and down (listDrag), or on its scrollbar at the right edge (barDrag);
+		// dragTop: the first row in view where the finger has it (rows, a fraction while it moves); dragVel: rows a second
+		bool listDrag = false, barDrag = false;
+		float dragTop = 0, dragFrom = 0, dragVel = 0;
+		double dragAt = 0;
+		bool listDraggable() const;		// the settings list in view, nothing over it (a question, the language list)
+		float barTop(float cy) const;		// the first row in view for a finger at cy on the scrollbar
+		Result endListDrag();
 		std::string wifiInfo, ip;
 
 		// the Wi-Fi pages: the networks around, and the keyboard for a password (settings-wifi.cpp)
@@ -1103,6 +1113,8 @@ namespace banana
 		int readAt(const std::string& path);
 		void keepReadAt(const std::string& path, int line);
 		static constexpr int ROWS = 5;
+		static constexpr float LIST_Y = 82, BAR_H = ROWS * 64 - 8, BAR_MIN = 24;	// the rows' band, the scrollbar beside it
+		static constexpr float BAR_HIT = 612;	// a finger right of this on the rows' band is on the scrollbar
 		static constexpr float SETUP_Y = 82, SETUP_PITCH = 66, SETUP_H = 58;	// the setup's choices on the bottom panel
 	};
 

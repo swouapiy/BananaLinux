@@ -2468,12 +2468,90 @@ namespace banana
 		}
 	}
 
+	static double steadyMs();	// (below: the easing's clock, and the drag's)
+
+	bool Settings::listDraggable() const
+	{
+		return mOpen && page == LIST && !inGroups && !hotAsk && langPick < 0 && langAsk < 0;
+	}
+
+	float Settings::barTop(float cy) const
+	{
+		int gb = groupStart(groupOf(sel)), ge = groupEnd(groupOf(sel)), n = ge - gb;
+		float th = BAR_H, kh = std::max(BAR_MIN, th * ROWS / std::max(1, n));
+		float f = std::min(1.0f, std::max(0.0f, (cy - LIST_Y - kh / 2) / std::max(1.0f, th - kh)));
+		return gb + f * std::max(0, n - ROWS);
+	}
+
+	// a finger moving on the bottom panel: on the list, further up or down than a tap may wander, the rows follow it (a
+	// row a 64 px); on the scrollbar, the list goes where it is. Up or down past the ends, a little give
+	bool Settings::touchMove(float x, float y)
+	{
+		if (!downOnRow || !listDraggable()) return false;
+		float cx = x / s, cy = y / s;
+		int gb = groupStart(groupOf(sel)), ge = groupEnd(groupOf(sel));
+		if (ge - gb <= ROWS && !listDrag) return false;	// (it all fits: nothing to move)
+		double t = steadyMs();
+		if (barDrag) { dragTop = barTop(cy); dragAt = t; return true; }
+		if (!listDrag)
+		{
+			float ax = std::fabs(cx - downX), ay = std::fabs(cy - downY);
+			if (ay <= 24 || ay < ax) return false;
+			listDrag = true;
+			dragFrom = aTop >= 0 ? aTop : (float)top;
+			dragTop = dragFrom;
+			dragVel = 0;
+			dragAt = t;
+			downY = cy;	// (no jump by the distance it took to tell)
+		}
+		float lo = (float)gb, hi = (float)std::max(gb, ge - ROWS);
+		float at = dragFrom - (cy - downY) / 64;
+		if (at < lo) at = lo - (lo - at) / 3; else if (at > hi) at = hi + (at - hi) / 3;
+		// how fast it goes (rows a second, eased over the last moves), for the flick at the end
+		double dt = std::max(1.0, t - dragAt);
+		dragVel += ((at - dragTop) * 1000.0f / (float)dt - dragVel) * 0.5f;
+		dragVel = std::max(-40.0f, std::min(40.0f, dragVel));	// (a jittery reading can't throw the list)
+		dragTop = at;
+		dragAt = t;
+		return true;
+	}
+
+	// the finger let go of the list: it settles on a whole row (a flick carries it on, a third of a second's worth), and
+	// the selection comes into view at the same place on the screen
+	Settings::Result Settings::endListDrag()
+	{
+		int gb = groupStart(groupOf(sel)), ge = groupEnd(groupOf(sel));
+		float to = dragTop;
+		if (listDrag && steadyMs() - dragAt < 100) to += dragVel * 0.3f;	// (a finger that stopped before letting go: no flick)
+		int t = (int)std::lround(to);
+		t = std::max(gb, std::min(std::max(gb, ge - ROWS), t));
+		int onScreen = sel - top;
+		top = t;
+		if (sel < top || sel > top + ROWS - 1) sel = std::min(ge - 1, top + std::max(0, std::min(ROWS - 1, onScreen)));
+		armed = -1;
+		aTop = dragTop;	// (it eases on from where the finger left it)
+		listDrag = barDrag = false;
+		return MOVED;
+	}
+
 	Settings::Result Settings::touch(float x, float y, bool down)
 	{
 		float cx = x / s, cy = y / s;
-		if (down) { downX = cx; downY = cy; downOnRow = true; return NONE; }
+		if (down)
+		{
+			downX = cx; downY = cy; downOnRow = true; listDrag = barDrag = false;
+			// on the scrollbar (the right edge beside the rows, a list longer than fits): the list jumps to that place
+			int gb = groupStart(groupOf(sel)), ge = groupEnd(groupOf(sel));
+			if (listDraggable() && ge - gb > ROWS && cx >= BAR_HIT && cy >= LIST_Y && cy <= LIST_Y + ROWS * 64)
+			{
+				barDrag = true;
+				dragTop = barTop(cy);
+			}
+			return NONE;
+		}
 		if (!downOnRow) return NONE;
 		downOnRow = false;
+		if (listDrag || barDrag) return endListDrag();
 		if (hotAsk)
 		{
 			if (downY >= 418 && downY <= 466) return pressHotAsk(downX < 320 ? Key::B : Key::A);
@@ -3247,7 +3325,7 @@ namespace banana
 		if (mOpen && mqMoving) return true;	// a marquee scrolling
 		if (!mOpen || page != LIST) return false;
 		if (inGroups) return aCol != gsel % 3 || aRow != gsel / 3;
-		return aPick != sel || aTop != top;
+		return aPick != sel || aTop != top || listDrag || barDrag;
 	}
 
 	void Settings::advance()
@@ -3262,7 +3340,8 @@ namespace banana
 		{
 			int g = groupOf(sel);
 			if (g != aGroup) { aGroup = g; aPick = (float)sel; aTop = (float)top; }	// another group: no slide across
-			ease(aPick, (float)sel); ease(aTop, (float)top);
+			ease(aPick, (float)sel);
+			if (listDrag || barDrag) aTop = dragTop; else ease(aTop, (float)top);
 		}
 		aMoving = animating();
 	}
@@ -3732,6 +3811,16 @@ namespace banana
 			arrow(false, 556 - vw - 2 - std::round(13 / 2.0f + 1), y + 21, vc);
 		}
 		be->popClip();
+		// where the rows are in the list: a thin bar at the right edge, when there are more than fit (wider while a finger
+		// holds it); a finger on it, or on the rows, moves the list
+		if (ge - gb > ROWS)
+		{
+			const float th = BAR_H, kh = std::max(BAR_MIN, th * ROWS / (ge - gb));
+			const float f = std::min(1.0f, std::max(0.0f, (aTop - gb) / std::max(1, ge - gb - ROWS)));
+			const float bw = barDrag ? 8.0f : 4.0f, bx = 634 - bw;
+			be->fill(X(bx), X(LIST_Y), X(bw), X(th), p.line);
+			be->fill(X(bx), X(LIST_Y + (th - kh) * f), X(bw), X(kh), p.accent);
+		}
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
 		std::string act = cur.kind == Item::ACTION ? (armed == sel ? "Confirm" : cur.label) : cur.kind == Item::INFO ? "" : cur.key == "scrape" ? (scraping() ? "" : "Start") : cur.key == "hs_sync" ? (syncing() ? "Stop" : "Start") : cur.key == "hs_server" ? (hsStep == 3 && hsKind == "romm" ? "Open" : hsStep ? "" : homeServer().empty() ? "Set up" : "Pair again") : cur.kind == Item::PAGE ? "Open" : "Change";
