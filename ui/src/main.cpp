@@ -1240,7 +1240,7 @@ static std::vector<Settings::SwitchGame> switcherGames(Host& lib, const std::str
 	{
 		if ((int)out.size() >= most) break;
 		bool found = false;
-		for (int s = 0; s < lib.shelfCount() && !found; s++)
+		for (int s = 0; s < lib.systemCount() && !found; s++)
 		{
 			const auto& sh = lib.shelf(s);
 			if (sh.favorites || sh.apps) continue;	// (the collections' copies, and the apps: never in the list)
