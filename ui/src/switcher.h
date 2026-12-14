@@ -1,6 +1,6 @@
 #pragma once
 // The game switcher (Settings > System > Game switcher): the last games played, newest first, each to go back to where it
-// was left. The home button held for a second in a game (bananad) saves the game's resume state and closes it, and the menu opens
+// was left. F pressed twice quickly in a game (bananad) saves the game's resume state and closes it, and the menu opens
 // the switcher instead of the game's list; F in the menu opens it too. Its list is /data/banana/switcher, a game a line:
 // "<unix time>\t<saved>\t<ROM path>", saved 1 when the game was left through the switcher with a resume state written
 // (its row says "Saved ... ago"), 0 for a game quit some other way ("Played ... ago"). A game played again moves to the

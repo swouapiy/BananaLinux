@@ -1096,10 +1096,10 @@ namespace banana
 		add(S, "gear", "Apps in play time", "Whether the time spent in apps (the Store, Activity, Banana Player, PortMaster and the other Store apps) counts as play time, in the menu and in Activity. Games and ports always count.",
 			menu, "playtime_apps", { "Counted", "Not counted" }, { "on", "off" });
 		items.back().hints = { "Apps count as play time, as games do.", "Only games count. Time already counted stays." };
-		// the game switcher (switcher.h): bananad's (it hears the home button held in a game), and the menu's number of games
-		add(S, "gear", "Game switcher", "Hold the home button for a second in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. F in the menu opens it too.",
-			power, "game_switcher", { "Hold home", "Off" }, { "on", "off" });
-		items.back().hints = { "The home button held for a second in a game opens the switcher.", "Holding the home button does nothing." };
+		// the game switcher (switcher.h): bananad's (it hears F pressed twice in a game), and the menu's number of games
+		add(S, "gear", "Game switcher", "Press F twice in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. F in the menu opens it too.",
+			power, "game_switcher", { "Press F twice", "Off" }, { "on", "off" });
+		items.back().hints = { "F pressed twice quickly in a game opens the switcher.", "F does only what the emulator does with it." };
 		add(S, "gear", "Games in the switcher", "How many of your last games the switcher shows.",
 			menu, "switcher_games", { "5", "10", "20" }, { "5", "10", "20" });
 		add(S, "gear", "Updates", "New versions of Banana: checking, installing, and going back.", "", "sys_updates", {}, {}, Item::PAGE);
@@ -1192,12 +1192,12 @@ namespace banana
 				{ "F + volume", "Brightness", "Everywhere, in games too: both screens' backlights together. Each screen's own: Settings > Look & sound." },
 				{ "Power", "Sleep", "Everywhere: a press sleeps (a game is paused where it is), a press wakes. Closing the lid does the same." },
 				{ "Hold power", "Shut down", "Everywhere: held for 2 seconds. A game running saves first." },
-				{ "Hold F", "Quit", "In every game and app: F held alone for a second, the game saves where it is (when its emulator can) and quits to the menu." },
+				{ "Hold back", "Quit", "In every game and app: held for a second, the game saves where it is (when its emulator can) and quits to the menu." },
 				{ "Back", "Back to Splore", "In a PICO-8 game started from Splore: back to Splore's list." },
 				{ "Menu: START", "Settings", "In the menu: Settings. Y there: Sleep, Restart and Shut down." },
 				{ "Menu: SELECT", "Search", "In the menu: search every system's games by name." },
 				{ "Menu: X", "Resume, options", "On the home row: the system's last game. On a game: its page (name, box art, emulator, delete)." },
-				{ "Hold home", "Game switcher", "In a game: the home button held for a second saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu, F opens them." },
+				{ "F twice", "Game switcher", "In a game: F pressed twice quickly saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu, F opens them." },
 				{ "Menu: L / R", "A page", "In a game list or a settings list: five at a time. Up and down too." },
 			});
 			const char* dsHelp = "In a DS game, in both emulators, as Nintendo DS > Buttons has it now; that page gives it another job.";

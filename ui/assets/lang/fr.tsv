@@ -3415,8 +3415,8 @@ settings		Your retroachievements.org account, for achievements in every emulator
 settings		libretro's cover.	La pochette de libretro.
 settings		{name} isn't text: it can't be read here.	{name} n'est pas du texte : il ne peut pas être lu ici.
 systems		Nintendo 3DS	Nintendo 3DS
-settings		Hold F	Maintenir F
-settings		In every game and app: F held alone for a second, the game saves where it is (when its emulator can) and quits to the menu.	Dans chaque jeu et application : F maintenu seul une seconde, le jeu sauvegarde là où il en est (si son émulateur le peut) et revient au menu.
+settings		Hold back	Maintenir Retour
+settings		In every game and app: held for a second, the game saves where it is (when its emulator can) and quits to the menu.	Dans chaque jeu et application : maintenu une seconde, le jeu sauvegarde là où il en est (si son émulateur le peut) et revient au menu.
 # 0.7.0 (upstream's new lines: the RomM home server, save sync, Display appropriate)
 menu		Syncing the save	Synchronisation de la sauvegarde
 menu		Save not synced	Sauvegarde non synchronisée
@@ -3656,13 +3656,14 @@ settings		extlinux.conf reads back wrong	extlinux.conf relu incorrect
 settings		can't write {boot}/{slot}/{file}	impossible d'écrire {boot}/{slot}/{file}
 settings		{boot}/{slot}/{file} reads back wrong	{boot}/{slot}/{file} relu incorrect
 settings		Game switcher	Sélecteur de jeux
-settings		Hold the home button for a second in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. F in the menu opens it too.	Maintenez le bouton Accueil une seconde dans un jeu : il enregistre où vous en êtes et se ferme, et vos derniers jeux s'affichent. Choisissez-en un et il reprend là où vous l'avez laissé ; B revient au jeu en cours. F dans le menu l'ouvre aussi.
-settings		Hold home	Maintenir Accueil
-settings		The home button held for a second in a game opens the switcher.	Le bouton Accueil maintenu une seconde dans un jeu ouvre le sélecteur.
-settings		Holding the home button does nothing.	Maintenir le bouton Accueil ne fait rien.
+settings		Press F twice in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. F in the menu opens it too.	Appuyez deux fois sur F dans un jeu : il enregistre où vous en êtes et se ferme, et vos derniers jeux s'affichent. Choisissez-en un et il reprend là où vous l'avez laissé ; B revient au jeu en cours. F dans le menu l'ouvre aussi.
+settings		Press F twice	Appuyer deux fois sur F
+settings		F pressed twice quickly in a game opens the switcher.	Deux appuis rapides sur F dans un jeu ouvrent le sélecteur.
+settings		F does only what the emulator does with it.	F ne fait que ce que l'émulateur en fait.
 settings		Games in the switcher	Jeux dans le sélecteur
 settings		How many of your last games the switcher shows.	Combien de vos derniers jeux le sélecteur affiche.
-settings		In a game: the home button held for a second saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu, F opens them.	Dans un jeu : le bouton Accueil maintenu une seconde enregistre le jeu et le ferme, et vos derniers jeux s'affichent (Paramètres > Système > Sélecteur de jeux). Dans le menu, F les ouvre.
+settings		F twice	F deux fois
+settings		In a game: F pressed twice quickly saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu, F opens them.	Dans un jeu : deux appuis rapides sur F enregistrent le jeu et le ferment, et vos derniers jeux s'affichent (Paramètres > Système > Sélecteur de jeux). Dans le menu, F les ouvre.
 settings		Under a minute played	Moins d'une minute de jeu
 settings		%dh %dm played	%d h %d min de jeu
 settings		%dm played	%d min de jeu
