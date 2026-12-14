@@ -1264,7 +1264,7 @@ static void switcher_start(void)
 	sw_game = game;
 	sw_until = mono() + wait;
 	sw_termed = 0;
-	say("F held: the game switcher, %s saving %s", sw_emu ? sw_emu : "a game with no resume state", sw_rom);
+	sleep_log("F held: the game switcher, %s saving %s", sw_emu ? sw_emu : "a game with no resume state", sw_rom);
 	rec("switcher", "F held: %s", sw_emu ? sw_emu : "no resume state");
 }
 
@@ -3280,6 +3280,8 @@ int main(int argc, char **argv)
 		if (lid_pause_at > 0) { double d = lid_pause_at - tnow; if (d < wait) wait = d > 0 ? d : 0; }
 		if (menu_sleep_at > 0) { double d = menu_sleep_at - tnow; if (d < wait) wait = d > 0 ? d : 0; }
 		if (back_down_at > 0) { double d = back_down_at + BACK_HOLD - tnow; if (d < wait) wait = d > 0 ? d : 0; }
+		/* the game switcher: F's hold reaching its second (switcher_start looks for the game) */
+		if (cfg.switcher_ms > 0 && fn_held && fn_alone) { double d = fn_since + cfg.switcher_ms / 1000.0 - tnow; if (d < wait) wait = d > 0 ? d : 0; }
 		if (wait > 1 && night_test_every() > 0) wait = 1;	/* (the night test's request for the next sleep looked for) */
 		if (pt_due >= 0 && pt_due < wait) wait = pt_due;	/* Parental controls: a game's time counted, its warnings, its end */
 		if (recst.on && sel_down && !sel_marked && wait > 0.1) wait = 0.1;	/* (Select held: the marker at 2 s) */
