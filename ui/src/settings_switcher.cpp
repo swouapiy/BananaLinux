@@ -49,7 +49,7 @@ namespace banana
 		swGames = games;
 		swFromGame = fromGame && !games.empty();
 		swNow = swFromGame ? games[0].rom : "";
-		// (from a game: the one before it, so F twice then A goes back and forth between two games)
+		// (from a game: the one before it, so home held then A goes back and forth between two games)
 		swSel = swFromGame && games.size() > 1 ? 1 : 0;
 		swOpt = -1;
 		swArmed = false;
