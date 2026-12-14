@@ -85,8 +85,8 @@ static struct {
 							 * first for the next boot (0: never) */
 	int recorder;			/* the flight recorder (below): everything bananad sees, written to banana/logs/sessions */
 	int lid_start;			/* the power button (or reset) starts it with the lid shut too; no: off again at once */
-	int switcher;			/* the home button held in a game: the game switcher (game_switcher; 0: off) */
-} cfg = { "auto", 5, 8, 10, 1, 2000, 0, "deep", 128, 20, 5, 1, 1, 4, 5, 2, 30, 12, 60, 0, 0, 1 };
+	int switcher_ms;		/* F held alone this long in a game: the game switcher (game_switcher; 0: off) */
+} cfg = { "auto", 5, 8, 10, 1, 2000, 0, "deep", 128, 20, 5, 1, 1, 4, 5, 2, 30, 12, 60, 0, 0, 1000 };
 
 static int devfd[MAXDEV], ndev;
 static void leds_update(void);
@@ -104,15 +104,15 @@ static void find_bottom_bl(void);
 static char bottom_bl[64];	/* the bottom panel's backlight name; banana-ui's idle dim owns it while it runs */
 static int headphones;
 static int fn_held, power_down, lid_closed;
-#define FN_HOLD 1.0	/* seconds: F held alone this long in a game quits it (fn_down_at) */
-static double fn_down_at;	/* F pressed in a game, alone so far (no other button since) and not let go yet, 0 none */
+static int fn_alone;	/* F held with no other button pressed since it went down (the game switcher's hold) */
+static double fn_since;
 static int lid_retry_off;	/* a suspend failed with the lid shut: no retry until it opens */
 static double lid_sleep_at;	/* the lid shut: the sleep a moment later (lid_closing) */
 static pid_t lid_paused, lid_paused_game;	/* the game's group (and the game) stopped by the lid closing, 0 none (lid_closing) */
 static double lid_pause_at;	/* a DS game: its pause a moment after the close, once it has seen it */
 static double lid_delay = 3;	/* seconds from the close to the sleep (the sleep test's BANANAD_TEST_LID_DELAY) */
-#define BACK_HOLD 1.0	/* seconds: the home button (BTN_Z) held this long in a game: the game switcher (back_down_at) */
-static double back_down_at;	/* the home button pressed in a game and not let go yet, 0 none */
+#define BACK_HOLD 1.0	/* seconds: Back held this long in a game quits it (back_down_at) */
+static double back_down_at;	/* Back pressed in a game and not let go yet, 0 none */
 static double menu_sleep_at;	/* the menu's Sleep (banana-ui wrote /run/banana/sleep-now and sent SIGHUP): a moment later,
 				 * once the button that chose it is let go */
 static double power_since, last_input, ignore_power_until;
@@ -190,7 +190,7 @@ static void load_conf(const char *path)
 		/* (idle_in_games: gone, the idle timers are everywhere now; an older card's line is left alone) */
 		else if (!strcmp(k, "idle_in_games")) ;
 		else if (!strcmp(k, "recorder")) cfg.recorder = !strcmp(v, "on") || !strcmp(v, "yes") || !strcmp(v, "1");
-		else if (!strcmp(k, "game_switcher")) cfg.switcher = !strcmp(v, "off") || !strcmp(v, "no") ? 0 : 1;
+		else if (!strcmp(k, "game_switcher")) cfg.switcher_ms = !strcmp(v, "off") || !strcmp(v, "no") ? 0 : 1000;
 	}
 	fclose(f);
 	/* a value out of its range, a typo or an old file's, is brought back into it (and said so): power_long_ms = 0
@@ -1221,7 +1221,7 @@ static double playtime_step(double now)
 }
 
 /* ---- the game switcher ----------------------------------------------------------------------------------------------
- * The home button (BTN_Z) held for a second in a game (game_switcher, Settings > System > Game switcher): the game saves its resume state
+ * F held alone for a second in a game (game_switcher, Settings > System > Game switcher): the game saves its resume state
  * and quits, as for a power-off from sleep (game_save_quit), and the menu opens its switcher instead of the game's list.
  * /run/banana/switching ("rom=") is there from the hold until the game has gone, so the menu, whose game has just ended,
  * knows a word is coming; then /run/banana/switch-request: "rom=", "emulator=" and "saved=1" when a new resume state was
@@ -1247,7 +1247,7 @@ static void put_run_file(const char *path, const char *text)
 
 static void switcher_start(void)
 {
-	back_down_at = 0;	/* (one switch a hold) */
+	fn_alone = 0;	/* (one switch a hold) */
 	pid_t game = pid_of("/run/banana/game.pid");
 	if (!game || sw_game || pt_closing == game || powering_off()) return;
 	sw_pg = getpgid(game);
@@ -1264,8 +1264,8 @@ static void switcher_start(void)
 	sw_game = game;
 	sw_until = mono() + wait;
 	sw_termed = 0;
-	sleep_log("home held: the game switcher, %s saving %s", sw_emu ? sw_emu : "a game with no resume state", sw_rom);
-	rec("switcher", "home held: %s", sw_emu ? sw_emu : "no resume state");
+	sleep_log("F held: the game switcher, %s saving %s", sw_emu ? sw_emu : "a game with no resume state", sw_rom);
+	rec("switcher", "F held: %s", sw_emu ? sw_emu : "no resume state");
 }
 
 /* a switch under way, looked at each turn of the loop: once the game has gone, the menu is told */
@@ -2783,7 +2783,7 @@ static void read_held(void)
 	}
 	if (!known) return;
 	if (power_down && !power) { power_down = 0; say("the power button's release was lost while the input devices were opened again: not held"); }
-	if (fn_held && !fn) { fn_held = 0; fn_down_at = 0; }
+	if (fn_held && !fn) fn_held = fn_alone = 0;
 	if (sel_down && !sel) sel_down = 0;
 }
 
@@ -2915,15 +2915,12 @@ static void handle(const struct input_event *e)
 		if ((e->code != KEY_VOLUMEUP && e->code != KEY_VOLUMEDOWN) || now - last_repeat < 0.15) return;
 		last_repeat = now;
 	}
-	/* any other button pressed: F is a combo's (F + START, F + R, F + volume), not a press of its own for the switcher */
-	/* any other button pressed while F is down: F is a combination's (F + START, F + R, F + volume), not a hold to quit */
-	if (e->value == 1 && e->code != BTN_MODE) fn_down_at = 0;
+	/* any other button pressed while F is down: F is a combo's (F + START, F + R, F + volume), not the switcher's hold */
+	if (e->value == 1 && e->code != BTN_MODE) fn_alone = 0;
 	switch (e->code) {
 	case BTN_MODE:
-		/* F held alone for FN_HOLD in any game or app the menu started: it saves and quits, as a power-off does it
-		 * (game_save_quit, the main loop's fn_down_at). A short press stays the game's own (SuperDrastic's menu) */
-		if (e->value == 1) fn_down_at = pid_of("/run/banana/game.pid") ? now : 0;
-		else if (e->value == 0) fn_down_at = 0;
+		if (e->value == 1) { fn_since = now; fn_alone = 1; }
+		else if (e->value == 0) fn_alone = 0;
 		fn_held = e->value != 0;
 		break;
 	/* (with F held they are RetroArch's own hotkeys: F + L2 rewinds) */
@@ -2932,8 +2929,9 @@ static void handle(const struct input_event *e)
 	case BTN_THUMBL: if (e->value == 1 && !fn_held) ra_button("l3"); break;
 	case BTN_THUMBR: if (e->value == 1 && !fn_held) ra_button("r3"); break;
 	case BTN_Z:
-		/* the home button held for BACK_HOLD in a game: the game switcher (game_switcher; the main loop's back_down_at):
-		 * the game saves its resume state and quits, and the menu shows the last games. A short press stays the game's own (RetroArch's Companion, the DS emulators' menu, a
+		/* Back held for BACK_HOLD in any game or app the menu started: it saves and quits, as a power-off does it
+		 * (game_save_quit: the resume state where the emulator has one), the same everywhere (the main loop's
+		 * back_down_at). A short press stays the game's own (RetroArch's Companion, the DS emulators' menu, a
 		 * port's button); in PICO-8 started on Splore it is back to Splore, on its release: PICO-8 has no key back to
 		 * Splore from a cart on every version, so it is ended and run-pico8 starts Splore again (pico8-back) */
 		if (e->value == 1) {
@@ -3282,7 +3280,8 @@ int main(int argc, char **argv)
 		if (lid_pause_at > 0) { double d = lid_pause_at - tnow; if (d < wait) wait = d > 0 ? d : 0; }
 		if (menu_sleep_at > 0) { double d = menu_sleep_at - tnow; if (d < wait) wait = d > 0 ? d : 0; }
 		if (back_down_at > 0) { double d = back_down_at + BACK_HOLD - tnow; if (d < wait) wait = d > 0 ? d : 0; }
-		if (fn_down_at > 0) { double d = fn_down_at + FN_HOLD - tnow; if (d < wait) wait = d > 0 ? d : 0; }
+		/* the game switcher: F's hold reaching its second (switcher_start looks for the game) */
+		if (cfg.switcher_ms > 0 && fn_held && fn_alone) { double d = fn_since + cfg.switcher_ms / 1000.0 - tnow; if (d < wait) wait = d > 0 ? d : 0; }
 		if (wait > 1 && night_test_every() > 0) wait = 1;	/* (the night test's request for the next sleep looked for) */
 		if (pt_due >= 0 && pt_due < wait) wait = pt_due;	/* Parental controls: a game's time counted, its warnings, its end */
 		if (recst.on && sel_down && !sel_marked && wait > 0.1) wait = 0.1;	/* (Select held: the marker at 2 s) */
@@ -3355,6 +3354,7 @@ int main(int argc, char **argv)
 		}
 
 		if (power_down && now - power_since >= cfg.power_long_ms / 1000.0) { power_down = 0; shutdown_now("power held"); }
+		if (cfg.switcher_ms > 0 && fn_held && fn_alone && now - fn_since >= cfg.switcher_ms / 1000.0) switcher_start();
 		switcher_check(now);
 		if (recst.on && sel_down && !sel_marked && now - sel_since >= 2.0) { sel_marked = 1; rec_mark(); }
 
@@ -3383,19 +3383,14 @@ int main(int argc, char **argv)
 			if (lid_closed) suspend_now("lid closed");
 		}
 		if (menu_sleep_at > 0 && now >= menu_sleep_at) { menu_sleep_at = 0; suspend_now("the menu's Sleep"); }
-		/* the home button held in a game: the game switcher (the BTN_Z case; nothing when it is off) */
+		/* Back held in a game: it saves and quits (the BTN_Z case) */
 		if (back_down_at > 0 && now >= back_down_at + BACK_HOLD) {
 			back_down_at = 0;
-			if (cfg.switcher) switcher_start();
-		}
-		/* F held alone in a game: it saves and quits (the BTN_MODE case) */
-		if (fn_down_at > 0 && now >= fn_down_at + FN_HOLD) {
-			fn_down_at = 0;
 			pid_t g = pid_of("/run/banana/game.pid"), pg = g ? getpgid(g) : 0;
-			if (g && !sw_game) {
+			if (g) {
 				double wait;
 				const char *emu = game_save_quit(g, pg, &wait);
-				sleep_log("F held: the game saves and quits (%s)", emu ? emu : "TERM");
+				sleep_log("back held: the game saves and quits (%s)", emu ? emu : "TERM");
 			}
 		}
 		/* never sleeping (autosleep_minutes 0): off after poweroff_minutes without input, as a held power button does
