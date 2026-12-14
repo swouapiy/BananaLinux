@@ -223,6 +223,7 @@ namespace banana
 		{
 			int screen = 0; float x0 = 0, y0 = 0, x1 = 0, y1 = 0, stepX = 1, stepY = 1, first = 0;
 			int cols = 1, visible = 1, lines = 0; bool alongX = false, alongY = false, edge = false, loop = false; std::string key;
+			bool paged = false; int per = 1;	// a "pages" grid: it drags a page at a time (stepX: a page's width), per items a page
 		};
 		std::vector<DragList> dragLists;
 		DragList drag;					// the one under the finger since it went down (key "": none)
@@ -1485,7 +1486,7 @@ namespace banana
 			}
 			int lines = dirn == "grid" ? (n + cols - 1) / cols : n;
 			bool freeList = dirn == "free";
-			if (active && (mode == "center" || (mode == "edge" && !loop)) && (mode == "edge" && !freeList ? lines > visible : lines > 1))
+			if (active && !paged && (mode == "center" || (mode == "edge" && !loop)) && (mode == "edge" && !freeList ? lines > visible : lines > 1))
 			{
 				DragList dl;
 				dl.screen = f.screen; dl.x0 = f.x * s; dl.y0 = f.y * s; dl.x1 = (f.x + w * f.k) * s; dl.y1 = (f.y + h * f.k) * s;
@@ -1500,7 +1501,7 @@ namespace banana
 				dl.key = key + ".first";
 				dragLists.push_back(dl);
 			}
-			else if (active)
+			else if (active && !paged)
 			{
 				DragList dl;
 				dl.screen = f.screen; dl.x0 = f.x * s; dl.y0 = f.y * s; dl.x1 = (f.x + w * f.k) * s; dl.y1 = (f.y + h * f.k) * s;
@@ -1521,7 +1522,9 @@ namespace banana
 			if (paged)
 			{
 				Smoothed& st = smoothed[key + ".page"];
-				double target = std::max(0, cur) / per;
+				// (a finger on the pages holds them where it is: the page in view follows it, not the selection's)
+				const bool held = dragging && drag.key == key + ".page";
+				double target = held && st.set ? st.target : std::max(0, cur) / per;
 				double dt = st.set ? std::max(0.0, now - st.at) : 0;
 				if (!st.set) { st.set = true; st.v = target; }
 				st.target = target;
@@ -1531,6 +1534,18 @@ namespace banana
 				pv = (float)st.v;
 				lo = std::max(0, (int)std::floor(pv) * per);
 				hi = std::min(n - 1, ((int)std::ceil(pv) + 1) * per - 1);
+				// the pages follow a finger across them, a page a pageW (the other themes' lists follow it a line at a time)
+				int pages = (n + per - 1) / per;
+				if (active && pages > 1)
+				{
+					DragList dl;
+					dl.screen = f.screen; dl.x0 = f.x * s; dl.y0 = f.y * s; dl.x1 = (f.x + w * f.k) * s; dl.y1 = (f.y + h * f.k) * s;
+					dl.stepX = std::max(1.0f, pageW * f.k * s);
+					dl.first = pv; dl.lines = pages; dl.visible = 1;
+					dl.alongX = true; dl.paged = true; dl.per = per;
+					dl.key = key + ".page";
+					dragLists.push_back(dl);
+				}
 			}
 			if (n == 0) return;
 			hi = std::min(hi, lo + 8192);	// (a looping list has no end of its own: at most this many are drawn)
@@ -2093,6 +2108,17 @@ namespace banana
 			downX = x; downY = y;	// (no jump by the distance it took to tell)
 		}
 		float at = d->dragFrom - (d->dragX ? (x - downX) / l.stepX : (y - downY) / l.stepY);
+		if (l.paged)
+		{
+			// past the first or the last page: a little give, a third of the way the finger goes
+			float last = (float)(l.lines - 1);
+			if (at < 0) at /= 3; else if (at > last) at = last + (at - last) / 3;
+			auto& st = d->smoothed[l.key];
+			st.v = st.target = at;
+			st.set = true;
+			st.at = d->now;
+			return true;
+		}
 		if (!l.loop) at = std::min(std::max(0.0f, at), (float)std::max(0, l.edge ? l.lines - l.visible : l.lines - 1));
 		if (l.edge)
 		{
@@ -2112,6 +2138,27 @@ namespace banana
 		d->dragging = false;
 		int n = d->count(), c = d->cursor();
 		if (n == 0) return true;
+		if (l.paged)
+		{
+			// the page it was let go on, or the next one the finger was going to: a fifth of a page is enough, as a
+			// phone's home screen turns; the selection at the same place on it (or that page's last)
+			auto& st = d->smoothed[l.key];
+			float moved = st.v - d->dragFrom;
+			int from = (int)std::lround(d->dragFrom), pg = (int)std::lround(st.v);
+			if (pg == from && moved > 0.2f) pg = from + 1;
+			else if (pg == from && moved < -0.2f) pg = from - 1;
+			pg = std::min(std::max(0, pg), l.lines - 1);
+			st.target = pg;
+			int to = std::min(n - 1, pg * l.per + c % l.per);
+			if (to != c)
+			{
+				if (mView == rnds::UI::HOME) { mSys = to; src->selectSystem(to); }
+				else { mGame = to; src->selectGame(to); }
+				d->moveDir = to > c ? 1 : -1;
+			}
+			d->movedAt = d->now;
+			return true;
+		}
 		int line = c / l.cols, col = c % l.cols;
 		if (l.edge)
 		{
