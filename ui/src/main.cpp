@@ -1279,7 +1279,7 @@ static bool switcherFromMenu(Host& lib, Settings& st, const std::string& data)
 }
 
 // a game ended (runGame, the headless gameend): its line first in banana/switcher (not an app's: playtime.h); and when
-// bananad closed it for the switcher (F held: <run>/switch-request names it), the switcher opens with it first. True
+// bananad closed it for the switcher (F twice: <run>/switch-request names it), the switcher opens with it first. True
 // when it opened
 static bool switcherAfterGame(Host& lib, Settings& st, const std::string& data, const std::string& run, const std::string& rom,
 	const std::string& sysId, const std::string& rel)
@@ -1723,7 +1723,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			testWifi.hasAddr = w == "online";
 		}
 		else if (op == "switcherstate") logf("switcher: %s", settings.switcherState().c_str());
-		// switchreq <saved 0|1> <rom>: bananad's word for the game switcher (F held), as it writes it once the game is gone
+		// switchreq <saved 0|1> <rom>: bananad's word for the game switcher (F twice), as it writes it once the game is gone
 		else if (op == "switchreq")
 		{
 			int saved = 0; std::string rom;
@@ -3625,7 +3625,7 @@ int main(int argc, char** argv)
 		}
 		if (ev.type == InputEvent::PRESS && ev.key == Key::MENU)
 		{
-			// F: the game switcher (in a game it is bananad's, F held). Off in Settings > System > Game switcher: nothing
+			// F: the game switcher (in a game it is bananad's, F twice). Off in Settings > System > Game switcher: nothing
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			rep.key = Key::NONE;
 			if (ui->view() == rnds::UI::LAUNCH) return;
@@ -4465,7 +4465,7 @@ int main(int argc, char** argv)
 		nas::pauseRunner(fetchPaths, false);
 		logf("game ended after %ld s (status %d), not counting %.0f s away (the lid shut, asleep)", secs, status, away1 > away0 ? away1 - away0 : 0.0);
 		recordEvent("game", "ended after %ld s (status %d)", secs, status);
-		// the game switcher: bananad, closing the game for it (F held), writes its word once the game has gone, a
+		// the game switcher: bananad, closing the game for it (F twice), writes its word once the game has gone, a
 		// moment after the game's own end here; up to 3 s for it (its save is done by then: the game has quit)
 		for (int i = 0; i < 60 && access("/run/banana/switching", F_OK) == 0 && access("/run/banana/switch-request", F_OK) != 0; i++) usleep(50000);
 		int openTries = 0;

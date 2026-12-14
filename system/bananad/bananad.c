@@ -85,8 +85,8 @@ static struct {
 							 * first for the next boot (0: never) */
 	int recorder;			/* the flight recorder (below): everything bananad sees, written to banana/logs/sessions */
 	int lid_start;			/* the power button (or reset) starts it with the lid shut too; no: off again at once */
-	int switcher_ms;		/* F held alone this long in a game: the game switcher (game_switcher; 0: off) */
-} cfg = { "auto", 5, 8, 10, 1, 2000, 0, "deep", 128, 20, 5, 1, 1, 4, 5, 2, 30, 12, 60, 0, 0, 1000 };
+	int switcher;			/* F pressed twice quickly, alone, in a game: the game switcher (game_switcher; 0: off) */
+} cfg = { "auto", 5, 8, 10, 1, 2000, 0, "deep", 128, 20, 5, 1, 1, 4, 5, 2, 30, 12, 60, 0, 0, 1 };
 
 static int devfd[MAXDEV], ndev;
 static void leds_update(void);
@@ -104,8 +104,10 @@ static void find_bottom_bl(void);
 static char bottom_bl[64];	/* the bottom panel's backlight name; banana-ui's idle dim owns it while it runs */
 static int headphones;
 static int fn_held, power_down, lid_closed;
-static int fn_alone;	/* F held with no other button pressed since it went down (the game switcher's hold) */
+static int fn_alone;	/* F down with no other button pressed since it went down */
 static double fn_since;
+#define FN_TWICE 0.5	/* seconds: F pressed again within this of a quick press is "twice" (the game switcher) */
+static double fn_tap_at;	/* a quick press of F alone, let go at (the first of a double press), 0 none */
 static int lid_retry_off;	/* a suspend failed with the lid shut: no retry until it opens */
 static double lid_sleep_at;	/* the lid shut: the sleep a moment later (lid_closing) */
 static pid_t lid_paused, lid_paused_game;	/* the game's group (and the game) stopped by the lid closing, 0 none (lid_closing) */
@@ -190,7 +192,7 @@ static void load_conf(const char *path)
 		/* (idle_in_games: gone, the idle timers are everywhere now; an older card's line is left alone) */
 		else if (!strcmp(k, "idle_in_games")) ;
 		else if (!strcmp(k, "recorder")) cfg.recorder = !strcmp(v, "on") || !strcmp(v, "yes") || !strcmp(v, "1");
-		else if (!strcmp(k, "game_switcher")) cfg.switcher_ms = !strcmp(v, "off") || !strcmp(v, "no") ? 0 : 1000;
+		else if (!strcmp(k, "game_switcher")) cfg.switcher = !strcmp(v, "off") || !strcmp(v, "no") ? 0 : 1;
 	}
 	fclose(f);
 	/* a value out of its range, a typo or an old file's, is brought back into it (and said so): power_long_ms = 0
@@ -1221,7 +1223,7 @@ static double playtime_step(double now)
 }
 
 /* ---- the game switcher ----------------------------------------------------------------------------------------------
- * F held alone for a second in a game (game_switcher, Settings > System > Game switcher): the game saves its resume state
+ * F pressed twice quickly, alone, in a game (game_switcher, Settings > System > Game switcher): the game saves its resume state
  * and quits, as for a power-off from sleep (game_save_quit), and the menu opens its switcher instead of the game's list.
  * /run/banana/switching ("rom=") is there from the hold until the game has gone, so the menu, whose game has just ended,
  * knows a word is coming; then /run/banana/switch-request: "rom=", "emulator=" and "saved=1" when a new resume state was
@@ -1247,7 +1249,7 @@ static void put_run_file(const char *path, const char *text)
 
 static void switcher_start(void)
 {
-	fn_alone = 0;	/* (one switch a hold) */
+	fn_alone = 0; fn_tap_at = 0;	/* (one switch a double press) */
 	pid_t game = pid_of("/run/banana/game.pid");
 	if (!game || sw_game || pt_closing == game || powering_off()) return;
 	sw_pg = getpgid(game);
@@ -1264,8 +1266,8 @@ static void switcher_start(void)
 	sw_game = game;
 	sw_until = mono() + wait;
 	sw_termed = 0;
-	say("F held: the game switcher, %s saving %s", sw_emu ? sw_emu : "a game with no resume state", sw_rom);
-	rec("switcher", "F held: %s", sw_emu ? sw_emu : "no resume state");
+	sleep_log("F twice: the game switcher, %s saving %s", sw_emu ? sw_emu : "a game with no resume state", sw_rom);
+	rec("switcher", "F twice: %s", sw_emu ? sw_emu : "no resume state");
 }
 
 /* a switch under way, looked at each turn of the loop: once the game has gone, the menu is told */
@@ -2915,12 +2917,19 @@ static void handle(const struct input_event *e)
 		if ((e->code != KEY_VOLUMEUP && e->code != KEY_VOLUMEDOWN) || now - last_repeat < 0.15) return;
 		last_repeat = now;
 	}
-	/* any other button pressed while F is down: F is a combo's (F + START, F + R, F + volume), not the switcher's hold */
-	if (e->value == 1 && e->code != BTN_MODE) fn_alone = 0;
+	/* any other button pressed: F is a combo's (F + START, F + R, F + volume), not a press of its own for the switcher */
+	if (e->value == 1 && e->code != BTN_MODE) { fn_alone = 0; fn_tap_at = 0; }
 	switch (e->code) {
 	case BTN_MODE:
-		if (e->value == 1) { fn_since = now; fn_alone = 1; }
-		else if (e->value == 0) fn_alone = 0;
+		if (e->value == 1) {
+			/* the second press of a double press: the game switcher (switcher_start: only with a game running) */
+			if (cfg.switcher && fn_tap_at > 0 && now - fn_tap_at <= FN_TWICE) { fn_held = 1; switcher_start(); break; }
+			fn_since = now; fn_alone = 1;
+		} else if (e->value == 0) {
+			/* a quick press of F alone, let go: the first of a double press, maybe */
+			fn_tap_at = fn_alone && now - fn_since < FN_TWICE ? now : 0;
+			fn_alone = 0;
+		}
 		fn_held = e->value != 0;
 		break;
 	/* (with F held they are RetroArch's own hotkeys: F + L2 rewinds) */
@@ -3352,7 +3361,6 @@ int main(int argc, char **argv)
 		}
 
 		if (power_down && now - power_since >= cfg.power_long_ms / 1000.0) { power_down = 0; shutdown_now("power held"); }
-		if (cfg.switcher_ms > 0 && fn_held && fn_alone && now - fn_since >= cfg.switcher_ms / 1000.0) switcher_start();
 		switcher_check(now);
 		if (recst.on && sel_down && !sel_marked && now - sel_since >= 2.0) { sel_marked = 1; rec_mark(); }
 

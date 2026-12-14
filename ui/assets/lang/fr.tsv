@@ -3655,3 +3655,47 @@ settings		can't clear the old trial mark	impossible d'effacer l'ancienne marque 
 settings		extlinux.conf reads back wrong	extlinux.conf relu incorrect
 settings		can't write {boot}/{slot}/{file}	impossible d'écrire {boot}/{slot}/{file}
 settings		{boot}/{slot}/{file} reads back wrong	{boot}/{slot}/{file} relu incorrect
+settings		Game switcher	Sélecteur de jeux
+settings		Press F twice in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. F in the menu opens it too.	Appuyez deux fois sur F dans un jeu : il enregistre où vous en êtes et se ferme, et vos derniers jeux s'affichent. Choisissez-en un et il reprend là où vous l'avez laissé ; B revient au jeu en cours. F dans le menu l'ouvre aussi.
+settings		Press F twice	Appuyer deux fois sur F
+settings		F pressed twice quickly in a game opens the switcher.	Deux appuis rapides sur F dans un jeu ouvrent le sélecteur.
+settings		F does only what the emulator does with it.	F ne fait que ce que l'émulateur en fait.
+settings		Games in the switcher	Jeux dans le sélecteur
+settings		How many of your last games the switcher shows.	Combien de vos derniers jeux le sélecteur affiche.
+settings		F twice	F deux fois
+settings		In a game: F pressed twice quickly saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu, F opens them.	Dans un jeu : deux appuis rapides sur F enregistrent le jeu et le ferment, et vos derniers jeux s'affichent (Paramètres > Système > Sélecteur de jeux). Dans le menu, F les ouvre.
+settings		Under a minute played	Moins d'une minute de jeu
+settings		%dh %dm played	%d h %d min de jeu
+settings		%dm played	%d min de jeu
+settings		Where you left it.	Là où vous l'avez laissé.
+settings		From its last resume state, or its title screen without one.	Depuis sa dernière sauvegarde de reprise, ou son écran titre s'il n'en a pas.
+settings		Start fresh	Recommencer
+settings		From the title screen. The spot it was left at is let go.	Depuis l'écran titre. L'endroit où il a été laissé est oublié.
+settings		From the title screen: this game can't be saved halfway.	Depuis l'écran titre : ce jeu ne peut pas être enregistré en cours de partie.
+settings		Remove from the switcher	Retirer du sélecteur
+settings		The game and its saves stay on the card.	Le jeu et ses sauvegardes restent sur la carte.
+settings		Press A again to clear	Appuyez encore sur A pour vider
+settings		Clear the switcher	Vider le sélecteur
+settings		Every game out of the list. The games and their saves stay on the card.	Tous les jeux retirés de la liste. Les jeux et leurs sauvegardes restent sur la carte.
+settings		Back to game	Retour au jeu
+settings		Remove	Retirer
+settings		Just left	Tout juste quitté
+settings		This game can't be saved halfway: it starts from its title screen.	Ce jeu ne peut pas être enregistré en cours de partie : il démarre depuis son écran titre.
+settings		B goes back into it, where you left it.	B y retourne, là où vous l'avez laissé.
+settings		A goes back to where you left it.	A revient là où vous l'avez laissé.
+settings		A starts it from its last resume state, or from its title screen without one.	A le lance depuis sa dernière sauvegarde de reprise, ou depuis son écran titre s'il n'en a pas.
+settings		Now	Maintenant
+settings		Saved just now	Enregistré à l'instant
+settings		Played just now	Joué à l'instant
+settings		Saved %d min ago	Enregistré il y a %d min
+settings		Played %d min ago	Joué il y a %d min
+settings		Saved 1 hour ago	Enregistré il y a 1 heure
+settings		Played 1 hour ago	Joué il y a 1 heure
+settings		Saved %d hours ago	Enregistré il y a %d heures
+settings		Played %d hours ago	Joué il y a %d heures
+settings		Saved yesterday	Enregistré hier
+settings		Played yesterday	Joué hier
+settings		Saved %d days ago	Enregistré il y a %d jours
+settings		Played %d days ago	Joué il y a %d jours
+settings		Saved %04d-%02d-%02d	Enregistré le %04d-%02d-%02d
+settings		Played %04d-%02d-%02d	Joué le %04d-%02d-%02d
