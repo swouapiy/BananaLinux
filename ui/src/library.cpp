@@ -1301,6 +1301,46 @@ namespace banana
 		return onlineSeen = readLine("/sys/class/net/wlan0/operstate") == "up";
 	}
 
+	bool Library::launchOffRow(const std::string& path)
+	{
+		dropOffRow();
+		if (kids) return false;	// (Parental controls: no app)
+		size_t sl = path.rfind('/');
+		if (sl == std::string::npos) return false;
+		std::string dir = path.substr(0, sl);
+		std::map<std::string, std::string> modes = shelfModes();
+		for (const SystemDef& def : defs)
+		{
+			if (hidden.count(def.id)) continue;	// (the Store took it off: not there at all)
+			auto m = modes.find(def.id);
+			if (m == modes.end() || m->second != "hide" || folderPath(romRoot, def.folder) != dir) continue;
+			Shelf sh;
+			sh.def = def;
+			sh.order = 1 << 23;
+			Game g;
+			g.rel = path.substr(sl + 1);
+			g.path = path;
+			g.title = def.name.empty() ? def.id : def.name;
+			sh.games.push_back(g);
+			offRowFrom = lib;
+			shelves.push_back(sh);
+			offRow = true;
+			lib = (int)shelves.size() - 1;
+			launchGame = 0;
+			return true;
+		}
+		return false;
+	}
+
+	bool Library::dropOffRow()
+	{
+		if (!offRow) return false;
+		shelves.pop_back();
+		offRow = false;
+		lib = offRowFrom < (int)shelves.size() ? offRowFrom : 0;
+		return true;
+	}
+
 	int Library::openLibrary(int sys)
 	{
 		if (sys < 0 || sys >= (int)shelves.size()) return 0;

@@ -1204,7 +1204,8 @@ static bool launchPath(Host& lib, const std::string& want)
 	for (int s = 0; s < lib.systemCount(); s++)
 		for (int i = 0; i < (int)lib.shelf(s).games.size(); i++)
 			if (lib.shelf(s).games[i].path == want && !lib.shelf(s).favorites) { lib.openLibrary(s); lib.launch(i); return true; }
-	return false;
+	// (an app Shown systems keeps off the row: Open RetroArch with RetroArch never shown)
+	return lib.launchOffRow(want);
 }
 
 // a game's title in the library by its path (its file's name, without the extension, when it isn't there)
@@ -1723,6 +1724,9 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			testWifi.hasAddr = w == "online";
 		}
 		else if (op == "switcherstate") logf("switcher: %s", settings.switcherState().c_str());
+		// (tests) the keyboard's text, the cursor shown as "|"; the menu's tile and row
+		else if (op == "kbstate") logf("keyboard: %s", settings.keyboardState().c_str());
+		else if (op == "menustate") logf("menu: %s", settings.menuState().c_str());
 		// switchreq <saved 0|1> <rom>: bananad's word for the game switcher (F held), as it writes it once the game is gone
 		else if (op == "switchreq")
 		{
@@ -2488,6 +2492,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				unlink((testRun + "/resume-once").c_str());	// (its launcher's to remove)
 				gamePlays();
 			}
+			lib.dropOffRow();	// (launchOffRow's shelf: this start's only)
 		}
 		else if (gate.active())
 		{
@@ -4009,6 +4014,7 @@ int main(int argc, char** argv)
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			events.showPlaytime("up", 0, nowMs());
 			settingsView.switcherStarted();
+			lib.dropOffRow();	// (launchOffRow's shelf: this start's only)
 			ui->setLibrary(lib.currentShelf(), game);	// (back from the ready screen's "Starting...": no game comes)
 			sound.play("notify");
 			dirty = true;
@@ -4510,8 +4516,10 @@ int main(int argc, char** argv)
 			std::ifstream(PROGRESS) >> achA >> achB;
 			recordPlay(lib, o.data, game, secs, achA, achB);	// (a start that failed straight away isn't a play)
 		}
+		// (launchOffRow's shelf: this start's only; the menu as it was before, where the Settings were opened)
+		const bool offRow = lib.dropOffRow();
 		ui->dataChanged();
-		backFromGame(lib, *ui, game);
+		if (!offRow) backFromGame(lib, *ui, game);
 		if (disp.isOpen()) irisFromGame(disp, be, *ui);
 		// the game's line in banana/switcher, and the switcher itself when the game was closed for it
 		settingsView.setVariant(settings["theme"]);
@@ -4701,7 +4709,7 @@ int main(int argc, char** argv)
 		{
 			g = gateGame;
 			gateGame = -1;
-			if (gate.backed()) { dirty = true; continue; }
+			if (gate.backed()) { lib.dropOffRow(); dirty = true; continue; }
 			runGame(g);
 			continue;
 		}

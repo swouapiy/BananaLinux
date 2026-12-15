@@ -628,6 +628,21 @@ sed "s|^folder = /data/store/tiles|folder = $SAFX/tiles|" "$HERE/../system/rootf
 ux_run raopen "home nds; press start; row Other systems ra_open; press a"
 grep -q "launch: /usr/share/banana/apps/retroarch/RetroArch.app" "$OUT/$size-raopen.log" ||
     { echo "FAIL $size: Open RetroArch didn't start RetroArch's entry"; fail=1; }
+# the keyboard's text cursor: L and R move it a character, what is typed goes in there, B deletes the character before
+# it; a tap on the text puts it there (the start: before the first character)
+ux_run kbcursor "home nds; press start; row Nintendo DS ds_name; press a; kbstate; type xyz; kbstate; press l; press l; kbstate; press a; kbstate; press r; kbstate; press b; kbstate; touch 1 39 40; kbstate; press r; press r; press r; press r; press r; press r; kbstate"
+ux_check kbcursor 'keyboard: "xyz|"'
+ux_check kbcursor 'keyboard: "x|yz"'
+ux_check kbcursor 'keyboard: "xq|yz"'
+ux_check kbcursor 'keyboard: "xqy|z"'
+ux_check kbcursor 'keyboard: "xq|z"'
+ux_check kbcursor 'keyboard: "|xqz"'
+ux_check kbcursor 'keyboard: "xqz|"'
+# the Settings come back on their first tile, whichever way they were left (START from a list, B from the tiles)
+ux_run menuhome "home nds; press start; press right; press right; press a; press down; press down; menustate; press start; menustate; press start; menustate; press right; press b; menustate"
+grep -q 'menu: tile 2' "$OUT/$size-menuhome.log" || { echo "FAIL $size: the menu test didn't reach the third tile"; fail=1; }
+[ "$(grep -c 'menu: tile 0 row 0 top 0 tiles' "$OUT/$size-menuhome.log")" = 3 ] ||
+    { echo "FAIL $size: the Settings didn't come back on their first tile: $(grep 'menu:' "$OUT/$size-menuhome.log" | tr '\n' ' ')"; fail=1; }
 # the Apps shelf's RetroArch tile: RetroArch's own icon (its dark square), not the gamepad glyph
 RAFX=$OUT/ux-ra-$size; rm -rf "$RAFX"; mkdir -p "$RAFX/ra"; : > "$RAFX/ra/RetroArch.app"
 sed "s#/usr/share/banana/apps/retroarch#$RAFX/ra#" "$HERE/../system/rootfs/etc/banana/systems.conf" > "$RAFX/systems.conf"
@@ -637,6 +652,14 @@ sed "s#/usr/share/banana/apps/retroarch#$RAFX/ra#" "$HERE/../system/rootfs/etc/b
 ux_check ra-tile "homeid retroarch: app"
 ra_c=$(convert "$OUT/$size-ux-ra-tile-top.png" -crop "$(awk -v k=$ux_k 'BEGIN { printf "%dx%d+%d+%d", 20 * k, 20 * k, 70 * k, 165 * k }')" -format '%[fx:mean]' info: 2>/dev/null)
 ux_lt "${ra_c:-1}" 0.3 || { echo "FAIL $size: the RetroArch tile isn't RetroArch's dark icon (mean $ra_c)"; fail=1; }
+
+# RetroArch kept off the row (Shown systems > RetroArch: never): Open RetroArch starts it all the same, on a shelf of
+# its own for that start, and the row stays without it (it did nothing: the entry wasn't in the library)
+RAHFX=$OUT/ux-ra-hidden-$size; rm -rf "$RAHFX"; cp -R "$UXFX/data" "$RAHFX"; echo "shelf.retroarch = hide" >> "$RAHFX/settings.conf"
+"$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --banana "$HERE/assets/banana" \
+    --systems "$RAFX/systems.conf" --roms "$UXFX/roms" --data "$RAHFX" --script "launchpath $RAFX/ra/RetroArch.app; wait 300; homeid retroarch" 2> "$OUT/$size-ra-hidden.log" || :	# (2: not on the row, as it must be)
+ux_check ra-hidden "launch 0: $RAFX/ra/RetroArch.app (system retroarch)"
+ux_check ra-hidden "homeid retroarch: not on the shelf"
 
 # System > About opens nothing (its facts are on the top screen while it's picked): A leaves the list's header as it was;
 # A seven times on it turns the developer options on

@@ -636,6 +636,19 @@ namespace banana
 		wifi::Network target;			// the network the keyboard is for
 		std::string pw;
 		int kcol = 0, krow = 1, layer = 0;	// the keyboard's selection (column 0..9, row 0..4), lower / upper / symbols
+		size_t pwAt = std::string::npos;	// the text cursor in pw, a byte offset on a character's start (npos: at the end)
+		size_t caret() const { return std::min(pwAt, pw.size()); }
+		void typeAtCaret(const std::string& s);	// s typed at the cursor (as much of it as entryMax leaves room for)
+		void deleteBack();					// the character before the cursor off
+		void caretStep(int d);				// the cursor a character left (-1) or right (1)
+		// the field's text as shown in room px at size: the end of what is before the cursor ("..." first when cut),
+		// then as much after it as fits; from: the byte of pw the shown left part starts at (after the "...")
+		struct KbView { std::string left, right; size_t from = 0; bool dots = false; };
+		KbView kbView(float size, float room);
+		float kbRoom();						// the bottom screen field's room for the text (the count at its right)
+		std::string kbCount();				// that count: the length, or for a search the games found
+		size_t caretAt(float size, float room, float x);	// the cursor's place for a tap x px into the field
+		float layoutWidth(const std::string& s, float size);	// s's width, medium font, as typed (no translation)
 
 		// the updates page: the packages in banana/updates on the card, one being applied (settings-update)
 		struct Pkg { std::string path, version, board; };
@@ -713,7 +726,9 @@ namespace banana
 		Result pressBeta();
 	public:
 		std::string updateState() const;	// the page as text (the headless test's "upstate")
-		void typeText(const std::string& t) { if (page == KEYBOARD) pw += t; }	// (the headless test: text typed at once)
+		std::string keyboardState() const { return "\"" + pw.substr(0, caret()) + "|" + pw.substr(caret()) + "\""; }	// (tests: kbstate)
+		std::string menuState() const { return "tile " + std::to_string(gsel) + " row " + std::to_string(sel) + " top " + std::to_string(top) + (inGroups ? " tiles" : " list"); }	// (tests: menustate)
+		void typeText(const std::string& t) { if (page == KEYBOARD) { size_t c = caret(); pw.insert(c, t); pwAt = c + t.size(); } }	// (the headless test: text typed at once, at the cursor)
 	private:
 
 		// Bluetooth (Settings > Network > Bluetooth > Bluetooth devices): the devices known and found, paired, connected, through
@@ -821,6 +836,9 @@ namespace banana
 		Result resetApply(bool emulator);	// the Reset rows: schema defaults written, live bits applied, rows reloaded
 		void save(const Item& it);
 		void refreshInfo();
+		Result pressOpen(Key k);			// press and touch's own work (they put the menu home after a way out)
+		Result touchOpen(float x, float y, bool down);
+		void home();						// the first tile, the list at its top
 
 		// drawing, in CSS px of a 640x480 panel
 		float X(float v) const { return v * s; }

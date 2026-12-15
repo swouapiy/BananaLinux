@@ -864,7 +864,7 @@ settings		Turn on	开启
 settings		Turn off	关闭
 settings		For beta testers: updates from the test builds on bananaos-cfw.dev instead of GitHub's releases. A asks for the beta password (once: it is checked with the site, then kept on the card for the updater only).	面向测试者：更新来自 bananaos-cfw.dev 上的测试构建，而非 GitHub 的发布版本。按 A 请求测试密码（仅一次：与站点校验后保存在卡上，仅供更新程序使用）。
 settings		On: updates come from the beta testers' builds on bananaos-cfw.dev instead of GitHub's releases. A, then A again, turns it off (the password is forgotten), and GitHub is asked again.	开：更新来自 bananaos-cfw.dev 上的测试者构建，而非 GitHub 的发布版本。按 A，再次按 A，将其关闭（密码被遗忘），并重新向 GitHub 请求。
-settings		The beta testers' password for BananaOS's test builds. A types the key, B deletes, X capitals, L symbols, Y a space, START checks it with bananaos-cfw.dev. It is kept on the card for the updater only.	BananaOS 测试版的测试者密码。按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，输入完成后按 START 与 bananaos-cfw.dev 校验。它仅保存在卡上供更新程序使用。
+settings		The beta testers' password for BananaOS's test builds. A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START checks it with bananaos-cfw.dev. It is kept on the card for the updater only.	BananaOS 测试版的测试者密码。按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，输入完成后按 START 与 bananaos-cfw.dev 校验。它仅保存在卡上供更新程序使用。
 settings		Type the beta password, then START.	输入测试密码，然后按 START。
 settings		Checking the password with bananaos-cfw.dev...	正在与 bananaos-cfw.dev 校验密码…
 settings		Beta channel on: Check for updates now asks bananaos-cfw.dev for test builds.	测试频道已开启：「检查更新」现在会向 bananaos-cfw.dev 请求测试版本。
@@ -1147,11 +1147,11 @@ settings		Every system's games	各系统的游戏
 settings		No games match	没有匹配的游戏
 settings		{value} game matches	{value} 款游戏匹配
 settings		A types the key, B deletes, X capitals, Y a space, START searches: the games found open as a shelf of their own, first on the shelf. Part of a name is enough; an empty search takes the shelf away.	按 A 输入字符，B 删除，X 大写，Y 空格，START 搜索：找到的游戏会作为独立书架打开，排在最前。输入部分名称即可；清空搜索则移除该书架。
-settings		A types the key, B deletes, X capitals, L symbols, Y a space, START joins. Or tap the keys. The password is kept in banana/wifi.conf on the card.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，START 加入。也可点按按键。密码保存在卡上的 banana/wifi.conf 中。
-settings		A types the key, B deletes, X capitals, L symbols, Y a space, START when it is typed. Kept in both emulators' settings (DraStic's drastic.cfg, BananaDS's bananads.conf).	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，输入完成后按 START。保存在两个模拟器的设置中（DraStic 的 drastic.cfg、BananaDS 的 bananads.conf）。
-settings		A types the key, B deletes, X capitals, L symbols, Y a space, START when it is typed. Kept in banana/game-titles.tsv on the card.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，输入完成后按 START。保存在卡上的 banana/game-titles.tsv 中。
-settings		A types the key, B deletes, X capitals, L symbols, Y a space, START looks. A few words of the name are enough: the closest names come first.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，START 查找。输入名称的几个字即可：最相近的名称排在最前。
-settings		A types the key, B deletes, X capitals, L symbols, Y a space, START when it is typed. Or tap the keys. Accounts are kept in banana/accounts.conf on the card.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，输入完成后按 START。账号保存在卡上的 banana/accounts.conf 中。
+settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START joins. Or tap the keys. The password is kept in banana/wifi.conf on the card.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，START 加入。也可点按按键。密码保存在卡上的 banana/wifi.conf 中。
+settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START when it is typed. Kept in both emulators' settings (DraStic's drastic.cfg, BananaDS's bananads.conf).	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，输入完成后按 START。保存在两个模拟器的设置中（DraStic 的 drastic.cfg、BananaDS 的 bananads.conf）。
+settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START when it is typed. Kept in banana/game-titles.tsv on the card.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，输入完成后按 START。保存在卡上的 banana/game-titles.tsv 中。
+settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START looks. A few words of the name are enough: the closest names come first.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，START 查找。输入名称的几个字即可：最相近的名称排在最前。
+settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START when it is typed. Or tap the keys. Accounts are kept in banana/accounts.conf on the card.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，输入完成后按 START。账号保存在卡上的 banana/accounts.conf 中。
 settings		failed: the download stopped	失败：下载已停止
 settings		RetroAchievements password for	RetroAchievements 的密码（用于）
 settings		ScreenScraper password for	ScreenScraper 的密码（用于）
@@ -2096,13 +2096,13 @@ settings		{getWaiting} waiting	{getWaiting} 个等待中
 settings		Stop	停止
 settings		Set up	开始设置
 settings		Not renamed: {out}	未重命名：{out}
-settings		Romhost's address: its name or IP, and :port when it isn't 8092. A types the key, B deletes, L symbols (the dot and colon), START when it is typed.	Romhost 的地址：其名称或 IP，非 8092 端口时加 :port。按 A 输入字符，B 删除，L 符号（点号与冒号），输入完成后按 START。
-settings		As in a browser: romm.example.com, 192.168.1.20, or a full URL. L: symbols, and keys for https://, .com and the like. START when it is typed.	与浏览器中一样：romm.example.com、192.168.1.20，或完整 URL。L：符号，以及 https://、.com 等按键。输入完成后按 START。
+settings		Romhost's address: its name or IP, and :port when it isn't 8092. A types the key, B deletes, SELECT symbols (the dot and colon), L and R move the cursor, START when it is typed.	Romhost 的地址：其名称或 IP，非 8092 端口时加 :port。按 A 输入字符，B 删除，L 符号（点号与冒号），输入完成后按 START。
+settings		As in a browser: romm.example.com, 192.168.1.20, or a full URL. SELECT: symbols, and keys for https://, .com and the like. L and R move the cursor. START when it is typed.	与浏览器中一样：romm.example.com、192.168.1.20，或完整 URL。L：符号，以及 https://、.com 等按键。输入完成后按 START。
 settings		Only if RomM isn't on the usual port (443 for HTTPS, 80 for HTTP); empty for the usual. START when it is typed.	仅当 RomM 不在默认端口时填写（HTTPS 为 443，HTTP 为 80）；默认端口则留空。输入完成后按 START。
-settings		A types the key, B deletes, X capitals, L symbols, Y a space, START renames it in RomM.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，START 在 RomM 中重命名。
+settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START renames it in RomM.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，START 在 RomM 中重命名。
 settings		In RomM: Settings > Client API Tokens > Pair device shows a code like ABCD-1234, good for 60 seconds. A client token (rmm_...) works too. START when it is typed.	在 RomM 中：Settings > Client API Tokens > Pair device 会显示类似 ABCD-1234 的配对码，60 秒内有效。客户端令牌（rmm_...）也可以。输入完成后按 START。
 settings		The code Homeport shows under ROMs > Pair a device. START when it is typed.	Homeport 在 ROMs > Pair a device 下显示的配对码。输入完成后按 START。
-settings		A types the key, B deletes, X capitals, L symbols, Y a space, START searches the server's games: part of a title or a file name is enough. Nothing typed: every game again.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，START 搜索服务器上的游戏：输入部分标题或文件名即可。不输入任何内容：重新显示所有游戏。
+settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START searches the server's games: part of a title or a file name is enough. Nothing typed: every game again.	按 A 输入字符，B 删除，X 大写，L 符号，Y 空格，START 搜索服务器上的游戏：输入部分标题或文件名即可。不输入任何内容：重新显示所有游戏。
 settings		{value} game	{value} 个游戏
 settings		{value} games	{value} 个游戏
 settings		{total} MB	{total} MB
@@ -2816,11 +2816,11 @@ files		Nothing was pasted.	未粘贴任何内容。
 files		{value} to copy	待复制：{value}
 files		{value} to move	待移动：{value}
 files		{row}: open the folder they go to, then X, Paste here.	{row}：打开目标文件夹，然后按 X 选择“粘贴到此处”。
-files		A types the key, B deletes, X capitals, L symbols, Y a space, START renames it, SELECT leaves it as it was. Or tap the keys. Not in a name: \\ / : * ? " < > |.	A 输入字符，B 删除，X 切换大写，L 切换符号，Y 空格，START 确认重命名，SELECT 保持原名。也可直接点按键盘。名称不能包含：\\ / : * ? " < > |。
+files		A types the key, B deletes, X capitals, L and R move the cursor, Y a space, START renames it, SELECT leaves it as it was. Or tap the keys. Not in a name: \\ / : * ? " < > |.	A 输入字符，B 删除，X 切换大写，L 切换符号，Y 空格，START 确认重命名，SELECT 保持原名。也可直接点按键盘。名称不能包含：\\ / : * ? " < > |。
 files		{value} A game's saves, play time and star in Favorites go by its file name: renamed, it starts without them (they stay where they are).	{value} 游戏的存档、游玩时长和收藏星标均按文件名关联：重命名后将以无记录状态启动（原记录仍留在原处）。
 files		The clipboard is empty.	剪贴板为空。
 files		New folder in	新建文件夹于
-files		A types the key, B deletes, X capitals, L symbols, Y a space, START makes the folder, SELECT cancels. Or tap the keys. Not in a name: \\ / : * ? " < > |.	A 输入字符，B 删除，X 切换大写，L 切换符号，Y 空格，START 创建文件夹，SELECT 取消。也可直接点按键盘。名称不能包含：\\ / : * ? " < > |。
+files		A types the key, B deletes, X capitals, L and R move the cursor, Y a space, START makes the folder, SELECT cancels. Or tap the keys. Not in a name: \\ / : * ? " < > |.	A 输入字符，B 删除，X 切换大写，L 切换符号，Y 空格，START 创建文件夹，SELECT 取消。也可直接点按键盘。名称不能包含：\\ / : * ? " < > |。
 files		Not into banana/: it holds Banana's own files (the settings, the servers, the jobs). Choose another folder.	不能放入 banana/：此目录存放系统自身文件（设置、服务器、任务）。请选择其他文件夹。
 files		Not into banana/: it holds Banana's own files (the settings, the servers, the jobs).	不能放入 banana/：此目录存放系统自身文件（设置、服务器、任务）。
 files		in {dir}	位于 {dir}

@@ -64,6 +64,11 @@ namespace banana
 		// romRoot: where the system folders are; dataDir: Banana's own files (stats, favourites); assets: the theme's rnds/
 		Library(const std::string& confPath, const std::string& romRoot, const std::string& dataDir, const std::string& assets);
 		void scan();	// (re)read everything from disk
+		// an entry of a system Shown systems keeps off the row (never shown), started all the same: Settings > Other
+		// systems > Open RetroArch with RetroArch hidden. A shelf of its own after the others, open for this start only;
+		// dropOffRow takes it away once the game is over (the row never shows it: systemCount leaves it out)
+		bool launchOffRow(const std::string& path);
+		bool dropOffRow();	// (true: there was one)
 		std::map<std::string, std::string> shelfModes() const;	// settings.conf's shelf.<id>: auto, hide, show
 		const std::vector<SystemDef>& systemDefs() const { return defs; }
 		// the folders whose changes change the library: the ROM root, each system's folder and its media folders
@@ -121,7 +126,7 @@ namespace banana
 		bool zoomsRead = false;
 
 		// rnds::Source
-		int systemCount() override { return (int)shelves.size(); }
+		int systemCount() override { return (int)shelves.size() - (offRow ? 1 : 0); }	// (not the off-row shelf: launchOffRow)
 		rnds::SysInfo system(int i) override;
 		int gameCount() override;
 		rnds::GameInfo game(int i) override;
@@ -180,6 +185,8 @@ namespace banana
 		boxart::Prefs artPrefs;				// which source's cover each screen shows (Settings > System > Box art)
 		std::set<std::string> matched;				// "<system>/<file name without .ext>": a cover picked by name (#28)		// "<system>/<rel>": the game page's name and sort title
 		int lib = 0, home = 0, launchGame = -1;
+		bool offRow = false;	// the last shelf is launchOffRow's
+		int offRowFrom = 0;		// the shelf open before it
 		bool changed = false;
 		std::string query;
 		std::vector<std::string> scannedRoots;	// roots() as the last scan read them (the second card can mount beside it)
