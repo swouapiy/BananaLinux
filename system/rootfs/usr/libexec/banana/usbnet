@@ -127,10 +127,12 @@ table ip $NFT_TABLE {
 }
 EOF
     echo 1 > /proc/sys/net/ipv4/ip_forward
+    /usr/libexec/banana/wifi-busy hold usbnet	# (#535: the Wi-Fi at full speed while it carries another device's traffic)
 }
 
 share_down() {
     echo 0 > /proc/sys/net/ipv4/ip_forward 2>/dev/null
+    /usr/libexec/banana/wifi-busy release usbnet
     nft delete table ip $NFT_TABLE 2>/dev/null
     # (the modules stay loaded until the next boot: with no table, nothing of them runs on a packet)
     return 0

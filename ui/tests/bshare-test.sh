@@ -12,6 +12,10 @@ mkdir -p "$T/run" "$T/data/banana" "$T/data/roms" "$T/hold"
 cp ../system/rootfs/etc/banana/systems.conf "$T/data/banana/systems.conf"
 echo "bshare_receive = auto" > "$T/data/banana/settings.conf"
 export BSHARE_RUN=$T/run BSHARE_DATA=$T/data BSHARE_PORT=53391 BSHARE_TEST_HOLD=$T/hold
+# (#535) the Wi-Fi's power saving held off around each file, received or sent: a stand-in for wifi-busy that writes
+# what it was asked
+printf '#!/bin/sh\necho "$1 $2" >> "%s/wifi-busy.log"\n' "$T" > "$T/wifi-busy"; chmod +x "$T/wifi-busy"
+export BANANA_WIFI_BUSY=$T/wifi-busy
 "$B" serve 2>"$T/serve.log" & SP=$!
 for i in $(seq 50); do [ -f "$T/run/bshare.pid" ] && break; sleep 0.1; done
 
@@ -462,6 +466,12 @@ touch "$T/decline"
 "$B" send mac-fp "$T/send/shot.png" 2>>"$T/send.log" && bad "declined but exit 0" || ok "declined: exit 1"
 grep -q "^declined	My Mac" "$T/run/bshare-send" && ok "bshare-send: declined" || bad "bshare-send: $(cat "$T/run/bshare-send")"
 "$B" send nobody "$T/send/shot.png" 2>/dev/null && bad "an unknown device: exit 0" || ok "an unknown device: exit 1"
+grep -q '^hold bshare-[0-9a-zA-Z]' "$T/wifi-busy.log" && grep -q '^release bshare-[0-9a-zA-Z]' "$T/wifi-busy.log" &&
+    ok "#535: Wi-Fi power saving held off while a file came in, given back after" || bad "#535: receiving: $(sort "$T/wifi-busy.log" | uniq -c | head -5)"
+grep -q '^hold bshare-send$' "$T/wifi-busy.log" && grep -q '^release bshare-send$' "$T/wifi-busy.log" &&
+    ok "#535: and while files were sent" || bad "#535: sending: $(grep send "$T/wifi-busy.log" | head -3)"
+[ "$(grep -c '^hold ' "$T/wifi-busy.log")" = "$(grep -c '^release ' "$T/wifi-busy.log")" ] &&
+    ok "#535: every hold given back" || bad "#535: $(grep -c '^hold ' "$T/wifi-busy.log") holds, $(grep -c '^release ' "$T/wifi-busy.log") releases"
 kill $SP; wait $SP 2>/dev/null
 [ ! -f "$T/run/bshare.pid" ] && ok "serve stopped: its pid file gone" || bad "pid file left"
 grep -q " off$" "$T/data/banana/logs/bshare.log" && ok "logged off" || bad "no off in the log"

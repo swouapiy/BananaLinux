@@ -146,6 +146,8 @@ wlan0)
     case $2 in
     CONNECTED)
         stop /run/banana/udhcpc.pid
+        # (Wi-Fi's power saving as File sharing, Bshare and USB network want it: a new connection starts with it on)
+        /usr/libexec/banana/wifi-busy apply
         # (time-synced: the clock came from the network this boot, for wifi test)
         udhcpc -b -t 5 -i wlan0 -p /run/banana/udhcpc.pid -s /usr/share/udhcpc/default.script >/dev/null 2>&1 &&
             { ntpd -q -n -p pool.ntp.org >/dev/null 2>&1 && { hwclock -w 2>/dev/null; date +%s > /run/banana/time-synced; }; } &

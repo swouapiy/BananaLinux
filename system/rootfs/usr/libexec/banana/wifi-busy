@@ -1,0 +1,63 @@
+#!/bin/sh
+# Wi-Fi's power saving off while files move (#535). The RTL8821CS (rtw88) keeps its light power save on between
+# packets (modprobe.d/rtw88.conf: the deep one crashes it), which costs a transfer to the handheld most of its speed:
+# 100-150 kB/s on 5 GHz, where a phone on the same network gets 20-30 Mbit/s. Whatever moves files holds it off while
+# it does, and power saving comes back 5 s after the last one lets go (one Bshare file after another doesn't switch it
+# each time); in a game or the menu it stays on, as the battery wants.
+#   wifi-busy hold <who> [pid]   off while <who> holds it (with a pid: only while that process lives, so a helper that
+#                                died doesn't keep it off): File sharing, Bshare's transfers, USB network's Share Wi-Fi
+#   wifi-busy release <who>      <who> is done
+#   wifi-busy apply              power saving as the holds want it now (the wifi script, once connected)
+# (system/tests/wifi-busy-test.sh points these elsewhere, with an iw of its own first on PATH)
+D=${BANANA_RUN:-/run/banana}/wifi-busy
+NET=${BANANA_NET:-/sys/class/net}
+IFACE=${BANANA_WIFI_IFACE:-wlan0}
+DELAY=${BANANA_WIFI_BUSY_DELAY:-5}
+mkdir -p $D 2>/dev/null
+
+# 0 when something still holds it (a hold whose process is gone is taken away)
+held() {
+    for f in $D/*; do
+        [ -e "$f" ] || continue
+        p=$(cat "$f" 2>/dev/null)
+        case $p in
+        ''|0) return 0 ;;
+        *[!0-9]*) rm -f "$f" ;;
+        *) if [ -d /proc/$p ]; then return 0; else rm -f "$f"; fi ;;
+        esac
+    done
+    return 1
+}
+
+apply() {
+    [ -d $NET/$IFACE ] || return 0
+    if held; then want=off; else want=on; fi
+    now=$(iw dev $IFACE get power_save 2>/dev/null | awk '{ print $NF }')
+    [ "$now" = "$want" ] && return 0
+    iw dev $IFACE set power_save $want 2>/dev/null && logger -t wifi-busy "power save $want" 2>/dev/null
+    return 0
+}
+
+case $1 in
+hold|release)
+    case $2 in ''|*[!A-Za-z0-9._-]*) echo "wifi-busy: a name of letters, digits, . _ -" >&2; exit 2 ;; esac
+    ;;
+esac
+case $1 in
+hold)
+    echo "${3:-0}" > "$D/$2"
+    exec 9> $D.lock; flock 9; apply
+    ;;
+release)
+    rm -f "$D/$2"
+    # (after a pause: the next file of a Bshare session, or File sharing switched on again, finds it still off)
+    ( sleep $DELAY; exec 9> $D.lock; flock 9; apply ) </dev/null >/dev/null 2>&1 &
+    ;;
+apply)
+    exec 9> $D.lock; flock 9; apply
+    ;;
+*)
+    echo "usage: wifi-busy hold <who> [pid] | release <who> | apply" >&2
+    exit 2
+    ;;
+esac

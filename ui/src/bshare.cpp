@@ -37,6 +37,7 @@
 #include <memory>
 #include <mutex>
 #include <net/if.h>
+#include <sys/wait.h>
 #include <netinet/in.h>
 #include <openssl/evp.h>
 #include <openssl/obj_mac.h>
@@ -816,6 +817,33 @@ namespace
 		closedir(d);
 	}
 
+	// Wi-Fi's power saving off while a file moves (#535: the RTL8821CS's light power save took transfers down to
+	// 100-150 kB/s on 5 GHz): usr/libexec/banana/wifi-busy, held for this process, given back 5 s after the last file
+	struct WifiHold
+	{
+		std::string who;
+		explicit WifiHold(std::string w) : who(std::move(w)) { run("hold"); }
+		~WifiHold() { run("release"); }
+		WifiHold(const WifiHold&) = delete;
+		WifiHold& operator=(const WifiHold&) = delete;
+		void run(const char* what)
+		{
+			const char* t = getenv("BANANA_WIFI_BUSY");
+			std::string tool = t && *t ? t : "/usr/libexec/banana/wifi-busy";
+			if (access(tool.c_str(), X_OK) != 0) return;
+			std::string pid = std::to_string(getpid());
+			pid_t p = fork();
+			if (p == 0)
+			{
+				int nul = open("/dev/null", O_RDWR);
+				if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); }
+				execl(tool.c_str(), tool.c_str(), what, who.c_str(), pid.c_str(), (char*)nullptr);
+				_exit(127);
+			}
+			if (p > 0) waitpid(p, nullptr, 0);
+		}
+	};
+
 	void upload(Req& r)
 	{
 		std::string sid = r.param("sessionId"), fid = r.param("fileId"), token = r.param("token");
@@ -847,6 +875,11 @@ namespace
 		};
 		FILE* out = fopen(tmp.c_str(), "wb");
 		if (!out) { notBusy(); answer(r.fd, 500, "{\"message\":\"Can't write on the card\"}"); return; }
+		// (one hold for each file: LocalSend sends several at once, and one name for all let the first file done give
+		// power saving back under the others)
+		std::string holdName = "bshare-" + tag;
+		for (char& c : holdName) if (!isalnum((unsigned char)c) && c != '-' && c != '.' && c != '_') c = '-';
+		WifiHold fast(holdName);
 		long long written = 0;
 		long long n = readBody(r, [&](const char* p, size_t len)
 		{
@@ -1195,6 +1228,7 @@ namespace
 			collect(p, base, files);
 		}
 		if (files.empty()) { sendState("error"); return 1; }
+		WifiHold fast("bshare-send");	// (#535: the Wi-Fi at full speed until the last file is sent)
 		sending.n = (int)files.size();
 		for (auto& f : files) sending.total += f.size;
 		std::string root = to.protocol + "://" + to.ip + ":" + std::to_string(to.port) + "/api/localsend/v2/";

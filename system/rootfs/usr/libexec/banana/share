@@ -98,8 +98,11 @@ CONF
     else
         printf '%s\n%s\n' "$u" "$p" | /usr/libexec/banana/ssh sftp-on
     fi
+    # (#535: Wi-Fi at full speed while the cards are shared: its power saving cost transfers most of their speed)
+    /usr/libexec/banana/wifi-busy hold share
     ;;
 down)
+    /usr/libexec/banana/wifi-busy release share
     /usr/libexec/banana/ssh sftp-off
     ksmbd.control -s >/dev/null 2>&1
     for i in 1 2 3 4 5 6 7 8 9 10; do pidof ksmbd.mountd >/dev/null || break; sleep 0.2; done
