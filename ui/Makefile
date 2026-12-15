@@ -133,6 +133,8 @@ tests/boxart-pick-test: tests/boxart-pick-test.cpp src/boxart_pick.h
 # a PBP's own name from its PARAM.SFO, as the scrape matches it (tests/run.sh runs it)
 tests/pbp-test: tests/pbp-test.cpp src/pbp.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/pbp-test.cpp
+tests/psp-icon-test: tests/psp-icon-test.cpp src/psp_icon.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/psp-icon-test.cpp -lz
 
 # the left stick's deadzone and hysteresis (tests/run.sh runs it)
 tests/input-test: tests/input-test.cpp src/input.cpp src/input.h
@@ -190,15 +192,15 @@ tests/kms-retry-test: tests/kms-retry-test.cpp src/kms_retry.h
 # (the three below link library.cpp, which reads the parental controls and dates its games: parental.cpp and lang.cpp
 # come with it)
 # second SD card racing the first library scan (tests/run.sh runs it)
-tests/sd2-race-test: tests/sd2-race-test.cpp src/library.cpp src/library.h src/parental.cpp src/parental.h src/lang.cpp
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/sd2-race-test.cpp src/library.cpp src/parental.cpp src/lang.cpp -lpthread
+tests/sd2-race-test: tests/sd2-race-test.cpp src/library.cpp src/library.h src/psp_icon.h src/parental.cpp src/parental.h src/lang.cpp
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/sd2-race-test.cpp src/library.cpp src/parental.cpp src/lang.cpp -lz -lpthread
 
 # PICO-8 cart artwork and cover precedence
-tests/pico8-art-test: tests/pico8-art-test.cpp src/library.cpp src/library.h src/parental.cpp src/parental.h src/lang.cpp
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/pico8-art-test.cpp src/library.cpp src/parental.cpp src/lang.cpp -lpthread
+tests/pico8-art-test: tests/pico8-art-test.cpp src/library.cpp src/library.h src/psp_icon.h src/parental.cpp src/parental.h src/lang.cpp
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/pico8-art-test.cpp src/library.cpp src/parental.cpp src/lang.cpp -lz -lpthread
 # PortMaster's installed gameinfo artwork and its precedence against gamelist.xml
-tests/portmaster-art-test: tests/portmaster-art-test.cpp src/library.cpp src/library.h src/parental.cpp src/parental.h src/lang.cpp
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/portmaster-art-test.cpp src/library.cpp src/parental.cpp src/lang.cpp -lpthread
+tests/portmaster-art-test: tests/portmaster-art-test.cpp src/library.cpp src/library.h src/psp_icon.h src/parental.cpp src/parental.h src/lang.cpp
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/portmaster-art-test.cpp src/library.cpp src/parental.cpp src/lang.cpp -lz -lpthread
 
 install:
 	install -D -m 755 banana-ui $(DESTDIR)/usr/bin/banana-ui
@@ -235,7 +237,7 @@ clean:
 	rm -rf rc-obj
 	rm -f tests/kms-retry-test tests/sd2-race-test tests/switcher-test
 	rm -f banana-ui banana-leaseshim.so libasound_module_pcm_banana_eq.so banana-scrape banana-sync banana-bshare banana-together banana-fetch tests/pokemon-test tests/gamecomp-test tests/input-test tests/wav-test tests/eq-test tests/lang-raw-test tests/lang-test tests/complink-test tests/nds-pages-test tests/nds-rom-test tests/nds-rom-dump tests/nds-ram-test tests/nds-logic-test tests/nds-romfile-test tests/nds-townmap-test tests/gba-live-test tests/gba-pages-test tests/gba-rom-test tests/gba-items-gen tests/soft-base-test tests/gba-exp-test tests/gba-expitems-gen tests/gba-hidden-items tests/ach-test tests/boxart-pick-test tests/gbarun-test tests/settings-test tests/playtime-test tests/away-test
-	rm -f tests/pbp-test
+	rm -f tests/pbp-test tests/psp-icon-test
 
 .PHONY: host install clean
 

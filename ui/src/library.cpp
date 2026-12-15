@@ -20,6 +20,7 @@
 #include <unordered_map>
 #include "../rnds/RndsRaster.h"
 #include "../third_party/stb_image_write.h"
+#include "psp_icon.h"
 
 namespace banana
 {
@@ -262,6 +263,30 @@ namespace banana
 		std::string tmp = out + ".tmp";
 		if (!stbi_write_png(tmp.c_str(), size, size, 4, big.data(), size * 4) || rename(tmp.c_str(), out.c_str())) { unlink(tmp.c_str()); return ""; }
 		return out;
+	}
+	// A PSP game with no box art (#526): its own ICON0.PNG (psp_icon.h: an ISO, a CSO or a PBP; not a CHD), copied
+	// once to <data>/cache/icons under the DS icons' kind of name, "" when the game has none (an empty file: asked once)
+	static std::string pspIconCover(const std::string& dataDir, const std::string& rom)
+	{
+		std::string name = iconName(rom);
+		if (name.empty()) return "";
+		std::string dir = dataDir + "/cache/icons", out = dir + "/" + name + ".icon0.png";
+		struct stat st;
+		if (!stat(out.c_str(), &st)) return st.st_size > 0 ? out : "";
+		if (mkdir((dataDir + "/cache").c_str(), 0755) && errno != EEXIST) return "";
+		if (mkdir(dir.c_str(), 0755) && errno != EEXIST) return "";
+		std::vector<unsigned char> png = banana::pspicon::icon0(rom);
+		std::string tmp = out + ".tmp";
+		FILE* f = fopen(tmp.c_str(), "wb");
+		if (!f) return "";
+		bool ok = (png.empty() || fwrite(png.data(), 1, png.size(), f) == png.size());
+		if (fclose(f) != 0) ok = false;
+		if (!ok || rename(tmp.c_str(), out.c_str())) { unlink(tmp.c_str()); return ""; }
+		return png.empty() ? "" : out;
+	}
+	static bool isPspRom(const std::string& path, const std::string& system)
+	{
+		return system == "psp" && banana::pspicon::readable(path);
 	}
 	static bool isDsRom(const std::string& path, const std::string& system)
 	{
@@ -1125,6 +1150,8 @@ namespace banana
 			r.resumeBox = g.box; r.resumeCart = g.cart; r.resumeLabel = g.label;
 			if (g.box.empty() && g.cart.empty() && g.label.empty() && isDsRom(g.path, s.def.id))
 				r.resumeLabel = romIconCover(dataDir, g.path);	// the game's own icon on the chip's cartridge
+			else if (g.box.empty() && isPspRom(g.path, s.def.id))
+				r.resumeBox = pspIconCover(dataDir, g.path);	// (#526) the PSP game's own ICON0
 			else if (dsCartIcons && isDsRom(g.path, s.def.id))
 			{
 				// DS cartridges: Game icon, as the reel has it (#107): over the label art and the card's scan, the box
@@ -1159,6 +1186,7 @@ namespace banana
 		r.bottomPicked = g.bottomPicked;
 		const std::string& bottomBox = g.topPicked || g.bottomPicked ? g.boxBottom : g.box;
 		if (r.box.empty() && isDsRom(g.path, systemOf(i).id)) r.box = romIconCover(dataDir, g.path);	// its own icon
+		if (r.box.empty() && isPspRom(g.path, systemOf(i).id)) r.box = pspIconCover(dataDir, g.path);	// (#526) its ICON0
 		// the card's picture (the Glass themes'), by Settings' DS cartridges: Game icon, a game's logo (a DS game its own
 		// icon), the box art where it has none; Box art, the box art for every game
 		r.marquee = !dsCartIcons ? "" : isDsRom(g.path, systemOf(i).id) ? romIconCover(dataDir, g.path) : g.marquee;
