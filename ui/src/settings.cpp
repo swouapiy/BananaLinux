@@ -782,6 +782,15 @@ namespace banana
 		add(O, "gamepad", "Screen", "Which screen other systems' games play on.",
 			"/data/retroarch/retroarch.cfg", "video_monitor_index", { "Top", "Bottom" }, { "2", "1" });
 		items.back().hints = { "Games play on the top screen.", "Games play on the bottom screen." };
+		// fast-forward (#517): how fast at most, and its sound (RetroArch's own; run-retroarch sets x3 and the sound once:
+		// audio_fastforward_speedup always on, so the sound row is RetroArch's mute)
+		add(O, "gamepad", "Fast-forward speed", "How fast fast-forward goes, at most.",
+			"/data/retroarch/retroarch.cfg", "fastforward_ratio", { "x2", "x3", "x4", "As fast as it can" }, { "2.000000", "3.000000", "4.000000", "0.000000" });
+		items.back().hints = { "Twice the speed.", "Three times the speed.", "Four times the speed.",
+			"No limit: light games like the Game Boy's race far too fast, heavy ones barely speed up." };
+		add(O, "gamepad", "Fast-forward sound", "What you hear while a game is fast-forwarded.",
+			"/data/retroarch/retroarch.cfg", "audio_fastforward_mute", { "Sped up", "Off" }, { "false", "true" });
+		items.back().hints = { "The game's sound, played faster with it.", "Silent until fast-forward stops." };
 		add(O, "gamepad", "RetroAchievements", "How strict achievements are.",
 			"/data/retroarch/retroarch.cfg", "cheevos_hardcore_mode_enable", { "Softcore", "Hardcore" }, { "false", "true" });
 		items.back().hints = { "Save states, rewind and cheats still work.", "Those are locked, and unlocks count as hardcore on retroachievements.org." };
@@ -1274,7 +1283,7 @@ namespace banana
 			// (what runs the games first, as in Other systems)
 			{ "Nintendo DS", { "Emulator", "Buttons", "Quick resume", "DS language", "DS name", "Emulator configurations" } },
 			{ "Emulator configurations", { "SuperDrastic", "BananaDS" } },
-			{ "Other systems", { "Frontend", "Screen", "Second screen", "Picture & sound", "Quick resume", "RetroAchievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
+			{ "Other systems", { "Frontend", "Screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward speed", "Fast-forward sound", "RetroAchievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
 			// (the menu's own look first, then the screens and the sound)
 			{ "Look & sound", { "Theme", "Theme options", "Home row", "Scrape artworks", "Screens", "Sound", "Clock", "Date", "Battery", "Boot animation" } },
 			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Endless row" } },

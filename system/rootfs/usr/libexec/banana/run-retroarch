@@ -159,6 +159,15 @@ if [ ! -f $M ]; then
     echo 'mupen64plus-EnableNativeResFactor = "1"' >> $O
     touch $M
 fi
+# fast-forward at three times the speed with its sound (#517), once on a card from before (unlimited and silent:
+# a Game Boy game raced far too fast, a GBA one hardly sped up); Settings > Other systems changes it afterwards
+M=/data/retroarch/.banana-defaults-ff-1
+if [ ! -f $M ]; then
+    set_cfg fastforward_ratio 3.000000
+    set_cfg audio_fastforward_mute false
+    set_cfg audio_fastforward_speedup true
+    touch $M
+fi
 # The N64 core with three swapchain images (RetroArch's core override for it, once; a change saved over it from
 # RetroArch's menu is kept): with the two the other systems get (retroarch.cfg, the lowest latency), RetroArch's KMS
 # context waits for every page flip before the next frame starts, so GLideN64's ~16 ms of GPU work a frame can't
