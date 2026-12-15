@@ -602,7 +602,7 @@ namespace banana
 			{
 				renaming = targets[0];
 				ui->startEntry(ENTRY_RENAME, "Rename", renaming, FILES, renaming);
-				std::string help = "A types the key, B deletes, X capitals, L and R move the cursor, Y a space, START renames it, SELECT leaves it as it was. Or tap the keys. "
+				std::string help = "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START renames it, SELECT leaves it as it was. Or tap the keys. "
 					"Not in a name: \\ / : * ? \" < > |.";
 				const files::Card* c = cardOf(dir);
 				std::string rel = c ? dir.substr(std::min(dir.size(), c->root.size())) : "";
@@ -650,7 +650,7 @@ namespace banana
 		Result newFolder()
 		{
 			ui->startEntry(ENTRY_FOLDER, "New folder in", where(dir), FILES, "");
-			ui->entryHelp = "A types the key, B deletes, X capitals, L and R move the cursor, Y a space, START makes the folder, SELECT cancels. Or tap the keys. "
+			ui->entryHelp = "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START makes the folder, SELECT cancels. Or tap the keys. "
 				"Not in a name: \\ / : * ? \" < > |.";
 			return MOVED;
 		}

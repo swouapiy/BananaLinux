@@ -1,6 +1,7 @@
 #include "settings_storage.h"
 #include <ctime>
 #include "settings.h"
+#include <linux/input.h>
 
 #include "artsystems.h"
 #include "boxart_pick.h"
@@ -1372,6 +1373,8 @@ namespace banana
 			{ "Off", "On" }, { "off", "on" });
 		items.back().hints = { "Not logged.",
 			"Each step in banana/logs/shutdown.txt. A power-off that hangs restarts, saves where it stopped, and turns off again." };
+		add(DEV, "gear", "Button & motion test", "Every button lit while it's held, taps, and the motion sensor's readings.",
+			"", "motion_test", {}, {}, Item::PAGE);
 		add(DEV, "moon", "Night test", "Six hours on battery, then off. Report: banana/logs/night-test.txt. Press A twice.",
 			"", "night_test", { "" }, { "" }, Item::ACTION);
 		// where Check for updates looks (update_repo): BananaOS's releases, or a fork's that builds its own
@@ -1983,6 +1986,7 @@ namespace banana
 			if (it.key == "developer") { recordEvent("settings", "Developer options"); openSection("Developer options"); return MOVED; }
 			if (it.key == "scrape") { startScrape(); return MOVED; }
 			if (it.key == "colors") { openColors(); return MOVED; }
+			if (it.key == "motion_test") { recordEvent("settings", "Button & motion test"); openMotion(); return MOVED; }
 			if (it.key == "speaker_eq_page") { openEq(); return MOVED; }
 			if (it.key == "share_account") { startEntry(ENTRY_SMB_USER, "File sharing", "Name", LIST, shareUser()); return MOVED; }
 			if (it.key == "igdb_account") { startEntry(ENTRY_IGDB_ID, "IGDB login", "Twitch app's Client ID", LIST, account("igdb_client_id")); return MOVED; }
@@ -2284,6 +2288,7 @@ namespace banana
 		if (page == THEMES) return pressThemes(k);
 		if (page == CREDITS) return pressCredits(k);
 		if (page == SWITCHER) return pressSwitcher(k);
+		if (page == MOTION) return pressMotion(k);
 		if (page == PICKGAMES) return pressPickGames(k);
 		if (page == PIN) return pressPin(k);
 		if (page == KIDGAMES) return pressKidGames(k);
@@ -2632,6 +2637,7 @@ namespace banana
 		if (page == KIDGAMES) return touchKidGames(cx, cy);
 		if (page == FILES) return touchFiles(cx, cy);
 		if (page == SWITCHER) return touchSwitcher(cx, cy);
+		if (page == MOTION) return touchMotion(cx, cy);
 		if (page == SAVES) { if (downY >= 418 && downY <= 466 && downX < 320) return pressSaves(Key::B); return NONE; }
 		if (page == HOMESRV) return touchHome(cx, cy);
 		if (page == TEXT) return touchText(cx, cy);
@@ -3659,6 +3665,7 @@ namespace banana
 		if (page == THEMES) { renderThemes(); return; }
 		if (page == CREDITS) { renderCredits(); return; }
 		if (page == SWITCHER) { renderSwitcher(); return; }
+		if (page == MOTION) { renderMotion(); return; }
 		if (page == PICKGAMES) { renderPickGames(); return; }
 		if (page == PIN) { renderPin(); return; }
 		if (page == KIDGAMES) { renderKidGames(); return; }
@@ -3960,6 +3967,7 @@ namespace banana
 		waited |= pollSyncStatus(t, false);
 		waited |= pollGetRestart();
 		if (!mOpen) return false;
+		if (page == MOTION && updateMotion(t)) return true;
 		bool levels = false;
 		if (now >= nextLevels)
 		{
@@ -4478,13 +4486,18 @@ namespace banana
 			deleteBack();
 			return MOVED;
 		case Key::X: layer = layer == 1 ? 0 : 1; return MOVED;
-		case Key::L: case Key::R: caretStep(k == Key::L ? -1 : 1); return MOVED;	// the text cursor
+		case Key::L: case Key::R:
+			// L2 and R2 (which come as L and R): the symbols; L and R: the text cursor
+			if (pressCode == BTN_TL2 || pressCode == BTN_TR2) { layer = layer == 2 ? 0 : 2; return MOVED; }
+			caretStep(k == Key::L ? -1 : 1);
+			return MOVED;
+		case Key::OTHER: layer = layer == 2 ? 0 : 2; return MOVED;	// (the address keyboard's L2 chip, tapped)
 		case Key::Y: typeAtCaret(" "); return MOVED;
 		case Key::START: return keyboardKey(4, FKEYS[4].c0);
 		case Key::SELECT:
-			// the symbols; Files' names and its servers' fields: back with nothing changed (B takes a character off, and
-			// Rename starts with the whole name; their symbols are the #+= key's)
-			if (entry != ENTRY_FOLDER && entry != ENTRY_RENAME && entry != ENTRY_SERVER) { layer = layer == 2 ? 0 : 2; return MOVED; }
+			// Files' names and its servers' fields: back with nothing changed (B takes a character off, and Rename starts with
+			// the whole name)
+			if (entry != ENTRY_FOLDER && entry != ENTRY_RENAME && entry != ENTRY_SERVER) return NONE;
 			pw.clear();
 			page = entryBack;
 			message.clear();
@@ -4913,21 +4926,21 @@ namespace banana
 		std::string help = !message.empty() ? message
 			: !entryHelp.empty() ? entryHelp
 			: entry == ENTRY_SEARCH ? "A types the key, B deletes, X capitals, Y a space, START searches: the games found open as a shelf of their own, first on the shelf. Part of a name is enough; an empty search takes the shelf away."
-			: entry == ENTRY_WIFI ? "A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START joins. Or tap the keys. The password is kept in banana/wifi.conf on the card."
-			: entry == ENTRY_HS_ADDR ? "Romhost's address: its name or IP, and :port when it isn't 8092. A types the key, B deletes, SELECT symbols (the dot and colon), L and R move the cursor, START when it is typed."
-			: entry == ENTRY_HS_URL ? "As in a browser: romm.example.com, 192.168.1.20, or a full URL. SELECT: symbols, and keys for https://, .com and the like. L and R move the cursor. START when it is typed."
+			: entry == ENTRY_WIFI ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START joins. Or tap the keys. The password is kept in banana/wifi.conf on the card."
+			: entry == ENTRY_HS_ADDR ? "Romhost's address: its name or IP, and :port when it isn't 8092. A types the key, B deletes, L2 symbols (the dot and colon), L and R move the cursor, START when it is typed."
+			: entry == ENTRY_HS_URL ? "As in a browser: romm.example.com, 192.168.1.20, or a full URL. L2: symbols, and keys for https://, .com and the like. L and R move the cursor. START when it is typed."
 			: entry == ENTRY_HS_PORT ? "Only if RomM isn't on the usual port (443 for HTTPS, 80 for HTTP); empty for the usual. START when it is typed."
-			: entry == ENTRY_HS_NAME ? "A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START renames it in RomM."
+			: entry == ENTRY_HS_NAME ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START renames it in RomM."
 			: entry == ENTRY_HS_SLOT ? "A slot of your own naming: letters, digits, spaces, - and _. Only devices set to the same slot share a game's save; Grout and RomM's page use Autosave. Empty for Autosave. START when it is typed."
-			: entry == ENTRY_BETA_PASS ? "The beta testers' password for BananaOS's test builds. A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START checks it with bananaos-cfw.dev. It is kept on the card for the updater only."
+			: entry == ENTRY_BETA_PASS ? "The beta testers' password for BananaOS's test builds. A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START checks it with bananaos-cfw.dev. It is kept on the card for the updater only."
 			: entry == ENTRY_HS_CODE && hsKind == "romm" ? "In RomM: Settings > Client API Tokens > Pair device shows a code like ABCD-1234, good for 60 seconds. A client token (rmm_...) works too. START when it is typed."
 			: entry == ENTRY_HS_CODE ? "The code Homeport shows under ROMs > Pair a device. START when it is typed."
-			: entry == ENTRY_UPDATE_REPO ? "A GitHub repository that publishes its own BananaOS builds, as owner/name (github.com/owner/name). START asks GitHub for its releases; one it doesn't know isn't kept. Empty: BananaOS's own updates. A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor."
-			: entry == ENTRY_DS_NAME ? "A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START when it is typed. Kept in both emulators' settings (DraStic's drastic.cfg, BananaDS's bananads.conf)."
-			: entry == ENTRY_GAME_NAME || entry == ENTRY_GAME_SORT ? "A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START when it is typed. Kept in banana/game-titles.tsv on the card."
-			: entry == ENTRY_ART_SEARCH ? "A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START looks. A few words of the name are enough: the closest names come first."
-			: entry == ENTRY_GET_SEARCH ? "A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START searches the server's games: part of a title or a file name is enough. Nothing typed: every game again."
-			: "A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START when it is typed. Or tap the keys. Accounts are kept in banana/accounts.conf on the card.";
+			: entry == ENTRY_UPDATE_REPO ? "A GitHub repository that publishes its own BananaOS builds, as owner/name (github.com/owner/name). START asks GitHub for its releases; one it doesn't know isn't kept. Empty: BananaOS's own updates. A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor."
+			: entry == ENTRY_DS_NAME ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START when it is typed. Kept in both emulators' settings (DraStic's drastic.cfg, BananaDS's bananads.conf)."
+			: entry == ENTRY_GAME_NAME || entry == ENTRY_GAME_SORT ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START when it is typed. Kept in banana/game-titles.tsv on the card."
+			: entry == ENTRY_ART_SEARCH ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START looks. A few words of the name are enough: the closest names come first."
+			: entry == ENTRY_GET_SEARCH ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START searches the server's games: part of a title or a file name is enough. Nothing typed: every game again."
+			: "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START when it is typed. Or tap the keys. Accounts are kept in banana/accounts.conf on the card.";
 		wrapped(help, 20, 50, 252, 540, 6, message.empty() ? p.muted : p.accent);
 		be->endScreen();
 
@@ -5003,9 +5016,9 @@ namespace banana
 		// Files' names: SELECT leaves it as it was, in Y Space's place (five chips don't fit the 640 px row; Y still types
 		// a space, as the Space key and the help say)
 		if (entry == ENTRY_FOLDER || entry == ENTRY_RENAME) cs.push_back({ Key::SELECT, "SELECT", "Cancel" });
-		// a server's address: SELECT's keys that type a piece of an address, named where the buttons are, since only the help
+		// a server's address: L2's keys that type a piece of an address, named where the buttons are, since only the help
 		// said where they were, in Y Space's place (an address has no spaces)
-		else if (entry == ENTRY_HS_URL) cs.push_back({ Key::SELECT, "SELECT", layer == 2 ? "abc" : ".com, https://" });
+		else if (entry == ENTRY_HS_URL) cs.push_back({ Key::OTHER, "L2", layer == 2 ? "abc" : ".com, https://" });
 		else cs.push_back({ Key::Y, "Y", "Space" });
 		cs.push_back({ Key::START, "START", entry == ENTRY_WIFI ? "Join" : "Done", true });
 		return cs;

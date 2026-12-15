@@ -630,7 +630,7 @@ grep -q "launch: /usr/share/banana/apps/retroarch/RetroArch.app" "$OUT/$size-rao
     { echo "FAIL $size: Open RetroArch didn't start RetroArch's entry"; fail=1; }
 # the keyboard's text cursor: L and R move it a character, what is typed goes in there, B deletes the character before
 # it; a tap on the text puts it there (the start: before the first character)
-ux_run kbcursor "home nds; press start; row Nintendo DS ds_name; press a; kbstate; type xyz; kbstate; press l; press l; kbstate; press a; kbstate; press r; kbstate; press b; kbstate; touch 1 39 40; kbstate; press r; press r; press r; press r; press r; press r; kbstate"
+ux_run kbcursor "home nds; press start; row Nintendo DS ds_name; press a; kbstate; type xyz; kbstate; press l; press l; kbstate; press a; kbstate; press r; kbstate; press b; kbstate; touch 1 39 40; kbstate; press r; press r; press r; press r; press r; press r; kbstate; press l2; press a; kbstate; press r2; press a; kbstate"
 ux_check kbcursor 'keyboard: "xyz|"'
 ux_check kbcursor 'keyboard: "x|yz"'
 ux_check kbcursor 'keyboard: "xq|yz"'
@@ -638,6 +638,31 @@ ux_check kbcursor 'keyboard: "xqy|z"'
 ux_check kbcursor 'keyboard: "xq|z"'
 ux_check kbcursor 'keyboard: "|xqz"'
 ux_check kbcursor 'keyboard: "xqz|"'
+# L2 and R2 (as L and R to the menu): the symbols, the cursor stays
+ux_check kbcursor 'keyboard: "xqz\[|"'
+ux_check kbcursor 'keyboard: "xqz\[q|"'
+# Developer options > Button & motion test: a stand-in sensor (BANANA_IIO: the accelerometer's and gyroscope's IIO
+# devices), read through its mount matrix; buttons light while held (L2 told from L by its code), B held a second leaves
+IIO=$OUT/ux-iio-$size; rm -rf "$IIO"; mkdir -p "$IIO/iio:device0" "$IIO/iio:device1"
+echo icm42607p > "$IIO/iio:device0/name"; echo 100 > "$IIO/iio:device0/in_accel_x_raw"; echo 0 > "$IIO/iio:device0/in_accel_y_raw"
+echo 1000 > "$IIO/iio:device0/in_accel_z_raw"; echo 0.00981 > "$IIO/iio:device0/in_accel_scale"
+echo "-1, 0, 0; 0, 1, 0; 0, 0, -1" > "$IIO/iio:device0/in_accel_mount_matrix"
+echo icm42607p > "$IIO/iio:device1/name"; echo 0 > "$IIO/iio:device1/in_anglvel_x_raw"; echo 200 > "$IIO/iio:device1/in_anglvel_y_raw"
+echo 0 > "$IIO/iio:device1/in_anglvel_z_raw"; echo 0.001 > "$IIO/iio:device1/in_anglvel_scale"
+MTFX=$OUT/ux-motion-$size; rm -rf "$MTFX"; cp -R "$UXFX/data" "$MTFX"; echo "developer = on" >> "$MTFX/settings.conf"
+BANANA_IIO="$IIO" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --splash "$HERE/assets/splash" \
+    --banana "$HERE/assets/banana" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$UXFX/roms" --data "$MTFX" \
+    --script "home nds; press start; row Developer options motion_test; press a; press a; motionstate; release a; press l2; motionstate; shot ux-motion; release l2; motionstate; press b; motionstate; wait 1200; motionstate; menustate" \
+    2> "$OUT/$size-motion.log" || { echo "FAIL $size: banana-ui (motion test) exited $?"; fail=1; }
+ux_check motion 'motion: sensor accel -0.98 0.00 -9.81 gyro 0.00 0.20 0.00 held \[A\] last A'
+ux_check motion 'held \[L2\] last L2 (code 312)'
+ux_check motion 'held \[\] last L2'
+ux_check motion 'held \[B\] last B'
+grep -q 'menu: tile .* list' "$OUT/$size-motion.log" || { echo "FAIL $size: holding B didn't leave the motion test"; fail=1; }
+BANANA_IIO="$OUT/ux-iio-none" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --splash "$HERE/assets/splash" \
+    --banana "$HERE/assets/banana" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$UXFX/roms" --data "$MTFX" \
+    --script "home nds; press start; row Developer options motion_test; press a; motionstate; shot ux-motion-none" 2> "$OUT/$size-motion-none.log" || :
+ux_check motion-none 'motion: none'
 # the Settings come back on their first tile, whichever way they were left (START from a list, B from the tiles)
 ux_run menuhome "home nds; press start; press right; press right; press a; press down; press down; menustate; press start; menustate; press start; menustate; press right; press b; menustate"
 grep -q 'menu: tile 2' "$OUT/$size-menuhome.log" || { echo "FAIL $size: the menu test didn't reach the third tile"; fail=1; }

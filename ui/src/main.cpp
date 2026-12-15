@@ -1727,6 +1727,17 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		// (tests) the keyboard's text, the cursor shown as "|"; the menu's tile and row
 		else if (op == "kbstate") logf("keyboard: %s", settings.keyboardState().c_str());
 		else if (op == "menustate") logf("menu: %s", settings.menuState().c_str());
+		else if (op == "motionstate") { settings.update(now); logf("motion: %s", settings.motionState().c_str()); }
+		// release <button>: a button let go (the press op's names, l2 and r2 too)
+		else if (op == "release")
+		{
+			std::string b; cs >> b;
+			static const std::map<std::string, int> codes = { { "a", BTN_EAST }, { "b", BTN_SOUTH }, { "x", BTN_NORTH }, { "y", BTN_WEST },
+				{ "l", BTN_TL }, { "r", BTN_TR }, { "l2", BTN_TL2 }, { "r2", BTN_TR2 }, { "start", BTN_START }, { "select", BTN_SELECT } };
+			auto it = codes.find(b);
+			settings.release(it == codes.end() ? 0 : it->second);
+			logf("release %s", b.c_str());
+		}
 		// switchreq <saved 0|1> <rom>: bananad's word for the game switcher (F held), as it writes it once the game is gone
 		else if (op == "switchreq")
 		{
@@ -1806,6 +1817,13 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				recordView(ui, lib);
 				logf("press %s: %s, view %d sys %d game %d", b.c_str(), namedUsed ? "used" : "unused", (int)ui.view(), ui.systemIndex(), ui.gameIndex());
 				continue;
+			}
+			// (as the handheld's: L2 and R2 come as L and R; the others' own codes, for the Button & motion test)
+			{
+				static const std::map<std::string, int> codes = { { "a", BTN_EAST }, { "b", BTN_SOUTH }, { "x", BTN_NORTH }, { "y", BTN_WEST },
+					{ "l", BTN_TL }, { "r", BTN_TR }, { "l2", BTN_TL2 }, { "r2", BTN_TR2 }, { "start", BTN_START }, { "select", BTN_SELECT } };
+				auto c = codes.find(b);
+				settings.pressCode = c == codes.end() ? 0 : c->second;
 			}
 			if (b == "l2" || b == "r2") b.resize(1);
 			// F: in the menu the game switcher (in a game it is bananad's hold); nothing on the settings' pages
@@ -3609,9 +3627,10 @@ int main(int argc, char** argv)
 			if (ev.type == InputEvent::TOUCH_DOWN && ev.screen == 1) { settingsView.touch(ev.x, ev.y, true); dirty = true; }
 			else if (ev.type == InputEvent::TOUCH_MOVE && ev.screen == 1) dirty |= settingsView.touchMove(ev.x, ev.y);
 			else if (ev.type == InputEvent::TOUCH_UP && ev.screen == 1) applySettings(settingsView.touch(ev.x, ev.y, false));
-			else if (ev.type == InputEvent::RELEASE) { if (rep.key == ev.key) rep.key = Key::NONE; }
+			else if (ev.type == InputEvent::RELEASE) { if (rep.key == ev.key) rep.key = Key::NONE; settingsView.release(ev.code); dirty = true; }
 			else if (ev.type == InputEvent::PRESS)
 			{
+				settingsView.pressCode = ev.code;	// (L2 and R2: the keyboard's symbols, L and R its cursor)
 				applySettings(settingsView.press(ev.key));
 				if (ev.key == Key::UP || ev.key == Key::DOWN || ev.key == Key::LEFT || ev.key == Key::RIGHT)
 				{
