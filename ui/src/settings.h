@@ -88,6 +88,10 @@ namespace banana
 		// Remove and Clear: the host takes the game ("" every game) out of banana/switcher
 		std::function<void(const std::string& rom)> switchDrop;
 		bool switcherOpen() const { return mOpen && page == SWITCHER; }
+		// a game picked in the switcher: the switcher stays on the panels ("Starting...") until the game has them,
+		// so the home screen never shows in between; the host closes it then (switcherStarted), or when no game comes
+		bool switcherStarting() const { return switcherOpen() && swStarting; }
+		void switcherStarted() { if (!switcherStarting()) return; swStarting = false; mOpen = false; page = LIST; swTex.clear(); }
 		std::string switcherState() const;	// (tests) "<picked> <games> <options row or -1> <fromGame>", or "closed"
 		// a roms folder on the second card not offered to the library yet (a download or an unpacking made it): offered
 		void offerSd2Roms();
@@ -432,6 +436,7 @@ namespace banana
 		std::vector<SwitchGame> swGames;
 		int swSel = 0, swOpt = -1;
 		bool swFromGame = false, swArmed = false;
+		bool swStarting = false;
 		std::string swNow;	// the game left as the switcher opened (B goes back into it), "" opened from the menu
 		std::map<std::string, rnds::TexPtr> swTex;
 		struct SwOpt { int id; std::string label, sub; };

@@ -97,9 +97,9 @@ namespace banana
 		launchPath = g.rom;
 		switchResume = !fresh && g.resumable;
 		switchFresh = fresh && g.resumable;
-		mOpen = false;
-		page = LIST;
-		swTex.clear();
+		// (open still, on the game picked, until the game has the panels: switcherStarting)
+		swSel = i; swOpt = -1; swArmed = false;
+		swStarting = true;
 		return LAUNCH;
 	}
 
@@ -118,6 +118,7 @@ namespace banana
 
 	Settings::Result Settings::pressSwitcher(Key k)
 	{
+		if (swStarting) return NONE;	// (a game on its way)
 		const int n = (int)swGames.size();
 		if (k == Key::START || !n) { mOpen = false; page = LIST; swTex.clear(); return CLOSED; }
 		if (swOpt >= 0)
@@ -170,6 +171,7 @@ namespace banana
 
 	Settings::Result Settings::touchSwitcher(float cx, float cy)
 	{
+		if (swStarting) return NONE;
 		(void)cy;
 		if (downY >= 418 && downY <= 466)
 		{
@@ -297,7 +299,7 @@ namespace banana
 			}
 			box("pick", true, PICK_X, PICK_Y, PICK_W, PICK_H);
 			swPicture(g, PICK_X + 14, PICK_Y + 12, PICK_W - 28, PICK_H - 52, 1);
-			const char* plate = !g.resumable ? "Start" : isNow ? "Now" : "Resume";
+			const char* plate = swStarting ? "Starting..." : !g.resumable ? "Start" : isNow ? "Now" : "Resume";
 			float pw = text(plate, true, 17, 0, 0, p.onPick, true, 2, true);
 			text(plate, true, 17, PICK_X + (PICK_W - pw) / 2, PICK_Y + PICK_H - 32, p.onPick, true, 2);
 			{

@@ -1,7 +1,7 @@
-# The game switcher, sourced by sleep-test.sh: F (BTN_MODE) held alone for a second in a game saves it and closes it
-# (a stand-in game: game_save_quit's SIGTERM), and /run/banana/switch-request names its ROM once it has gone. A short
-# press, a hold let go before the second, F with another button (F + A: a combination), no game, or
-# game_switcher = off: nothing. Back held stays the quit (back.sh).
+# The game switcher, sourced by sleep-test.sh: F (BTN_MODE) held alone in a game (half a second; game_switcher = long:
+# a second) saves it and closes it (a stand-in game: game_save_quit's SIGTERM), and /run/banana/switch-request names
+# its ROM once it has gone. A short press, a hold let go too soon, F with another button (F + A: a combination), no
+# game, or game_switcher = off: nothing. Back held stays the quit (back.sh).
 BTN_MODE=316; BTN_SOUTH=304
 SW=/run/test/switcher; mkdir -p $SW
 cp "$(command -v sleep)" $SW/other
@@ -27,10 +27,12 @@ fhold; sleep 1.2
 kill -0 $GAME 2>/dev/null && [ ! -e /run/banana/switch-request ] && ok "a short press: plays on" || bad "a short press closed the game"
 swdone
 
-echo "switcher 3. F let go before the second: the game plays on"
+echo "switcher 3. F let go before half a second: the game plays on; held 0.7 s: it closes"
 swgame
-fhold 0.5; sleep 1
-kill -0 $GAME 2>/dev/null && ok "half a second: plays on" || bad "half a second closed the game"
+fhold 0.25; sleep 1
+kill -0 $GAME 2>/dev/null && ok "a quarter second: plays on" || bad "a quarter second closed the game"
+fhold 0.7
+swgone && ok "0.7 s: the game closed" || bad "0.7 s: the game still runs"
 swdone
 
 echo "switcher 4. F with another button (F + A, held on): a combination, not the switcher"
@@ -44,7 +46,17 @@ fhold 1.4; sleep 0.3
 [ ! -e /run/banana/switch-request ] && kill -0 $BD 2>/dev/null && ok "no request, bananad runs on" || bad "a request with no game"
 stop
 
-echo "switcher 6. game_switcher = off: F held is the emulator's"
+echo "switcher 6. game_switcher = long: 0.7 s is the emulator's, 1.4 s the switcher"
+start "game_switcher = long"
+swgame
+fhold 0.7; sleep 0.8
+kill -0 $GAME 2>/dev/null && ok "long, 0.7 s: plays on" || bad "long: 0.7 s closed the game"
+fhold 1.4
+swgone && ok "long, 1.4 s: the game closed" || bad "long, 1.4 s: the game still runs"
+swdone
+stop
+
+echo "switcher 7. game_switcher = off: F held is the emulator's"
 start "game_switcher = off"
 swgame
 fhold 1.4; sleep 0.5

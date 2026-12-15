@@ -407,6 +407,8 @@ EOF
         { echo "FAIL $size: switcher: a request for another game opened it: $(grep 'switcher' "$slog" | head -n 3)"; fail=1; }
     grep -q "gameend: switcher open: 1 2 -1 1" "$slog" || { echo "FAIL $size: switcher: not open on the game before: $(grep 'gameend' "$slog" | tail -n 1)"; fail=1; }
     grep -q "launch: .*/gba/Orchard Tactics.gba (fresh)" "$slog" || { echo "FAIL $size: switcher: Start fresh: $(grep 'launch:' "$slog" | head -n 1)"; fail=1; }
+    # (the switcher stays on the panels, "Starting...", until the game has them: no home screen in between)
+    grep -q 'switcher: open on "Starting..." until the game has the panels' "$slog" || { echo "FAIL $size: switcher: closed before the game started (the home screen shows in between)"; fail=1; }
     grep -q "press f: switcher 0 2 -1 0" "$slog" || { echo "FAIL $size: switcher: F in the menu: $(grep 'press f' "$slog" | tail -n 2)"; fail=1; }
     grep -q "^.*switcher: 0 1 -1 0$" "$slog" || { echo "FAIL $size: switcher: Y didn't take the game out: $(grep 'switcher:' "$slog" | tail -n 2)"; fail=1; }
     [ "$swl" = "Peel Quest.nds|" ] || { echo "FAIL $size: switcher: banana/switcher holds '$swl' (want Peel Quest alone, no app)"; fail=1; }

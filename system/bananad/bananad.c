@@ -85,8 +85,8 @@ static struct {
 							 * first for the next boot (0: never) */
 	int recorder;			/* the flight recorder (below): everything bananad sees, written to banana/logs/sessions */
 	int lid_start;			/* the power button (or reset) starts it with the lid shut too; no: off again at once */
-	int switcher_ms;		/* F held alone this long in a game: the game switcher (game_switcher; 0: off) */
-} cfg = { "auto", 5, 8, 10, 1, 2000, 0, "deep", 128, 20, 5, 1, 1, 4, 5, 2, 30, 12, 60, 0, 0, 1000 };
+	int switcher_ms;		/* F held alone this long in a game: the game switcher (game_switcher: on 500, long 1000, off 0) */
+} cfg = { "auto", 5, 8, 10, 1, 2000, 0, "deep", 128, 20, 5, 1, 1, 4, 5, 2, 30, 12, 60, 0, 0, 500 };
 
 static int devfd[MAXDEV], ndev;
 static void leds_update(void);
@@ -190,7 +190,7 @@ static void load_conf(const char *path)
 		/* (idle_in_games: gone, the idle timers are everywhere now; an older card's line is left alone) */
 		else if (!strcmp(k, "idle_in_games")) ;
 		else if (!strcmp(k, "recorder")) cfg.recorder = !strcmp(v, "on") || !strcmp(v, "yes") || !strcmp(v, "1");
-		else if (!strcmp(k, "game_switcher")) cfg.switcher_ms = !strcmp(v, "off") || !strcmp(v, "no") ? 0 : 1000;
+		else if (!strcmp(k, "game_switcher")) cfg.switcher_ms = !strcmp(v, "off") || !strcmp(v, "no") ? 0 : !strcmp(v, "long") ? 1000 : 500;
 	}
 	fclose(f);
 	/* a value out of its range, a typo or an old file's, is brought back into it (and said so): power_long_ms = 0
@@ -1221,7 +1221,7 @@ static double playtime_step(double now)
 }
 
 /* ---- the game switcher ----------------------------------------------------------------------------------------------
- * F held alone for a second in a game (game_switcher, Settings > System > Game switcher): the game saves its resume state
+ * F held alone for half a second (game_switcher = long: a second) in a game (game_switcher, Settings > System > Game switcher): the game saves its resume state
  * and quits, as for a power-off from sleep (game_save_quit), and the menu opens its switcher instead of the game's list.
  * /run/banana/switching ("rom=") is there from the hold until the game has gone, so the menu, whose game has just ended,
  * knows a word is coming; then /run/banana/switch-request: "rom=", "emulator=" and "saved=1" when a new resume state was

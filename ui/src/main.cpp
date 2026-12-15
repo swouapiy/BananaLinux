@@ -1873,6 +1873,8 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				if (r == Settings::JOIN) logf("join: %s, connected to %s, core %s", settings.joinPath.c_str(), settings.joinAddr.c_str(), settings.joinCore.c_str());
 				// (Other systems > Open RetroArch: the entry the menu would start)
 				if (r == Settings::LAUNCH) logf("launch: %s%s%s", settings.launchPath.c_str(), settings.switchResume ? " (resume once)" : "", settings.switchFresh ? " (fresh)" : "");
+				// (no game started here: the switcher closed as runGame closes it once the game has the panels)
+				if (r == Settings::LAUNCH && settings.switcherStarting()) { logf("switcher: open on \"Starting...\" until the game has the panels"); settings.switcherStarted(); }
 				if (r == Settings::SEARCH)
 				{
 					lib.setSearch(settings.searchText);
@@ -3469,6 +3471,7 @@ int main(int argc, char** argv)
 			if (!launchPath(lib, path))
 			{
 				logf("launch: %s isn't in the library", path.c_str());
+				settingsView.switcherStarted();
 				unlink("/run/banana/resume-once");
 				launchFresh.clear();
 			}
@@ -4005,6 +4008,7 @@ int main(int argc, char** argv)
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			events.showPlaytime("up", 0, nowMs());
+			settingsView.switcherStarted();
 			ui->setLibrary(lib.currentShelf(), game);	// (back from the ready screen's "Starting...": no game comes)
 			sound.play("notify");
 			dirty = true;
@@ -4076,6 +4080,7 @@ int main(int argc, char** argv)
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			ui->trim();
+			settingsView.switcherStarted();	// (its "Starting..." the panels' last menu frame: no home screen before the game)
 		}
 		const char* FIFO = "/run/banana/retroarch.cmd";
 		// run-ps1 and run-pico8's fake-08 fallback end up in run-retroarch just the same, so they get the game panel
@@ -4673,6 +4678,7 @@ int main(int argc, char** argv)
 				// an internal page's entry launched (a touch, the Carts and layout themes): its page, the shelf behind it
 				// on the tile
 				std::lock_guard<std::mutex> l(worker.uiLock);
+				settingsView.switcherStarted();
 				ui->setHome(lib.currentShelf());
 				settingsView.setVariant(settings["theme"]);
 				if (openPage(settingsView, page)) { rep.key = Key::NONE; dirty = true; }
@@ -4685,6 +4691,7 @@ int main(int argc, char** argv)
 			if (gamesync::wanted(homesync("homesync_auto"), homesync("homesync_launch"), o.data + "/romsync.json", o.roms, path, "/run/banana/resume-once", gamesync::sd2Roms("/run/banana")))
 			{
 				rep.key = Key::NONE;
+				{ std::lock_guard<std::mutex> l(worker.uiLock); settingsView.switcherStarted(); }	// (the sync's progress shows)
 				gate.begin(gamesync::syncTool(), path, "/run/banana", nowMs());
 				dirty = true;
 			}

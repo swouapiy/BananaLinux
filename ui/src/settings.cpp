@@ -1097,9 +1097,9 @@ namespace banana
 			menu, "playtime_apps", { "Counted", "Not counted" }, { "on", "off" });
 		items.back().hints = { "Apps count as play time, as games do.", "Only games count. Time already counted stays." };
 		// the game switcher (switcher.h): bananad's (it hears F held in a game), and the menu's number of games
-		add(S, "gear", "Game switcher", "Hold F for a second in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. F in the menu opens it too.",
-			power, "game_switcher", { "Hold F", "Off" }, { "on", "off" });
-		items.back().hints = { "F held alone for a second in a game opens the switcher.", "F does only what the emulator does with it." };
+		add(S, "gear", "Game switcher", "Hold F in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. F in the menu opens it too.",
+			power, "game_switcher", { "Hold F", "Hold F longer", "Off" }, { "on", "long", "off" });
+		items.back().hints = { "F held alone for half a second in a game opens the switcher.", "F held alone for a second in a game opens the switcher.", "F does only what the emulator does with it." };
 		add(S, "gear", "Games in the switcher", "How many of your last games the switcher shows.",
 			menu, "switcher_games", { "5", "10", "20" }, { "5", "10", "20" });
 		add(S, "gear", "Updates", "New versions of Banana: checking, installing, and going back.", "", "sys_updates", {}, {}, Item::PAGE);
@@ -1197,7 +1197,7 @@ namespace banana
 				{ "Menu: START", "Settings", "In the menu: Settings. Y there: Sleep, Restart and Shut down." },
 				{ "Menu: SELECT", "Search", "In the menu: search every system's games by name." },
 				{ "Menu: X", "Resume, options", "On the home row: the system's last game. On a game: its page (name, box art, emulator, delete)." },
-				{ "Hold F", "Game switcher", "In a game: F held alone for a second saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu, F opens them." },
+				{ "Hold F", "Game switcher", "In a game: F held alone for half a second (Settings > System > Game switcher: a second, longer) saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu, F opens them." },
 				{ "Menu: L / R", "A page", "In a game list or a settings list: five at a time. Up and down too." },
 			});
 			const char* dsHelp = "In a DS game, in both emulators, as Nintendo DS > Buttons has it now; that page gives it another job.";
