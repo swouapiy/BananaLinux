@@ -1928,7 +1928,7 @@ settings		Records what the handheld does, in banana/logs/sessions on the card.	R
 settings		Not recording.	Sin registrar.
 settings		Recording. Hold Select for 2 seconds to mark a moment.	Registrando. Mantén Select 2 segundos para marcar un momento.
 settings		Hide developer options	Ocultar opciones de desarrollador
-settings		Hides this row, and turns SSH off. A seven times on System > About brings it back. Press A twice.	Oculta esta fila y apaga SSH. A siete veces en Sistema > Acerca de la vuelve a mostrar. Pulsa A dos veces.
+settings		Hides this row, and turns SSH and USB network off. A seven times on System > About brings it back. Press A twice.	Oculta esta fila y apaga SSH. A siete veces en Sistema > Acerca de la vuelve a mostrar. Pulsa A dos veces.
 settings		In a DS game, in both emulators, as Nintendo DS > Buttons has it now; that page gives it another job.	En un juego DS, en ambos emuladores, según lo tiene ahora Nintendo DS > Botones; esa página le da otra función.
 settings		SuperDrastic hotkeys	Atajos de SuperDrastic
 settings		In SuperDrastic: save, load, quick settings (volume, brightness), quit.	En SuperDrastic: guardar, cargar, ajustes rápidos (volumen, brillo), salir.

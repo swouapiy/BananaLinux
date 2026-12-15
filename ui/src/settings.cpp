@@ -1383,7 +1383,14 @@ namespace banana
 		// (SSH: root, for working on Banana itself; here rather than with File sharing, whose login it doesn't use)
 		add(DEV, "gear", "SSH", "A shell on the handheld from a computer, over Wi-Fi.", menu, "ssh", { "Off", "On" }, { "off", "on" });
 		items.back().hints = { "Off.", "On: ssh root@<address>." };
-		add(DEV, "gear", "Hide developer options", "Hides this row, and turns SSH off. A seven times on System > About brings it back. Press A twice.",
+		// the charging port as a USB network adapter (usr/libexec/banana/usbnet): for a computer's SSH over the cable, or
+		// a handheld without a network of its own sharing this one's Wi-Fi
+		add(DEV, "gear", "USB network", "The charging port as a network adapter for a computer or another handheld.", menu, "usbnet",
+			{ "Off", "Link only", "Share Wi-Fi" }, { "off", "link", "share" });
+		items.back().hints = { "Off: the port charges and takes OTG cables, as always.",
+			"What's plugged in gets an address and reaches the handheld at 192.168.77.1: SSH, File sharing.",
+			"The same, and it reaches the internet through this handheld's Wi-Fi." };
+		add(DEV, "gear", "Hide developer options", "Hides this row, and turns SSH and USB network off. A seven times on System > About brings it back. Press A twice.",
 			"", "dev_hide", { "" }, { "" }, Item::ACTION);
 		addShelfRows();
 		addSystemRows();
@@ -1900,6 +1907,11 @@ namespace banana
 		}
 		if (it.key == "bt_audio") spawn(btTool.c_str(), "audio");	// (nothing while Bluetooth is off: read at its next up)
 		if (it.key == "ssh") spawn("/usr/libexec/banana/ssh", v == "on" ? "up" : "down");
+		if (it.key == "usbnet")
+		{
+			if (v == "link" || v == "share") spawn("/usr/libexec/banana/usbnet", "up", v.c_str());
+			else spawn("/usr/libexec/banana/usbnet", "down");
+		}
 		if (it.key == "share") spawn("/usr/libexec/banana/share", v == "on" ? "up" : "down");
 		if (it.key == "share_login") spawn("/usr/libexec/banana/share", "restart");	// (nothing when it is off)
 		if (it.key == "sd2_roms") spawn("/usr/libexec/banana/sd2", "scan");
@@ -2031,7 +2043,7 @@ namespace banana
 				setConfValue(data + "/settings.conf", "developer", "off");
 				// (as a phone's USB debugging: hidden developer options leave nothing of theirs running)
 				for (auto& r : items)
-					if (r.key == "ssh" && r.at != 0) { r.at = 0; save(r); }
+					if ((r.key == "ssh" || r.key == "usbnet") && r.at != 0) { r.at = 0; save(r); }
 				for (size_t i = 0; i < items.size(); i++) if (items[i].key == "about") sel = (int)i;
 				top = std::max(groupStart(groupOf(sel)), sel - ROWS + 1);
 				toast("Developer options hidden", "A seven times on System > About brings them back.", 0x6ad07a, 1, 4000);

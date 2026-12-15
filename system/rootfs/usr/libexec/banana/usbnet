@@ -1,0 +1,170 @@
+#!/bin/sh
+# USB network (Settings > System > Developer options > USB network): the charging port as a USB network adapter (a
+# configfs gadget with one NCM function: USB Ethernet that Windows 10+, macOS, Linux and other handhelds' systems know).
+# What is plugged in (a computer, or a handheld with no network of its own) gets an address from udhcpd and can reach
+# the handheld (SSH, File sharing) at 192.168.77.1. With Share Wi-Fi it reaches the internet through the handheld's
+# Wi-Fi too (forwarding, and nftables' masquerade: the modules load then and only then).
+#   usbnet up link | up share   on, the cable's network alone or with the Wi-Fi shared (again: the mode changes)
+#   usbnet down                 off: the gadget gone, the port as it was (charging, OTG cables)
+#   usbnet status               "off", or "<mode> <interface> <1: a cable's other end is there, else 0> <the controller>"
+#   usbnet rebind               the gadget on the device side again, after an OTG cable came out
+# The port is the OTG one (dual role): a device when a computer's cable is in, a host with an OTG cable; the gadget
+# waits for the controller's device side (/sys/class/udc) and is bound to it whenever it is there.
+[ -z "$USBNET_LOCKED" ] && USBNET_LOCKED=1 exec flock -o /run/banana/usbnet.lock "$0" "$@"
+CFG=/sys/kernel/config
+G=$CFG/usb_gadget/banana
+RUN=/run/banana
+ADDR=192.168.77.1
+NET=192.168.77.0/24
+MODE=$RUN/usbnet.mode
+LEASES=$RUN/usbnet.leases
+PIDF=$RUN/usbnet-udhcpd.pid
+NFT_TABLE=banana_usbnet
+
+log() { echo "usbnet: $*"; logger -t usbnet "$*" 2>/dev/null; }
+
+# a MAC address of our own, the same at every start (the computer keeps one interface for the handheld, not a new one
+# each time): locally administered, from the Wi-Fi chip's own address, one for each end
+macs() {
+    w=$(cat /sys/class/net/wlan0/address 2>/dev/null)
+    [ -n "$w" ] || w=$(cat /etc/machine-id 2>/dev/null | sed 's/\(..\)\(..\)\(..\)\(..\)\(..\).*/00:\1:\2:\3:\4:\5/')
+    [ -n "$w" ] || w=00:00:00:00:00:01
+    tail=${w#*:}
+    DEV_MAC=02:$tail
+    HOST_MAC=06:$tail
+}
+
+ifname() { cat $G/functions/ncm.usb0/ifname 2>/dev/null; }
+
+gadget_up() {
+    grep -q " $CFG configfs" /proc/mounts || mount -t configfs none $CFG 2>/dev/null
+    [ -d $CFG/usb_gadget ] || { log "no USB gadget support in the kernel"; return 1; }
+    if [ ! -d $G ]; then
+        macs
+        mkdir -p $G || return 1
+        echo 0x1d6b > $G/idVendor		# the Linux Foundation's
+        echo 0x0104 > $G/idProduct		# a composite gadget
+        echo 0x0100 > $G/bcdDevice
+        echo 0x0200 > $G/bcdUSB
+        mkdir -p $G/strings/0x409
+        echo "BananaOS" > $G/strings/0x409/manufacturer
+        echo "BananaOS USB network" > $G/strings/0x409/product
+        echo "$(echo "$DEV_MAC" | tr -d :)" > $G/strings/0x409/serialnumber
+        mkdir -p $G/functions/ncm.usb0 || { rmdir $G/strings/0x409 $G 2>/dev/null; log "no NCM function"; return 1; }
+        echo "$DEV_MAC" > $G/functions/ncm.usb0/dev_addr
+        echo "$HOST_MAC" > $G/functions/ncm.usb0/host_addr
+        mkdir -p $G/configs/c.1/strings/0x409
+        echo "Network" > $G/configs/c.1/strings/0x409/configuration
+        echo 250 > $G/configs/c.1/MaxPower
+        ln -s $G/functions/ncm.usb0 $G/configs/c.1/
+    fi
+    bind
+    n=$(ifname)
+    [ -n "$n" ] || { log "the NCM function has no interface"; return 1; }
+    ip addr flush dev "$n" 2>/dev/null
+    ip addr add $ADDR/24 dev "$n"
+    ip link set "$n" up
+    return 0
+}
+
+# the gadget on the controller's device side, when it is there (nothing to do with an OTG cable in: the port is a host)
+bind() {
+    [ -d $G ] || return 0
+    [ -n "$(cat $G/UDC 2>/dev/null)" ] && return 0
+    u=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+    [ -n "$u" ] && echo "$u" > $G/UDC 2>/dev/null
+    return 0
+}
+
+gadget_down() {
+    [ -d $G ] || return 0
+    echo "" > $G/UDC 2>/dev/null
+    rm -f $G/configs/c.1/ncm.usb0
+    rmdir $G/configs/c.1/strings/0x409 $G/configs/c.1 $G/functions/ncm.usb0 $G/strings/0x409 $G 2>/dev/null
+}
+
+# the address for what is plugged in, and with Share Wi-Fi the way out (router) and the handheld's own name servers
+dhcp_up() {
+    share=$1
+    n=$(ifname)
+    dhcp_down
+    c=$RUN/usbnet-udhcpd.conf
+    {
+        echo "interface $n"
+        echo "start 192.168.77.10"
+        echo "end 192.168.77.50"
+        echo "max_leases 41"
+        echo "lease_file $LEASES"
+        echo "pidfile $PIDF"
+        echo "option subnet 255.255.255.0"
+        echo "option lease 3600"
+        if [ "$share" = 1 ]; then
+            echo "option router $ADDR"
+            dns=$(awk '$1 == "nameserver" { printf "%s ", $2 }' /etc/resolv.conf 2>/dev/null)
+            [ -n "$dns" ] && echo "option dns $dns"
+        fi
+    } > $c
+    : > $LEASES
+    udhcpd -S $c 2>/dev/null
+}
+
+dhcp_down() {
+    p=$(cat $PIDF 2>/dev/null)
+    case $p in ''|*[!0-9]*) ;; *) [ "$(cat /proc/$p/comm 2>/dev/null)" = udhcpd ] && kill "$p" 2>/dev/null ;; esac
+    rm -f $PIDF
+}
+
+share_up() {
+    modprobe nf_tables 2>/dev/null; modprobe nft_masq 2>/dev/null; modprobe nft_nat 2>/dev/null; modprobe nft_ct 2>/dev/null
+    n=$(ifname)
+    nft delete table ip $NFT_TABLE 2>/dev/null
+    nft -f - <<EOF || { log "the masquerade didn't load (nftables)"; return 1; }
+table ip $NFT_TABLE {
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        ip saddr $NET oifname != "$n" masquerade
+    }
+}
+EOF
+    echo 1 > /proc/sys/net/ipv4/ip_forward
+}
+
+share_down() {
+    echo 0 > /proc/sys/net/ipv4/ip_forward 2>/dev/null
+    nft delete table ip $NFT_TABLE 2>/dev/null
+    # (the modules stay loaded until the next boot: with no table, nothing of them runs on a packet)
+    return 0
+}
+
+case $1 in
+up)
+    m=${2:-link}
+    case $m in link|share) ;; *) echo "usage: usbnet up link|share" >&2; exit 2 ;; esac
+    gadget_up || { gadget_down; exit 1; }
+    if [ "$m" = share ]; then share_up || { share_down; m=link; }; else share_down; fi
+    dhcp_up $([ "$m" = share ] && echo 1 || echo 0)
+    echo "$m" > $MODE
+    log "on ($m) on $(ifname) at $ADDR"
+    ;;
+down)
+    share_down
+    dhcp_down
+    gadget_down
+    rm -f $MODE $LEASES
+    log "off"
+    ;;
+rebind)
+    # (bananad, when the port changes role: the device side back after an OTG cable came out)
+    [ -f $MODE ] && bind
+    ;;
+status)
+    if [ ! -f $MODE ] || [ ! -d $G ]; then echo off; exit 0; fi
+    n=$(ifname)
+    state=$(cat /sys/class/net/"$n"/carrier 2>/dev/null)
+    echo "$(cat $MODE) $n ${state:-0} $(cat $G/UDC 2>/dev/null)"
+    ;;
+*)
+    echo "usage: usbnet up link|share | down | rebind | status" >&2
+    exit 2
+    ;;
+esac

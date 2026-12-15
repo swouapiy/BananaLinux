@@ -3198,6 +3198,13 @@ settings		Shutdown log	Journal d'arrêt
 settings		Where turning off stops, for a handheld that drains its battery while off.	Où s'arrête l'extinction, pour une console qui vide sa batterie une fois éteinte.
 settings		Each step in banana/logs/shutdown.txt. A power-off that hangs restarts, saves where it stopped, and turns off again.	Chaque étape dans banana/logs/shutdown.txt. Une extinction bloquée redémarre, enregistre où elle s'est arrêtée, et s'éteint à nouveau.
 settings		Night test	Test de nuit
+settings		USB network	Réseau USB
+settings		The charging port as a network adapter for a computer or another handheld.	Le port de charge comme adaptateur réseau pour un ordinateur ou une autre console.
+settings		Link only	Lien seul
+settings		Share Wi-Fi	Partager le Wi-Fi
+settings		Off: the port charges and takes OTG cables, as always.	Désactivé : le port charge et accepte les câbles OTG, comme toujours.
+settings		What's plugged in gets an address and reaches the handheld at 192.168.77.1: SSH, File sharing.	L'appareil branché reçoit une adresse et joint la console à 192.168.77.1 : SSH, partage de fichiers.
+settings		The same, and it reaches the internet through this handheld's Wi-Fi.	Pareil, et il accède à Internet par le Wi-Fi de cette console.
 settings		Button & motion test	Test des boutons et du mouvement
 settings		Every button lit while it's held, taps, and the motion sensor's readings.	Chaque bouton s'allume tant qu'il est maintenu, les touches à l'écran, et les mesures du capteur de mouvement.
 settings		No motion sensor found. The handheld's accelerometer and gyroscope need the kernel's inv_icm42607 driver.	Aucun capteur de mouvement trouvé. L'accéléromètre et le gyroscope de la console ont besoin du pilote inv_icm42607 du noyau.
@@ -3208,7 +3215,7 @@ settings		Touched: the dot	Touché : le point
 settings		Tap anywhere	Touchez n'importe où
 settings		Motion sensor	Capteur de mouvement
 settings		Six hours on battery, then off. Report: banana/logs/night-test.txt. Press A twice.	Six heures sur batterie, puis extinction. Rapport : banana/logs/night-test.txt. Appuyez deux fois sur A.
-settings		Hides this row, and turns SSH off. A seven times on System > About brings it back. Press A twice.	Masque cette ligne et désactive SSH. A sept fois sur Système > À propos la fait revenir. Appuyez deux fois sur A.
+settings		Hides this row, and turns SSH and USB network off. A seven times on System > About brings it back. Press A twice.	Masque cette ligne et désactive SSH et le réseau USB. A sept fois sur Système > À propos la fait revenir. Appuyez deux fois sur A.
 settings		%.1f of %.1f GB free	%.1f Go libres sur %.1f Go
 settings		Rockchip {soc}	Rockchip {soc}
 settings		{n} cores	{n} cœurs

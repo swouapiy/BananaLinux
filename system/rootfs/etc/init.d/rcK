@@ -45,6 +45,7 @@ $S step "bananad $(pidof bananad >/dev/null && echo "still running after 1 s" ||
 /usr/libexec/banana/share down 2>/dev/null     # a computer's open files on the card
 $S step "turning SSH off"
 /usr/libexec/banana/ssh down 2>/dev/null
+/usr/libexec/banana/usbnet down >/dev/null 2>&1
 $S step "turning Wi-Fi off"
 /usr/libexec/banana/wifi down 2>/dev/null
 $S step "turning Bluetooth off"

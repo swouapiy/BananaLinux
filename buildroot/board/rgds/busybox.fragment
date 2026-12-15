@@ -28,3 +28,5 @@ CONFIG_FEATURE_STAT_FORMAT=y
 CONFIG_FEATURE_FIND_DELETE=y
 # bzip2 -d: VCMI unpacks the libicudata.so.63 it links against with `bzip2 -fd` (only bunzip2 was there)
 CONFIG_BZIP2=y
+# USB network (usr/libexec/banana/usbnet): the addresses for what is plugged in
+CONFIG_UDHCPD=y

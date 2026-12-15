@@ -663,6 +663,13 @@ BANANA_IIO="$OUT/ux-iio-none" "$HERE/banana-ui" --headless "$OUT/$size-" --size 
     --banana "$HERE/assets/banana" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$UXFX/roms" --data "$MTFX" \
     --script "home nds; press start; row Developer options motion_test; press a; motionstate; shot ux-motion-none" 2> "$OUT/$size-motion-none.log" || :
 ux_check motion-none 'motion: none'
+# Developer options > USB network: Off, Link only, Share Wi-Fi in settings.conf (usbnet: the script); hiding the
+# developer options turns it off as it does SSH
+grep -q '^developer = on$' "$UXFX/data/settings.conf" || echo "developer = on" >> "$UXFX/data/settings.conf"
+ux_run usbnet "home nds; press start; row Developer options usbnet; press right; press right"
+grep -q '^usbnet = share$' "$UXFX/data/settings.conf" || { echo "FAIL $size: USB network: Share Wi-Fi wasn't saved: $(grep usbnet "$UXFX/data/settings.conf")"; fail=1; }
+ux_run usbnet-hide "home nds; press start; row Developer options dev_hide; press a; press a"
+grep -q '^usbnet = off$' "$UXFX/data/settings.conf" || { echo "FAIL $size: hiding the developer options left USB network on: $(grep usbnet "$UXFX/data/settings.conf")"; fail=1; }
 # the Settings come back on their first tile, whichever way they were left (START from a list, B from the tiles)
 ux_run menuhome "home nds; press start; press right; press right; press a; press down; press down; menustate; press start; menustate; press start; menustate; press right; press b; menustate"
 grep -q 'menu: tile 2' "$OUT/$size-menuhome.log" || { echo "FAIL $size: the menu test didn't reach the third tile"; fail=1; }

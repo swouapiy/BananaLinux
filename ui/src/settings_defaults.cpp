@@ -50,6 +50,7 @@ namespace banana
 		const char* const SAVE_SLOT[] = { "autosave", "custom", nullptr };
 		const char* const LATENCY[] = { "32", "64", "128", nullptr };
 		const char* const LOGIN[] = { "password", "guest", nullptr };
+		const char* const USBNET[] = { "off", "link", "share", nullptr };
 		const char* const BT_AUDIO[] = { "latency", "quality", nullptr };
 		// Nintendo DS > Buttons: L2, R2, L3 and R3's job in both DS emulators (nds-buttons)
 		// Other systems > Per system configurations > a system: L2, R2, L3 and R3 in its RetroArch games (run-retroarch, bananad)
@@ -126,6 +127,7 @@ namespace banana
 			{ "share", "off", ENUM, ON_OFF, 0, 0 },
 			{ "share_login", "password", ENUM, LOGIN, 0, 0 },
 			{ "ssh", "off", ENUM, ON_OFF, 0, 0 },
+			{ "usbnet", "off", ENUM, USBNET, 0, 0 },
 			{ "timezone", "UTC0", TIMEZONE, nullptr, 0, 0 },
 			{ "retroarch_panel", "panel", ENUM, PANEL, 0, 0, false, true },
 			{ "retroarch_panel_theme", "theme", ENUM, PANEL_THEME, 0, 0 },

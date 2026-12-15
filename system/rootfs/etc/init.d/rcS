@@ -201,6 +201,9 @@ mark "rcS: hardware checked"
     # file sharing, when switched on in the settings
     grep -q '^ *share *= *on' /data/banana/settings.conf 2>/dev/null && /usr/libexec/banana/share up
     grep -q '^ *ssh *= *on' /data/banana/settings.conf 2>/dev/null && /usr/libexec/banana/ssh up
+    # USB network, when it is on (Developer options): the charging port as a network adapter, Wi-Fi shared or not
+    um=$(awk -F= '$1 ~ /^ *usbnet *$/ { v = $2; gsub(/[ \t\r]/, "", v) } END { print v }' /data/banana/settings.conf 2>/dev/null)
+    case $um in link|share) /usr/libexec/banana/usbnet up "$um" ;; esac
     /usr/libexec/banana/panel-tune
 ) &
 # the hardware check's second half, while the menu runs: the touchscreen (probed asynchronously), the Wi-Fi and the
