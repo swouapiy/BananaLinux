@@ -3698,3 +3698,8 @@ settings		Saved %d days ago	Enregistré il y a %d jours
 settings		Played %d days ago	Joué il y a %d jours
 settings		Saved %04d-%02d-%02d	Enregistré le %04d-%02d-%02d
 settings		Played %04d-%02d-%02d	Joué le %04d-%02d-%02d
+settings		Update source	Source des mises à jour
+settings		Where Check for updates looks: BananaOS's releases, or a GitHub fork's that builds its own.	Où Rechercher des mises à jour regarde : les versions de BananaOS, ou celles d'un fork GitHub qui compile les siennes.
+settings		owner/name on GitHub	propriétaire/nom sur GitHub
+settings		A GitHub repository that publishes its own BananaOS builds, as owner/name (github.com/owner/name). START asks GitHub for its releases; one it doesn't know isn't kept. Empty: BananaOS's own updates. A types the key, B deletes, X capitals, L symbols.	Un dépôt GitHub qui publie ses propres versions de BananaOS, sous la forme propriétaire/nom (github.com/propriétaire/nom). START demande ses versions à GitHub ; un dépôt inconnu n'est pas gardé. Vide : les mises à jour de BananaOS. A tape la touche, B efface, X majuscules, L symboles.
+settings		From	Depuis

@@ -521,7 +521,7 @@ namespace banana
 		void renderGame();
 		// the keyboard types a text for a purpose: a Wi-Fi password, or an account's name or password
 		// (banana/accounts.conf: RetroAchievements for DraStic and RetroArch, ScreenScraper for the scraper to come)
-		enum Entry { ENTRY_WIFI, ENTRY_RA_USER, ENTRY_RA_PASS, ENTRY_SS_USER, ENTRY_SS_PASS, ENTRY_IGDB_ID, ENTRY_IGDB_SECRET, ENTRY_SMB_USER, ENTRY_SMB_PASS, ENTRY_GAME_NAME, ENTRY_GAME_SORT, ENTRY_ART_SEARCH, ENTRY_DS_NAME, ENTRY_SEARCH, ENTRY_HS_ADDR, ENTRY_HS_CODE, ENTRY_HS_URL, ENTRY_HS_PORT, ENTRY_HS_NAME, ENTRY_HS_SLOT, ENTRY_BETA_PASS, ENTRY_GET_SEARCH, ENTRY_FOLDER, ENTRY_RENAME, ENTRY_BSHARE_PIN, ENTRY_BSHARE_MYPIN, ENTRY_SERVER } entry = ENTRY_WIFI;
+		enum Entry { ENTRY_WIFI, ENTRY_RA_USER, ENTRY_RA_PASS, ENTRY_SS_USER, ENTRY_SS_PASS, ENTRY_IGDB_ID, ENTRY_IGDB_SECRET, ENTRY_SMB_USER, ENTRY_SMB_PASS, ENTRY_GAME_NAME, ENTRY_GAME_SORT, ENTRY_ART_SEARCH, ENTRY_DS_NAME, ENTRY_SEARCH, ENTRY_HS_ADDR, ENTRY_HS_CODE, ENTRY_HS_URL, ENTRY_HS_PORT, ENTRY_HS_NAME, ENTRY_HS_SLOT, ENTRY_BETA_PASS, ENTRY_GET_SEARCH, ENTRY_FOLDER, ENTRY_RENAME, ENTRY_BSHARE_PIN, ENTRY_BSHARE_MYPIN, ENTRY_SERVER, ENTRY_UPDATE_REPO } entry = ENTRY_WIFI;
 		std::string entryTitle, entrySub;
 		std::string entryHelp;		// what the keyboard is for, when the purpose says it itself (Files' names, Bshare's PINs)
 		size_t entryMax = 63;		// the longest text (Wi-Fi's 63; a path or an address is longer)
@@ -663,7 +663,7 @@ namespace banana
 		// line in /run/banana/update-download, polled). The page's first row is the online one, the packages follow.
 		struct Online
 		{
-			std::string state, lastState, current, latest, file, notes, error, board, preSetting, channel;
+			std::string state, lastState, current, latest, file, notes, error, board, preSetting, channel, repo;
 			bool pre = false;
 			long long size = 0, checked = 0;
 		};
@@ -684,6 +684,13 @@ namespace banana
 		void pollDownload();
 		void startCheck();
 		bool checkDone();				// the check's answer taken (true when there was one)
+		// Developer options > Update source: settings.conf's update_repo (the update script's: a GitHub repository's
+		// releases instead of BananaOS's own, "owner/name"); "" BananaOS's. A new one is tried with a check: one GitHub
+		// doesn't know (HTTP 404) puts the one before back (repoTrial: what it was, while that check runs)
+		std::string updateRepo() const;
+		static bool repoValid(const std::string& r);
+		bool repoTrying = false;
+		std::string repoTrial;
 		void startDownload();
 		bool onlineNewer() const;		// the last check found a newer version for this board
 		int onlinePkg() const;			// that version's package among pkgs (downloaded), or -1

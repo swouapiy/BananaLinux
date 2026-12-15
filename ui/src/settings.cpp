@@ -1374,6 +1374,9 @@ namespace banana
 			"Each step in banana/logs/shutdown.txt. A power-off that hangs restarts, saves where it stopped, and turns off again." };
 		add(DEV, "moon", "Night test", "Six hours on battery, then off. Report: banana/logs/night-test.txt. Press A twice.",
 			"", "night_test", { "" }, { "" }, Item::ACTION);
+		// where Check for updates looks (update_repo): BananaOS's releases, or a fork's that builds its own
+		add(DEV, "gear", "Update source", "Where Check for updates looks: BananaOS's releases, or a GitHub fork's that builds its own.",
+			"", "update_repo", {}, {}, Item::PAGE);
 		// (SSH: root, for working on Banana itself; here rather than with File sharing, whose login it doesn't use)
 		add(DEV, "gear", "SSH", "A shell on the handheld from a computer, over Wi-Fi.", menu, "ssh", { "Off", "On" }, { "off", "on" });
 		items.back().hints = { "Off.", "On: ssh root@<address>." };
@@ -1972,6 +1975,12 @@ namespace banana
 			if (it.key == "speaker_eq_page") { openEq(); return MOVED; }
 			if (it.key == "share_account") { startEntry(ENTRY_SMB_USER, "File sharing", "Name", LIST, shareUser()); return MOVED; }
 			if (it.key == "igdb_account") { startEntry(ENTRY_IGDB_ID, "IGDB login", "Twitch app's Client ID", LIST, account("igdb_client_id")); return MOVED; }
+			if (it.key == "update_repo")
+			{
+				std::string r = updateRepo(), last = trim(getConfValue(data + "/settings.conf", "update_repo_last", ""));
+				startEntry(ENTRY_UPDATE_REPO, "Update source", "owner/name on GitHub", LIST, r.empty() ? last : r);
+				return MOVED;
+			}
 			if (it.key == "ds_name") { startEntry(ENTRY_DS_NAME, "The DS's name", "10 characters at most", LIST, dsName()); return MOVED; }
 			if (it.key == "ra_account") { startEntry(ENTRY_RA_USER, "RetroAchievements", "Account name", LIST, account("ra_user")); return MOVED; }
 			if (it.key == "bt_devices") { openBluetooth(); return MOVED; }
@@ -3766,6 +3775,7 @@ namespace banana
 			else if (it.kind == Item::PAGE && (it.key == "update" || it.key == "sys_updates")) v = updatesWaiting(updatesDir, runDir, version);	// (and on its page's row)
 			else if (it.kind == Item::PAGE && it.key == "share_account") v = fit(shareUser(), true, 19, 300);
 			else if (it.kind == Item::PAGE && it.key == "igdb_account") v = account("igdb_client_id").empty() || account("igdb_client_secret").empty() ? "Not set" : "Set";
+			else if (it.kind == Item::PAGE && it.key == "update_repo") v = updateRepo().empty() ? "BananaOS" : fit(updateRepo(), true, 19, 300);
 			else if (it.kind == Item::PAGE && it.key == "ds_name") { v = dsName().empty() ? "Not set" : dsName(); nameValue = v != "Not set"; }
 			else if (it.kind == Item::PAGE && it.key == "ra_account") { AsNamed named(*this, !account("ra_user").empty()); v = account("ra_user").empty() ? "Not set" : fit(account("ra_user"), true, 19, 300); nameValue = !account("ra_user").empty(); }
 			else if (it.kind == Item::PAGE && it.key == "scrape") v = scrapeShort();
@@ -4780,6 +4790,7 @@ namespace banana
 			: entry == ENTRY_BETA_PASS ? "The beta testers' password for BananaOS's test builds. A types the key, B deletes, X capitals, L symbols, Y a space, START checks it with bananaos-cfw.dev. It is kept on the card for the updater only."
 			: entry == ENTRY_HS_CODE && hsKind == "romm" ? "In RomM: Settings > Client API Tokens > Pair device shows a code like ABCD-1234, good for 60 seconds. A client token (rmm_...) works too. START when it is typed."
 			: entry == ENTRY_HS_CODE ? "The code Homeport shows under ROMs > Pair a device. START when it is typed."
+			: entry == ENTRY_UPDATE_REPO ? "A GitHub repository that publishes its own BananaOS builds, as owner/name (github.com/owner/name). START asks GitHub for its releases; one it doesn't know isn't kept. Empty: BananaOS's own updates. A types the key, B deletes, X capitals, L symbols."
 			: entry == ENTRY_DS_NAME ? "A types the key, B deletes, X capitals, L symbols, Y a space, START when it is typed. Kept in both emulators' settings (DraStic's drastic.cfg, BananaDS's bananads.conf)."
 			: entry == ENTRY_GAME_NAME || entry == ENTRY_GAME_SORT ? "A types the key, B deletes, X capitals, L symbols, Y a space, START when it is typed. Kept in banana/game-titles.tsv on the card."
 			: entry == ENTRY_ART_SEARCH ? "A types the key, B deletes, X capitals, L symbols, Y a space, START looks. A few words of the name are enough: the closest names come first."
@@ -5005,6 +5016,7 @@ namespace banana
 			else if (k == "board") o.board = v;
 			else if (k == "prerelease_setting") o.preSetting = v;
 			else if (k == "channel") o.channel = v;
+			else if (k == "repo") o.repo = v;
 			else if (k == "prerelease") o.pre = v == "1";
 			else if (k == "size") o.size = atoll(v.c_str());
 			else if (k == "checked") o.checked = atoll(v.c_str());
@@ -5015,7 +5027,7 @@ namespace banana
 		// (or from the other channel: GitHub's answer when the beta channel is on, or the other way)
 		std::string chan = o.channel.empty() ? "github" : o.channel;
 		if (!o.state.empty() && ((!version.empty() && o.current != version) || (!board.empty() && o.board != board) || o.preSetting != pre ||
-			chan != (betaOn() ? "beta" : "github")))
+			chan != (betaOn() ? "beta" : "github") || (chan == "github" && o.repo != updateRepo())))
 			o = Online();
 		online = o;
 	}
@@ -5101,6 +5113,22 @@ namespace banana
 		return MOVED;
 	}
 
+	// the same rule as the update script's: one owner and one name, letters, digits, . _ - (it goes into a URL)
+	bool Settings::repoValid(const std::string& r)
+	{
+		size_t sl = r.find('/');
+		if (sl == std::string::npos || sl == 0 || sl + 1 >= r.size() || r.find('/', sl + 1) != std::string::npos) return false;
+		if (r[0] == '.' || r[sl + 1] == '.') return false;
+		for (char c : r) if (!isalnum((unsigned char)c) && c != '.' && c != '_' && c != '-' && c != '/') return false;
+		return true;
+	}
+
+	std::string Settings::updateRepo() const
+	{
+		std::string r = trim(getConfValue(data + "/settings.conf", "update_repo", ""));
+		return repoValid(r) ? r : "";
+	}
+
 	void Settings::startCheck()
 	{
 		message.clear();
@@ -5117,6 +5145,20 @@ namespace banana
 		if (!checkJob.take(out)) return false;
 		readOnline();
 		if (online.state.empty()) message = trim(out).empty() ? "The check didn't answer." : trim(out);
+		if (repoTrying)
+		{
+			repoTrying = false;
+			std::string r = updateRepo();
+			if (online.state == "error" && online.error.find("HTTP 404") != std::string::npos)
+			{
+				setConfValue(data + "/settings.conf", "update_repo", repoTrial);
+				message = "GitHub has no repository " + r + ". Updates still come from " + (repoTrial.empty() ? std::string("BananaOS") : repoTrial) + ".";
+				readOnline();
+			}
+			else if (online.state == "error") message = "Updates come from " + r + " now, but the check failed: " + online.error;
+			else if (online.state == "none") message = "Updates come from " + r + " now. It has no update for this handheld yet.";
+			else message = "Updates come from " + r + " now. Its latest: " + online.latest + (online.state == "newer" ? " (newer)." : " (up to date).");
+		}
 		usel = 0; utop = 0;
 		return true;
 	}
@@ -5240,7 +5282,7 @@ namespace banana
 		std::string row = onlineRow(tag, act);
 		return "row \"" + row + "\" tag \"" + tag + "\" act \"" + act + "\" state " + (online.state.empty() ? "-" : online.state) +
 			" latest " + (online.latest.empty() ? "-" : online.latest) + " dl \"" + dlLine + "\" packages " + std::to_string(pkgs.size()) +
-			" status \"" + ustatus + "\" message \"" + message + "\" beta " + (betaOn() ? "on" : "off");
+			" status \"" + ustatus + "\" message \"" + message + "\" beta " + (betaOn() ? "on" : "off") + " repo " + (updateRepo().empty() ? "-" : updateRepo());
 	}
 
 	// ---- Screen colours (#N3) --------------------------------------------------------------------------------------
@@ -5899,6 +5941,13 @@ namespace banana
 		box("bubble", false, 18, 14, 604, 54);
 		text("Update packages", true, 22, 38, 28, p.ink);
 		std::string count = std::to_string(pkgs.size()) + (pkgs.size() == 1 ? " package" : " packages");
+		// (Developer options > Update source: a fork's releases, said here so it's never forgotten)
+		// (in the room the title leaves: the package count gives way to it)
+		if (!betaOn() && !updateRepo().empty())
+		{
+			float tw = text("Update packages", true, 22, 0, 0, p.ink, false, 0, true);
+			count = fit(lang::tr("From") + " " + updateRepo(), true, 17, 602 - 38 - tw - 24);
+		}
 		float cw = text(count, true, 17, 0, 0, p.muted, false, 0, true);
 		text(count, true, 17, 602 - cw, 31, p.muted);
 		std::string otag, oact;
@@ -8269,6 +8318,26 @@ namespace banana
 			std::ofstream(runDir + "/sync.status") << "pairing\n";
 			hsRun("pair " + q(hsUrl) + " " + q(code));
 			return MOVED;
+		}
+		case ENTRY_UPDATE_REPO:
+		{
+			std::string v = trim(pw), was = updateRepo();
+			// (a pasted link or a "github.com/" before it taken off)
+			for (const char* pre : { "https://", "http://", "github.com/", "www.github.com/" })
+				if (v.compare(0, strlen(pre), pre) == 0) v = v.substr(strlen(pre));
+			while (!v.empty() && v.back() == '/') v.pop_back();
+			if (!v.empty() && !repoValid(v)) { message = "Type it as owner/name, as in github.com/owner/name."; return MOVED; }
+			pw.clear();
+			page = entryBack;
+			if (v == was) { message.clear(); return MOVED; }
+			setConfValue(data + "/settings.conf", "update_repo", v);
+			recordEvent("settings", ("Update source " + (v.empty() ? std::string("BananaOS") : v)).c_str());
+			if (v.empty()) { readOnline(); message = "Updates come from BananaOS again."; return CHANGED; }
+			setConfValue(data + "/settings.conf", "update_repo_last", v);
+			repoTrial = was; repoTrying = true;
+			startCheck();	// (the headless test: its answer at once, the message with it)
+			if (repoTrying) message = "Asking GitHub for " + v + "'s releases...";
+			return CHANGED;
 		}
 		case ENTRY_DS_NAME:
 		{

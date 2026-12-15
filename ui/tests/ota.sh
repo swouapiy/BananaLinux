@@ -273,6 +273,41 @@ upstate cancel 'row "Download Banana 0.4.3" tag "Resume: [0-9]* of 1 MB" act "Do
 clean
 ui offline "http://127.0.0.1:9/feed.json" "press a; upstate; shot offline"
 upstate offline 'row "Check for updates" tag "Failed" act "Check" state error'
+# Developer options > Update source (update_repo): a fork typed is asked for at once and kept, the Updates page says
+# where they come from; a repository GitHub doesn't know (404) isn't kept; a link pasted is taken as owner/name;
+# empty is BananaOS's own again. (No test feed here: the repositories at $WEB/repos, as above.)
+uirepo() {
+    n=$1; shift
+    mkdir -p "$OUT/ui-$n/run"
+    env -u BANANA_UPDATE_FEED PATH="$HPATH" BANANA_UPDATE="$OUT/update-tool.sh" BANANA_DATA="$FX/data" BANANA_RUN="$OUT/ui-$n/run" BANANA_BOARD=rgds-plus BANANA_VERSION=0.4.2 \
+        BANANA_UPDATE_REPOS="$WEB/repos" BANANA_UPDATE_REUSE=0 BANANA_LANG_MISSING="$OUT/ui-$n/missing.txt" \
+        "$HERE/banana-ui" --headless "$OUT/ui-$n-" --size 640x480 --assets "$HERE/assets/rnds" \
+        --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
+        --script "home nds; press start; row Developer options update_repo; $*" \
+        2> "$OUT/ui-$n.log" || bad "ui $n: banana-ui exited $?"
+}
+bs() { i=0; while [ $i -lt $1 ]; do printf "press b; "; i=$((i + 1)); done; }   # B as many times as the typed name has letters
+repo() { r=$(sed -n 's/^update_repo *= *//p' "$FX/data/settings.conf" | tail -n 1); [ "$r" = "$2" ] || bad "ui $1: update_repo '$r', not '$2'"; }
+clean; cp "$FX/data/settings.conf" "$OUT/settings.conf.before"; echo "developer = on" >> "$FX/data/settings.conf"
+uirepo repo-set "shot repo-row; press a; shot repo-keys; type Some-One/BananaLinux.fork; press start; upstate; shot repo-set; row System sys_updates; press a; press a; upstate; shot repo-updates"
+repo repo-set Some-One/BananaLinux.fork
+upstate repo-set 'message "Updates come from Some-One/BananaLinux.fork now. Its latest: 0.5.1 (newer)." beta off repo Some-One/BananaLinux.fork'
+upstate repo-set 'row "Download Banana 0.5.1" .* state newer latest 0.5.1'
+grep -q '^update_repo_last *= *Some-One/BananaLinux.fork$' "$FX/data/settings.conf" || bad "ui repo-set: the last one typed isn't kept"
+clean
+uirepo repo-404 "press a; $(bs 25)type No-One/Nowhere; press start; upstate; shot repo-404"
+repo repo-404 Some-One/BananaLinux.fork
+upstate repo-404 'message "GitHub has no repository No-One/Nowhere. Updates still come from Some-One/BananaLinux.fork."'
+clean
+uirepo repo-bad "press a; press start; upstate"
+repo repo-bad Some-One/BananaLinux.fork
+uirepo repo-link "press a; $(bs 25)type https://github.com/Bananalinux/BananaLinux/; press start; upstate"
+repo repo-link Bananalinux/BananaLinux
+clean
+uirepo repo-off "press a; $(bs 23)press start; upstate; shot repo-off"
+repo repo-off ""
+upstate repo-off 'message "Updates come from BananaOS again." beta off repo -'
+cp "$OUT/settings.conf.before" "$FX/data/settings.conf"
 # a newer version found, in Chinese: every line of the page and
 # of the two new rows translated (the release notes and the script's reasons stay as they come)
 clean
