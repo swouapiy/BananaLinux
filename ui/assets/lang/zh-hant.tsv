@@ -852,7 +852,7 @@ settings		Turn on	開啟
 settings		Turn off	關閉
 settings		For beta testers: updates from the test builds on bananaos-cfw.dev instead of GitHub's releases. A asks for the beta password (once: it is checked with the site, then kept on the card for the updater only).	供測試人員使用：更新來自 bananaos-cfw.dev 上的測試建置，而非 GitHub 的發布版本。按 A 要求輸入測試密碼（僅一次：與網站驗證後儲存在記憶卡上，僅供更新程式使用）。
 settings		On: updates come from the beta testers' builds on bananaos-cfw.dev instead of GitHub's releases. A, then A again, turns it off (the password is forgotten), and GitHub is asked again.	開：更新來自 bananaos-cfw.dev 上的測試人員建置，而非 GitHub 的發布版本。按 A，再次按 A，即可關閉（密碼將被清除），並重新向 GitHub 查詢。
-settings		The beta testers' password for BananaOS's test builds. A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START checks it with bananaos-cfw.dev. It is kept on the card for the updater only.	BananaOS 測試版的測試人員密碼。按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，輸入完成後按 START 與 bananaos-cfw.dev 驗證。密碼僅儲存在記憶卡上供更新程式使用。
+settings		The beta testers' password for BananaOS's test builds. A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START checks it with bananaos-cfw.dev. It is kept on the card for the updater only.	BananaOS 測試版的測試人員密碼。按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，輸入完成後按 START 與 bananaos-cfw.dev 驗證。密碼僅儲存在記憶卡上供更新程式使用。
 settings		Type the beta password, then START.	輸入測試密碼，然後按 START。
 settings		Checking the password with bananaos-cfw.dev...	正在與 bananaos-cfw.dev 驗證密碼…
 settings		Beta channel on: Check for updates now asks bananaos-cfw.dev for test builds.	測試頻道已開啟：「檢查更新」現在會向 bananaos-cfw.dev 查詢測試版本。
@@ -1138,11 +1138,11 @@ settings		Every system's games	各系統的遊戲
 settings		No games match	沒有符合的遊戲
 settings		{value} game matches	{value} 款遊戲符合
 settings		A types the key, B deletes, X capitals, Y a space, START searches: the games found open as a shelf of their own, first on the shelf. Part of a name is enough; an empty search takes the shelf away.	按 A 輸入字元，B 刪除，X 大寫，Y 空格，START 搜尋：找到的遊戲會作為獨立書架開啟，排在最前。輸入部分名稱即可；清空搜尋則移除該書架。
-settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START joins. Or tap the keys. The password is kept in banana/wifi.conf on the card.	按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，START 加入。也可點按按鍵。密碼保存在記憶卡上的 banana/wifi.conf 中。
-settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START when it is typed. Kept in both emulators' settings (DraStic's drastic.cfg, BananaDS's bananads.conf).	按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，輸入完成後按 START。保存在兩個模擬器的設定中（DraStic 的 drastic.cfg、BananaDS 的 bananads.conf）。
-settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START when it is typed. Kept in banana/game-titles.tsv on the card.	按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，輸入完成後按 START。保存在記憶卡上的 banana/game-titles.tsv 中。
-settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START looks. A few words of the name are enough: the closest names come first.	按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，START 搜尋。輸入名稱的幾個字即可：最相近的名稱排在最前。
-settings		A types the key, B deletes, X capitals, SELECT symbols, L and R move the cursor, Y a space, START when it is typed. Or tap the keys. Accounts are kept in banana/accounts.conf on the card.	按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，輸入完成後按 START。也可點按按鍵。帳號保存在記憶卡上的 banana/accounts.conf 中。
+settings		A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START joins. Or tap the keys. The password is kept in banana/wifi.conf on the card.	按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，START 加入。也可點按按鍵。密碼保存在記憶卡上的 banana/wifi.conf 中。
+settings		A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START when it is typed. Kept in both emulators' settings (DraStic's drastic.cfg, BananaDS's bananads.conf).	按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，輸入完成後按 START。保存在兩個模擬器的設定中（DraStic 的 drastic.cfg、BananaDS 的 bananads.conf）。
+settings		A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START when it is typed. Kept in banana/game-titles.tsv on the card.	按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，輸入完成後按 START。保存在記憶卡上的 banana/game-titles.tsv 中。
+settings		A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START looks. A few words of the name are enough: the closest names come first.	按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，START 搜尋。輸入名稱的幾個字即可：最相近的名稱排在最前。
+settings		A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START when it is typed. Or tap the keys. Accounts are kept in banana/accounts.conf on the card.	按 A 輸入字元，B 刪除，X 大寫，L 符號，Y 空格，輸入完成後按 START。也可點按按鍵。帳號保存在記憶卡上的 banana/accounts.conf 中。
 settings		failed: the download stopped	失敗：下載已停止
 settings		RetroAchievements password for	RetroAchievements 的密碼（用於）
 settings		ScreenScraper password for	ScreenScraper 的密碼（用於）
@@ -2183,11 +2183,11 @@ files		Nothing was pasted.	未貼上任何內容。
 files		{value} to copy	待複製：{value}
 files		{value} to move	待移動：{value}
 files		{row}: open the folder they go to, then X, Paste here.	{row}：開啟目標資料夾，然後按 X 選擇「貼上至此處」。
-files		A types the key, B deletes, X capitals, L and R move the cursor, Y a space, START renames it, SELECT leaves it as it was. Or tap the keys. Not in a name: \\ / : * ? " < > |.	A 輸入字元，B 刪除，X 切換大寫，L 切換符號，Y 空白鍵，START 確認重新命名，SELECT 保持原名。也可直接點按鍵盤。名稱不可包含：\\ / : * ? " < > |。
+files		A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START renames it, SELECT leaves it as it was. Or tap the keys. Not in a name: \\ / : * ? " < > |.	A 輸入字元，B 刪除，X 切換大寫，L 切換符號，Y 空白鍵，START 確認重新命名，SELECT 保持原名。也可直接點按鍵盤。名稱不可包含：\\ / : * ? " < > |。
 files		{value} A game's saves, play time and star in Favorites go by its file name: renamed, it starts without them (they stay where they are).	{value} 遊戲的存檔、遊玩時長與收藏星號均依檔名關聯：重新命名後將以無紀錄狀態啟動（原紀錄仍留在原處）。
 files		The clipboard is empty.	剪貼簿為空。
 files		New folder in	新增資料夾於
-files		A types the key, B deletes, X capitals, L and R move the cursor, Y a space, START makes the folder, SELECT cancels. Or tap the keys. Not in a name: \\ / : * ? " < > |.	A 輸入字元，B 刪除，X 切換大寫，L 切換符號，Y 空白鍵，START 建立資料夾，SELECT 取消。也可直接點按鍵盤。名稱不可包含：\\ / : * ? " < > |。
+files		A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START makes the folder, SELECT cancels. Or tap the keys. Not in a name: \\ / : * ? " < > |.	A 輸入字元，B 刪除，X 切換大寫，L 切換符號，Y 空白鍵，START 建立資料夾，SELECT 取消。也可直接點按鍵盤。名稱不可包含：\\ / : * ? " < > |。
 files		Not into banana/: it holds Banana's own files (the settings, the servers, the jobs). Choose another folder.	不可放入 banana/：此資料夾存放系統自身檔案（設定、伺服器、任務）。請選擇其他資料夾。
 files		Not into banana/: it holds Banana's own files (the settings, the servers, the jobs).	不可放入 banana/：此資料夾存放系統自身檔案（設定、伺服器、任務）。
 files		in {dir}	位於 {dir}

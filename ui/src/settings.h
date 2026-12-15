@@ -255,6 +255,9 @@ namespace banana
 		// for it on their own wake instead
 		std::function<void()> wakeHost;
 		Result press(Key k);
+		void release(int code);			// a button let go (the Button & motion test's lit buttons)
+		std::string motionState() const;	// (tests: motionstate)
+		int pressCode = 0;	// the evdev code of the button press() is given (L2 and R2 come as L and R: the keyboard's symbols)
 		Result touch(float x, float y, bool down);	// bottom panel, device px
 		bool touchMove(float x, float y);	// bottom panel, device px: a list follows the finger, or its scrollbar does
 		std::string listState() const { int gb = groupStart(groupOf(sel)); return "top " + std::to_string(top - gb) + " sel " + std::to_string(sel - gb) + " of " + std::to_string(groupEnd(groupOf(sel)) - gb) + " in its page"; }	// (the headless test's)
@@ -340,7 +343,7 @@ namespace banana
 		std::string wifiInfo, ip;
 
 		// the Wi-Fi pages: the networks around, and the keyboard for a password (settings-wifi.cpp)
-		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, PIN, KIDGAMES, TOGETHER, SPEAKEREQ, SAVES, HOMESRV, ACHIEVEMENTS, TEXT, SWITCHER } page = LIST;
+		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, PIN, KIDGAMES, TOGETHER, SPEAKEREQ, SAVES, HOMESRV, ACHIEVEMENTS, TEXT, SWITCHER, MOTION } page = LIST;
 		// Home server > Choose games: the server's games (banana-sync games), a system at a time, ticked to sync
 		struct PickGame { std::string sys, key, title, failed; long long bytes = 0; bool on = false, there = false; };	// failed: why its download didn't come (Get games)
 		std::vector<PickGame> pickGames;
@@ -445,6 +448,20 @@ namespace banana
 		void swPicture(const SwitchGame& g, float x, float y, float w, float h, float alpha);
 		Result swLaunch(int i, bool fresh);
 		Result swRemove(int i);
+		// Developer options > Button & motion test (settings_motion.cpp): the buttons held, the last tap, the motion sensor
+		void openMotion();
+		void readMotion();
+		bool updateMotion(double t);
+		Result pressMotion(Key k);
+		Result touchMotion(float cx, float cy);
+		void renderMotion();
+		static std::string motionButton(Key k, int code);
+		std::map<std::string, int> mtHeld;		// the buttons held: name -> evdev code
+		std::string mtLast, mtAccel, mtGyro, mtSensor;	// the last button; the IIO devices; the sensor's name
+		float mtAccelM[9] = {}, mtGyroM[9] = {}, mtAcc[3] = {}, mtRot[3] = {};
+		float mtTouchX = 0, mtTouchY = 0;
+		bool mtTouch = false, mtRead = false;
+		double mtBSince = -1, mtNext = 0;
 		Result pressSwitcher(Key k);
 		Result touchSwitcher(float cx, float cy);
 		void renderSwitcher();

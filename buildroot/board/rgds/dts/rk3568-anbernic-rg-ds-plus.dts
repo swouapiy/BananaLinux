@@ -992,7 +992,14 @@
 		};
 	};
 
-	/* invensense,icm42607p at 0x68 */
+	/* the accelerometer and gyroscope (inv_icm42607, from Linux 7.3: 2-linux-0033), mainline's node and mount matrix */
+	icm42607p: imu@68 {
+		compatible = "invensense,icm42607p";
+		reg = <0x68>;
+		mount-matrix = "-1", "0", "0",
+			       "0", "1", "0",
+			       "0", "0", "-1";
+	};
 };
 
 &i2c5 {

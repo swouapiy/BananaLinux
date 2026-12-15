@@ -218,3 +218,6 @@ CONFIG_SND_PCM_XRUN_DEBUG=y
 # (the pstore above serves the shutdown log too: Developer options > Shutdown log arms the watchdog at the end of a
 # shutdown, so a power-off that hangs is reset instead, and the next boot saves /sys/fs/pstore's record of where it
 # stopped to logs/)
+# the accelerometer and gyroscope (ICM-42607-P on i2c2, 0x68): inv_icm42607, from Linux 7.3 (2-linux-0033); read through
+# /sys/bus/iio (Developer options > Button & motion test)
+CONFIG_INV_ICM42607_I2C=y
