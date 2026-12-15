@@ -58,6 +58,7 @@ ui/tests/nds-romfile-test
 /ui/tests/ach-test
 /ui/tests/kms-retry-test
 /ui/tests/pbp-test
+/ui/tests/psp-icon-test
 /ui/tests/sd2-race-test
 /ui/tests/pico8-art-test
 /ui/tests/portmaster-art-test

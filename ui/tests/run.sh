@@ -88,6 +88,7 @@ make -s -C "$HERE" banana-scrape >/dev/null && sh "$HERE/tests/scrape-test.sh" "
 make -s -C "$HERE" tests/boxart-pick-test >/dev/null && "$HERE/tests/boxart-pick-test" "$OUT" 2> "$OUT/boxart-pick-test.log" || { echo "FAIL which box art each screen shows: $(grep FAIL "$OUT/boxart-pick-test.log" | head -3)"; fail=1; }
 # a PBP's own name from its PARAM.SFO: EBOOT.PBP matched by its TITLE, malformed ones by their file's name
 make -s -C "$HERE" tests/pbp-test >/dev/null && "$HERE/tests/pbp-test" "$OUT" 2> "$OUT/pbp-test.log" || { echo "FAIL a PBP's own name: $(grep FAIL "$OUT/pbp-test.log" | head -3)"; fail=1; }
+make -s -C "$HERE" tests/psp-icon-test >/dev/null && "$HERE/tests/psp-icon-test" "$OUT" 2> "$OUT/psp-icon-test.log" || { echo "FAIL a PSP game's own icon: $(grep FAIL "$OUT/psp-icon-test.log" | head -3)"; fail=1; }
 make -s -C "$HERE" tests/input-test >/dev/null && "$HERE/tests/input-test" 2> "$OUT/input-test.log" || { echo "FAIL the stick: $(grep FAIL "$OUT/input-test.log" | head -3)"; fail=1; }
 # the reader's text: encodings, line ends, a file that isn't text, the wrap
 make -s -C "$HERE" tests/textfile-test >/dev/null && "$HERE/tests/textfile-test" 2> "$OUT/textfile-test.log" || { echo "FAIL the reader's text: $(grep FAIL "$OUT/textfile-test.log" | head -3)"; fail=1; }
@@ -1447,6 +1448,12 @@ icn() { find "$IX/data/cache/icons" -name "Game.nds*" $1 | wc -l; }
 cp "$IX/roms/nds/B/Game.nds" "$IX/roms/nds/A/Game.nds"; touch -d '2001-01-01' "$IX/roms/nds/A/Game.nds"
 irun "homeid nds; press a; wait 2400; shot a; press right; wait 2400; shot b; press right; wait 2400; shot c; press right; wait 2400; shot d"
 [ "$(icn '! -empty')" = 2 ] || { echo "FAIL: icons: a ROM replaced under its name kept the old one's (no) icon: $(ls -s "$IX/data/cache/icons" | tr '\n' ' ')"; fail=1; }
+# (#526) a PSP game with no box art: its own ICON0.PNG (psp-icon-test's ISO), cached beside the DS icons; a CHD not read
+mkdir -p "$IX/roms/psp"; cp "$OUT/game.iso" "$IX/roms/psp/Icon Game.iso"; cp "$OUT/game.iso" "$IX/roms/psp/Chd Game.chd"
+irun "homeid psp; press a; wait 2400; shot psp; press right; wait 2400; shot psp2"
+pi=$(find "$IX/data/cache/icons" -name "Icon Game.iso*.icon0.png" ! -empty | head -1)
+[ -n "$pi" ] && cmp -s -i 0:45056 -n 5008 "$pi" "$OUT/game.iso" &&
+    [ -z "$(find "$IX/data/cache/icons" -name "Chd Game*")" ] || { echo "FAIL: #526: a PSP game's ICON0 as its box art: $(ls "$IX/data/cache/icons" | grep -i game)"; fail=1; }
 # a layout theme's absurd numbers (a text's size and spacing, its lines, a shadow's blur, a list's count) draw
 # nothing much, and never take the menu down (a 1e6 px text asked for terabytes)
 BT2=$OUT/bad-theme.json

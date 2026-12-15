@@ -231,6 +231,21 @@ settings		Top	Haut
 settings		Bottom	Bas
 settings		Second screen	Second écran
 settings		Game screen	Écran de jeu
+settings		Fast-forward speed	Vitesse d'avance rapide
+settings		How fast fast-forward goes, at most.	La vitesse maximale de l'avance rapide.
+settings		x2	x2
+settings		x3	x3
+settings		x4	x4
+settings		As fast as it can	Aussi vite que possible
+settings		Twice the speed.	Deux fois plus vite.
+settings		Three times the speed.	Trois fois plus vite.
+settings		Four times the speed.	Quatre fois plus vite.
+settings		No limit: light games like the Game Boy's race far too fast, heavy ones barely speed up.	Sans limite : les jeux légers comme ceux de la Game Boy vont bien trop vite, les plus lourds accélèrent à peine.
+settings		Fast-forward sound	Son en avance rapide
+settings		What you hear while a game is fast-forwarded.	Ce que vous entendez pendant l'avance rapide d'un jeu.
+settings		Sped up	Accéléré
+settings		The game's sound, played faster with it.	Le son du jeu, joué plus vite avec lui.
+settings		Silent until fast-forward stops.	Silence jusqu'à la fin de l'avance rapide.
 settings		While a game plays on one screen, the other shows its RetroAchievements and tiles to save, load, open RetroArch's menu, fast forward and quit (by touch when they are on the bottom screen). Off: the other screen stays dark.	Pendant qu'un jeu tourne sur un écran, l'autre affiche ses succès RetroAchievements et des tuiles pour sauvegarder, charger, ouvrir le menu de RetroArch, avancer rapidement et quitter (au toucher quand elles sont sur l'écran du bas). Désactivé : l'autre écran reste éteint.
 settings		Game panel	Panneau de jeu
 settings		Game panel when idle	Panneau de jeu inactif
