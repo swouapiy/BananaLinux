@@ -992,14 +992,8 @@
 		};
 	};
 
-	/* the accelerometer and gyroscope (inv_icm42607, from Linux 7.3: 2-linux-0033), mainline's node and mount matrix */
-	icm42607p: imu@68 {
-		compatible = "invensense,icm42607p";
-		reg = <0x68>;
-		mount-matrix = "-1", "0", "0",
-			       "0", "1", "0",
-			       "0", "0", "-1";
-	};
+	/* no motion sensor on the Plus: Anbernic's Plus firmware (Android and Linux) has its icm42607 nodes disabled, and on
+	 * a Plus nothing answers at 0x68/0x69 or at the RG DS's second source's 0x18/0x19. The RG DS's device tree has it */
 };
 
 &i2c5 {

@@ -203,7 +203,15 @@ namespace banana
 		text("Button & motion test", true, 17, 50, 46, p.muted, true, 1.4f);
 		if (!mtRead)
 		{
-			wrapped("No motion sensor found. The handheld's accelerometer and gyroscope need the kernel's inv_icm42607 driver.", 20, 50, 84, 540, 4, p.ink);
+			// (the RG DS Plus has none: Anbernic's own Plus firmware turns it off, and nothing answers where the RG DS
+			// has it. Only the RG DS's device tree has the node)
+			const char* tb = getenv("BANANA_BOARD");
+			std::string board = tb ? tb : "";
+			if (!tb) { std::ifstream bf("/etc/banana/board"); std::getline(bf, board); }
+			if (board.compare(0, 9, "rgds-plus") == 0)
+				wrapped("The RG DS Plus has no motion sensor: only the RG DS has one. The buttons can still be tested here.", 20, 50, 84, 540, 4, p.ink);
+			else
+				wrapped("No motion sensor found. The handheld's accelerometer and gyroscope need the kernel's inv_icm42607 driver.", 20, 50, 84, 540, 4, p.ink);
 		}
 		else
 		{

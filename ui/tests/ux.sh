@@ -663,6 +663,14 @@ BANANA_IIO="$OUT/ux-iio-none" "$HERE/banana-ui" --headless "$OUT/$size-" --size 
     --banana "$HERE/assets/banana" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$UXFX/roms" --data "$MTFX" \
     --script "home nds; press start; row Developer options motion_test; press a; motionstate; shot ux-motion-none" 2> "$OUT/$size-motion-none.log" || :
 ux_check motion-none 'motion: none'
+# (the RG DS Plus has none at all: the page says so rather than "not found"; its picture differs from the RG DS's)
+for mb in rgds rgds-plus; do
+    BANANA_BOARD=$mb BANANA_IIO="$OUT/ux-iio-none" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --splash "$HERE/assets/splash" \
+        --banana "$HERE/assets/banana" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$UXFX/roms" --data "$MTFX" \
+        --script "home nds; press start; row Developer options motion_test; press a; shot ux-motion-$mb" 2> "$OUT/$size-motion-$mb.log" || :
+done
+cmp -s "$OUT/$size-ux-motion-rgds-top.png" "$OUT/$size-ux-motion-rgds-plus-top.png" && { echo "FAIL $size: the motion test says the same on an RG DS Plus (no sensor) as on an RG DS"; fail=1; }
+[ -s "$OUT/$size-ux-motion-rgds-plus-top.png" ] || { echo "FAIL $size: no picture of the motion test on an RG DS Plus"; fail=1; }
 # Developer options > USB network: Off, Link only, Share Wi-Fi in settings.conf (usbnet: the script); hiding the
 # developer options turns it off as it does SSH
 grep -q '^developer = on$' "$UXFX/data/settings.conf" || echo "developer = on" >> "$UXFX/data/settings.conf"

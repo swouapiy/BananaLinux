@@ -3223,6 +3223,7 @@ settings		The same, and it reaches the internet through this handheld's Wi-Fi.	P
 settings		Button & motion test	Test des boutons et du mouvement
 settings		Every button lit while it's held, taps, and the motion sensor's readings.	Chaque bouton s'allume tant qu'il est maintenu, les touches à l'écran, et les mesures du capteur de mouvement.
 settings		No motion sensor found. The handheld's accelerometer and gyroscope need the kernel's inv_icm42607 driver.	Aucun capteur de mouvement trouvé. L'accéléromètre et le gyroscope de la console ont besoin du pilote inv_icm42607 du noyau.
+settings		The RG DS Plus has no motion sensor: only the RG DS has one. The buttons can still be tested here.	La RG DS Plus n'a pas de capteur de mouvement : seule la RG DS en a un. Les boutons peuvent quand même être testés ici.
 settings		X, Y, Z (the handheld's axes)	X, Y, Z (les axes de la console)
 settings		Last button	Dernier bouton
 settings		Press any button: it lights below while it's held. Hold B for a second to leave.	Appuyez sur n'importe quel bouton : il s'allume en bas tant qu'il est maintenu. Maintenez B une seconde pour quitter.
