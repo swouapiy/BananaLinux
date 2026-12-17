@@ -174,12 +174,13 @@ if [ ! -f $M ]; then
     set_cfg audio_fastforward_speedup true
     touch $M
 fi
-# F + R2 fast-forwards while held (the pad profile's hold_fast_forward since 2026-12; it was a toggle): a card whose
-# retroarch.cfg kept the toggle on R2 itself (RetroArch saves its binds) has it taken off, once
-M=/data/retroarch/.banana-ff-hold-1
-if [ ! -f $M ]; then
-    grep -q '^input_toggle_fast_forward_btn = "7"$' $CFG 2>/dev/null && set_cfg input_toggle_fast_forward_btn nul
-    touch $M
+# F + R2: fast-forward while held or on and off, as Settings > Other systems > Fast-forward button (ff_button) has it.
+# Set here at each start, not in the pad profile (which had the toggle): a bind of "nul" falls back to the profile's, so
+# the profile has neither and the one not wanted is nul
+if [ "$(setting ff_button)" = toggle ]; then
+    set_cfg input_toggle_fast_forward_btn 7; set_cfg input_hold_fast_forward_btn nul
+else
+    set_cfg input_hold_fast_forward_btn 7; set_cfg input_toggle_fast_forward_btn nul
 fi
 # (and once more for a card from before BananaFront read them: run-bananafront's .banana-defaults-ff-2, whichever
 # launcher runs first)
@@ -393,7 +394,7 @@ case $BANANA_SYSTEM in
     for b in l2 r2 l3 r3; do
         j=$(setting "ra_btn_$b.$BANANA_SYSTEM")
         case $j in
-        ff) c=FAST_FORWARD ;; save) c=SAVE_STATE ;; load) c=LOAD_STATE ;; menu) c=MENU_TOGGLE ;;
+        ff) [ "$(setting ff_button)" = toggle ] && c=FAST_FORWARD || c=FAST_FORWARD_HELD ;; save) c=SAVE_STATE ;; load) c=LOAD_STATE ;; menu) c=MENU_TOGGLE ;;
         pause) c=PAUSE_TOGGLE ;; screenshot) c=SCREENSHOT ;; none) c=- ;;
         companion) c=- ;;	# (banana-ui's: the second screen's menu or companion; off the game, nothing to RetroArch)
         *) c= ;;

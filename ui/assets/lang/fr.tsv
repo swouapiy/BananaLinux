@@ -246,6 +246,12 @@ settings		What you hear while a game is fast-forwarded.	Ce que vous entendez pen
 settings		Sped up	Accéléré
 settings		The game's sound, played faster with it.	Le son du jeu, joué plus vite avec lui.
 settings		Silent until fast-forward stops.	Silence jusqu'à la fin de l'avance rapide.
+settings		Fast-forward button	Bouton d'avance rapide
+settings		What fast-forward's button does.	Ce que fait le bouton d'avance rapide.
+settings		Hold	Maintenir
+settings		Toggle	Basculer
+settings		Fast-forwards while you hold it, stops when you let go.	Avance rapide tant que vous le maintenez, arrêt quand vous le relâchez.
+settings		One press starts fast-forward, the next press stops it.	Un appui lance l'avance rapide, l'appui suivant l'arrête.
 settings		While a game plays on one screen, the other shows its RetroAchievements and tiles to save, load, open RetroArch's menu, fast forward and quit (by touch when they are on the bottom screen). Off: the other screen stays dark.	Pendant qu'un jeu tourne sur un écran, l'autre affiche ses succès RetroAchievements et des tuiles pour sauvegarder, charger, ouvrir le menu de RetroArch, avancer rapidement et quitter (au toucher quand elles sont sur l'écran du bas). Désactivé : l'autre écran reste éteint.
 settings		Game panel	Panneau de jeu
 settings		Game panel when idle	Panneau de jeu inactif

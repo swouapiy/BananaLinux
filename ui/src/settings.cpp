@@ -869,6 +869,10 @@ namespace banana
 		add(O, "gamepad", "Fast-forward sound", "What you hear while a game is fast-forwarded.",
 			"/data/retroarch/retroarch.cfg", "audio_fastforward_mute", { "Sped up", "Off" }, { "false", "true" });
 		items.back().hints = { "The game's sound, played faster with it.", "Silent until fast-forward stops." };
+		// (ff_button: R2's Fast-forward job and F + R2, in RetroArch (run-retroarch, bananad) and BananaFront)
+		add(O, "gamepad", "Fast-forward button", "What fast-forward's button does.",
+			menu, "ff_button", { "Hold", "Toggle" }, { "hold", "toggle" });
+		items.back().hints = { "Fast-forwards while you hold it, stops when you let go.", "One press starts fast-forward, the next press stops it." };
 		add(O, "gamepad", "RetroAchievements", "How strict achievements are.",
 			"/data/retroarch/retroarch.cfg", "cheevos_hardcore_mode_enable", { "Softcore", "Hardcore" }, { "false", "true" });
 		items.back().hints = { "Save states, rewind and cheats still work.", "Those are locked, and unlocks count as hardcore on retroachievements.org." };

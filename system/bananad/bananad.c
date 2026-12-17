@@ -1083,8 +1083,9 @@ static int ra_command(const char *c)
 
 /* L2, R2, L3 or R3 pressed alone in a RetroArch game: its job's command (Settings > Other systems > the system;
  * run-retroarch's /run/banana/ra-buttons, "<button> <command>" lines, there only while a game it applies to runs) */
-/* Fast-forward on one of them is held, not toggled: RetroArch's FAST_FORWARD (a toggle) sent on the press and again
- * on the release (ff_held: the buttons, l2 l3 r2 r3's bits, whose press turned it on) */
+/* Fast-forward on one of them, held (Settings > Other systems > Fast-forward button: Hold, run-retroarch's
+ * FAST_FORWARD_HELD): RetroArch's FAST_FORWARD (a toggle) sent on the press and again on the release (ff_held: the
+ * buttons, l2 l3 r2 r3's bits, whose press turned it on). Toggle: FAST_FORWARD, on the press only, as any other job */
 static unsigned ff_held;
 static pid_t ff_game;	/* (the game they were pressed in: a release after it ended doesn't reach the next one) */
 static void ra_button(const char *name, int down)	/* (c: a command of up to 38, the newline and its end fit) */
@@ -1101,9 +1102,10 @@ static void ra_button(const char *name, int down)	/* (c: a command of up to 38, 
 	char line[64], b[8], c[40];
 	while (fgets(line, sizeof line, f))
 		if (sscanf(line, "%7s %38s", b, c) == 2 && !strcmp(b, name)) {
-			if (!strcmp(c, "FAST_FORWARD")) {
+			if (!strcmp(c, "FAST_FORWARD_HELD")) {
 				if (ff_held & bit) break;	/* (already on: no second toggle) */
 				ff_held |= bit;
+				strcpy(c, "FAST_FORWARD");
 			}
 			if (strcmp(c, "-")) { strcat(c, "\n"); ra_command(c); }
 			break;

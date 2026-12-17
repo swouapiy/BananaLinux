@@ -133,6 +133,8 @@ if [ ! -f $M ] && [ -f $CFG ]; then
 fi
 r=$(ra_cfg fastforward_ratio); m=$(ra_cfg audio_fastforward_mute)
 export BANANAFRONT_FF_RATIO="${r:-3}" BANANAFRONT_FF_MUTE="${m:-false}"
+# (and Fast-forward button, ff_button: hold or toggle, for R2's Fast-forward job and F + R2)
+export BANANAFRONT_FF_BUTTON="$(setting ff_button)"
 # the panel without a lease: RetroArch's video_monitor_index (2 the top, 1 the bottom); the other one dark
 L=/data/banana/logs; mkdir -p $L
 [ -f $L/bananafront.log ] && mv -f $L/bananafront.log $L/bananafront.1.log
