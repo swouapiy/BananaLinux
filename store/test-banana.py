@@ -1130,6 +1130,44 @@ print("RESULT installed " + ver)
         check(pre_rej and not os.path.exists(os.path.join(outside_dir, "created_outside")),
               "extract_zip rejects pre-existing escaping symlink without creating directories outside destination")
 
+        # BananaFileManager (acggxx/BananaFileManager): a package that carries its own VERSION. A version_match that
+        # reads a fixed number of segments cut a three-segment version short, and the Store answered "Wrong version
+        # inside" and installed nothing (#531): any number of segments must be read whole, and an install and an
+        # update across two shapes must both work.
+        # (the section before this one leaves the handheld an RG DS; BananaFileManager is for the RG DS Plus)
+        env["RNDS_STORE_DEVICE"] = "rgds-plus"
+
+        def bfm_zip(v):
+            z = os.path.join(t, "dl", "v" + v, "BananaFileManager-%s-aarch64.zip" % v)
+            os.makedirs(os.path.dirname(z), exist_ok=True)
+            with zipfile.ZipFile(z, "w") as zf:
+                zf.writestr("BananaFileManager/BananaFileManager.py", "print('files')\n")
+                zf.writestr("BananaFileManager/launch.sh", "#!/bin/sh\necho files\n")
+                zf.writestr("BananaFileManager/VERSION", v + "\n")
+                zf.writestr("BananaFileManager/images/icon-256.png", "png\n")
+            return {"name": os.path.basename(z), "size": os.path.getsize(z),
+                    "digest": "sha256:" + hashlib.sha256(open(z, "rb").read()).hexdigest()}
+
+        release("acggxx/BananaFileManager", "v2.1.1", [bfm_zip("2.1.1")])
+        run("refresh")
+        o = run("install", "bananafilemanager")
+        check(o.strip().splitlines()[-1] == "DONE 2.1.1",
+              "install BananaFileManager 2.1.1 (three segments): " + o.strip().splitlines()[-1])
+        bfm = root + "/data/store/apps/bananafilemanager"
+        check(os.path.isfile(bfm + "/VERSION") and open(bfm + "/VERSION").read() == "2.1.1\n",
+              "its own VERSION in place, the version the release is tagged with")
+        release("acggxx/BananaFileManager", "v2.3", [bfm_zip("2.3")])
+        run("refresh")
+        check(row("bananafilemanager")[5:8] == ["2.1.1", "2.3", "update"],
+              "list: 2.3 offered over 2.1.1: %s" % row("bananafilemanager")[5:8])
+        o = run("update", "bananafilemanager")
+        check(o.strip().splitlines()[-1] == "DONE 2.3",
+              "update to 2.3 (two segments): " + o.strip().splitlines()[-1])
+        o = run("remove", "bananafilemanager")
+        check(o.strip().endswith("DONE") and not os.path.exists(bfm + "/BananaFileManager.py"),
+              "remove BananaFileManager: " + o.strip().splitlines()[-1])
+        env["RNDS_STORE_DEVICE"] = "rgds"
+
         # the Store's own tile and the Apps shelf are never taken off the menu, whatever a catalog says
         cat = json.load(open(os.path.join(share, "catalog.json")))
         cat["apps"].append({"id": "shelf", "name": "Apps", "builtin": {"system": "storeapps"}})

@@ -120,6 +120,8 @@ else
 fi
 trap 'kill -TERM $P 2>/dev/null' TERM INT HUP
 wait $P; R=$?
+# (127: the shell says the game is not its child any more, as for the other launchers, #477; the panel is banana-ui's
+# while the game runs on a lease, so only a panel this launcher darkened is restored)
 while kill -0 $P 2>/dev/null; do wait $P; W=$?; [ $W = 127 ] && break; R=$W; done
 [ -n "$SCREEN" ] && one_panel_restore
 # the token back out of the memory stick: a new one (a login in PPSSPP's own menu) kept in accounts.conf; none left

@@ -1,4 +1,5 @@
 #include "library.h"
+#include "lang.h"
 #include "pinyin_initials.h"
 #include "playtime.h"
 #include "theme.h"
@@ -128,6 +129,8 @@ namespace banana
 		return trim(r);
 	}
 
+	// file: the folder's gamelist.xml, or another list in the same form whose paths are the folder's too (a port's
+	// gameinfo.xml); entries already in out are kept
 	static void readGamelistFile(const std::string& dir, const std::string& file, std::map<std::string, GlEntry>& out, bool fallback)
 	{
 		std::ifstream f(file);
@@ -309,7 +312,7 @@ namespace banana
 		loadLooks();
 	}
 
-	// systems.conf: [id] sections of key = value (name, maker, folder, ext, run, pick, perf, always, flat, changed)
+	// systems.conf: [id] sections of key = value (name, maker, folder, ext, run, pick, perf, always, flat, changed, group)
 	void Library::loadDefs()
 	{
 		defs.clear();
@@ -339,6 +342,7 @@ namespace banana
 			else if (k == "always") cur->always = v == "yes" || v == "1" || v == "true";
 			else if (k == "flat") cur->flat = v == "yes" || v == "1" || v == "true";
 			else if (k == "changed") cur->changed = v;
+			else if (k == "group") cur->group = lower(v);
 			else if (k == "ext")
 			{
 				std::istringstream is(v);
@@ -722,6 +726,19 @@ namespace banana
 		return r;
 	}
 
+	// one key's value in settings.conf ("" when it isn't there)
+	static std::string settingOf(const std::string& file, const std::string& key)
+	{
+		std::ifstream f(file);
+		std::string ln, v;
+		while (std::getline(f, ln))
+		{
+			size_t eq = ln.find('=');
+			if (eq != std::string::npos && trim(ln.substr(0, eq)) == key) v = trim(ln.substr(eq + 1));
+		}
+		return v;
+	}
+
 	// Settings > Look & sound > Shown systems: settings.conf's shelf.<id> = auto (on the home row when it has
 	// something to start), hide or show (always, with nothing in it too)
 	std::map<std::string, std::string> Library::shelfModes() const
@@ -747,17 +764,22 @@ namespace banana
 		everything.clear();
 		MediaIndex media;
 		std::map<std::string, std::string> modes = shelfModes();
+		// Settings > Look & sound > Arcade systems: settings.conf's <group>_tile = off puts that group's systems on the
+		// home row a tile each, as before there were groups (arcade_tile)
+		loose.clear();
+		for (auto& d : defs)
+			if (!d.group.empty() && settingOf(dataDir + "/settings.conf", d.group + "_tile") == "off") loose.insert(d.group);
+		// the roots once for the whole read: the second card's roms folder is named while its mount is being made, and
+		// read per system it gave a library with some systems from the card and some not. A card that comes in after
+		// this is a change the menu hears (its watches are installed before this read), or sd2RootAppeared() names it.
+		std::vector<std::string> rootList = roots();
+		scannedRoots = rootList;
 		// the Apps tile: what systems.cfg marks [app], the menu's own pages (Files, Bshare) and the Store's apps
 		Shelf apps;
 		apps.apps = true;
 		apps.order = 1 << 22;
 		apps.def.id = "storeapps"; apps.def.name = "Apps"; apps.def.maker = "Apps & tools";
 		auto isApp = [this](const SystemDef& d) { return lookOf(d.id).app || d.id == "storeapps" || d.run.compare(0, 7, "banana:") == 0; };
-		// the roots once for the whole read: the second card's roms folder is named while its mount is being made, and
-		// read per system it gave a library with some systems from the card and some not. A card that comes in after
-		// this is a change the menu hears (its watches are installed before this read), or sd2RootAppeared() names it.
-		std::vector<std::string> rootList = roots();
-		scannedRoots = rootList;
 		for (auto& def : defs)
 		{
 			if (hidden.count(def.id)) continue;
@@ -1050,7 +1072,128 @@ namespace banana
 		for (auto& c : front) for (int& s : c.sysOf) s += (int)front.size();
 		shelves.insert(shelves.begin(), front.begin(), front.end());
 		if (lib >= (int)shelves.size()) lib = 0;
+		groupRows();
 		changed = false;
+	}
+
+	// The groups' tiles (library.h): the shelves put in the order the row shows them, the row's first. On the home row
+	// a group with two or more of its systems here has one tile, where the first of them was (a favourite system's
+	// place too), and its systems go after the row; one with a single system shows that system as before, one with
+	// none nothing. Inside a group, its systems are the row and everything else goes after it. Hidden systems (Shown
+	// systems, Parental controls) aren't shelves at all, so they count for nothing. The collections' sysOf and the
+	// shelf in use follow their shelves to their new places.
+	void Library::groupRows()
+	{
+		const int n = (int)shelves.size();
+		rows = n;
+		std::map<std::string, int> count;
+		for (auto& s : shelves)
+			if (!s.favorites && !s.def.group.empty() && !loose.count(s.def.group)) count[s.def.group]++;
+		auto many = [&](const std::string& g) { auto it = count.find(g); return it != count.end() && it->second >= 2; };
+		auto tiled = [&](const Shelf& s) { return !s.favorites && many(s.def.group); };
+		if (!inGroup.empty() && !many(inGroup)) inGroup.clear();	// (its systems gone meanwhile, or the setting off)
+		if (inGroup.empty() && std::none_of(shelves.begin(), shelves.end(), tiled)) return;
+		// the new order, by old place; a group's tile as -1 - (its number in tiles)
+		std::vector<int> row, rest;
+		std::vector<std::string> tiles;
+		for (int i = 0; i < n; i++)
+		{
+			const Shelf& s = shelves[i];
+			if (!inGroup.empty()) { (tiled(s) && s.def.group == inGroup ? row : rest).push_back(i); continue; }
+			if (!tiled(s)) { row.push_back(i); continue; }
+			if (std::find(tiles.begin(), tiles.end(), s.def.group) == tiles.end())
+			{
+				tiles.push_back(s.def.group);
+				row.push_back(-(int)tiles.size());
+			}
+			rest.push_back(i);
+		}
+		std::vector<int> to(n, -1);
+		std::vector<Shelf> out;
+		out.reserve(row.size() + rest.size());
+		for (auto* part : { &row, &rest })
+			for (int k : *part)
+			{
+				if (k >= 0) { to[k] = (int)out.size(); out.push_back(std::move(shelves[k])); continue; }
+				Shelf t;
+				t.favorites = true;	// (copies with sysOf, as the collections: sourceOf and systemOf find their systems)
+				t.group = t.def.id = tiles[-k - 1];
+				out.push_back(t);
+			}
+		for (auto& s : out)
+			if (s.favorites) for (int& k : s.sysOf) k = to[k];
+		// each tile: its name and look from the system whose id is the group's (Arcade), the makers of its systems, and
+		// their games, in the row's order
+		for (auto& t : out)
+		{
+			if (t.group.empty()) continue;
+			t.def.name = t.group;
+			for (auto& d : defs) if (d.id == t.group && !d.name.empty()) t.def.name = d.name;
+			std::vector<std::string> makers;
+			for (int j = 0; j < (int)out.size(); j++)
+			{
+				const Shelf& s = out[j];
+				if (s.favorites || s.def.group != t.group) continue;
+				std::string mk = !s.def.maker.empty() ? s.def.maker : lookOf(s.def.id).maker;
+				if (!mk.empty() && std::find(makers.begin(), makers.end(), mk) == makers.end()) makers.push_back(mk);
+				for (auto& g : s.games) { t.games.push_back(g); t.sysOf.push_back(j); }
+			}
+			for (auto& mk : makers) t.def.maker += (t.def.maker.empty() ? "" : ", ") + mk;
+		}
+		shelves = std::move(out);
+		rows = (int)row.size();
+		lib = lib >= 0 && lib < n && to[lib] >= 0 ? to[lib] : 0;
+	}
+
+	int Library::enterGroup(int sys, bool onLast)
+	{
+		if (!isGroupTile(sys)) return -1;
+		const Shelf& t = shelves[sys];
+		std::string want = groupAt[t.group];
+		int last = onLast ? resumeIndex(t) : -1;
+		if (last >= 0) want = shelves[t.sysOf[last]].def.id;
+		tileAt = sys;
+		inGroup = t.group;
+		arrange();
+		int at = 0;
+		for (int i = 0; i < rows; i++)
+			if (!shelves[i].favorites && shelves[i].def.id == want) at = i;
+		lib = at;
+		return at;
+	}
+
+	int Library::leaveGroup(int at)
+	{
+		if (inGroup.empty()) return -1;
+		const std::string g = inGroup;
+		if (at >= 0 && at < rows) groupAt[g] = shelves[at].def.id;
+		inGroup.clear();
+		arrange();
+		for (int i = 0; i < rows; i++)
+			if (shelves[i].group == g) return i;
+		return std::max(0, std::min(tileAt, rows - 1));	// (its systems gone meanwhile)
+	}
+
+	int Library::reveal(int s)
+	{
+		if (s < 0 || s >= (int)shelves.size() || shelves[s].favorites) return -1;
+		if (s < rows) return s;
+		const std::string id = shelves[s].def.id;
+		auto find = [&](int upto) { for (int i = 0; i < upto; i++) if (!shelves[i].favorites && shelves[i].def.id == id) return i; return -1; };
+		moved = true;
+		// the home row; and if it's one of a group's systems there, that group's row
+		inGroup.clear();
+		arrange();
+		int at = find(rows);
+		if (at >= 0) return at;
+		int all = find((int)shelves.size());
+		if (all < 0) return -1;
+		const std::string g = shelves[all].def.group;
+		for (int i = 0; i < rows; i++)
+			if (shelves[i].group == g) tileAt = i;
+		inGroup = g;
+		arrange();
+		return find(rows);
 	}
 
 	Game* Library::sourceOf(int shelf, int game, int* sys)
@@ -1086,9 +1229,9 @@ namespace banana
 		int sys = lib;
 		Game* g = sourceOf(lib, game, &sys);
 		if (!g) return;
-		const std::string sysId = systemOf(game).id;	// (an app on the Apps tile: its own system's)
-		if (!countApps && playtimeApp(sysId, g->rel)) return;	// (#348: nothing written, not even the last play)
-		Stat& st = stats[sysId + "/" + g->rel];
+		const std::string sid = systemOf(game).id;
+		if (!countApps && playtimeApp(sid, g->rel)) return;	// (#348: nothing written, not even the last play)
+		Stat& st = stats[sid + "/" + g->rel];
 		if (seconds >= 5)	// a start that failed straight away isn't a play
 		{
 			st.plays++;
@@ -1117,7 +1260,13 @@ namespace banana
 		Look look = lookOf(d.id);
 		if (look.hasAccent) return look.accent;
 		auto mk = looks.find("@" + lower(!d.maker.empty() ? d.maker : look.maker));
-		return mk != looks.end() ? mk->second.accent : rnds::Color::hex(0x3d8ec4);
+		if (mk != looks.end()) return mk->second.accent;
+		if (!d.group.empty())
+		{
+			auto m2 = looks.find("@" + lower(look.maker));	// (a group's maker line is its systems' makers)
+			if (m2 != looks.end()) return m2->second.accent;
+		}
+		return rnds::Color::hex(0x3d8ec4);
 	}
 
 	rnds::SysInfo Library::system(int i)
@@ -1125,12 +1274,17 @@ namespace banana
 		rnds::SysInfo r;
 		if (i < 0 || i >= (int)shelves.size()) return r;
 		const Shelf& s = shelves[i];
-		Look look = lookOf(s.def.id);
-		r.id = s.def.id;
+		// a group's tile looks like the system its id names (Arcade's icon and colour, the theme's own icon for it);
+		// a group named after none of its systems, like its first one
+		std::string lookId = s.def.id;
+		if (!s.group.empty() && !looks.count(lower(lookId)) && themedIcon(lookId, "").empty())
+			for (auto& o : shelves) if (!o.favorites && o.def.group == s.group) { lookId = o.def.id; break; }
+		Look look = lookOf(lookId);
+		r.id = lookId;
 		r.name = s.def.name.empty() ? s.def.id : s.def.name;
 		r.maker = !s.def.maker.empty() ? s.def.maker : look.maker;
 		r.accent = accentOf(s.def);
-		r.icon = themedIcon(s.def.id, look.icon);	// a user theme's own icon for the system (theme.h)
+		r.icon = themedIcon(lookId, look.icon);	// a user theme's own icon for the system (theme.h)
 		r.app = look.app;
 		r.apps = s.apps;
 		r.games = (int)s.games.size();
@@ -1207,7 +1361,7 @@ namespace banana
 		if (storeApp && !g.box.empty()) r.icon = g.box;
 		// an app on the Apps tile with an icon from the theme (the Glass themes' reader): that icon as its picture, over
 		// the one the app brings (eReaderDS's icon.png), so the tile keeps the theme's look
-		if (lib < (int)shelves.size() && shelves[lib].apps && !r.tool && !storeApp && rnds::themeFiles.icons.count(systemOf(i).id))
+		if (lib < (int)shelves.size() && shelves[lib].apps && !r.tool && !storeApp && !themedIcon(systemOf(i).id, "").empty())
 		{
 			r.cart.clear(); r.label.clear(); r.marquee.clear();
 			r.box = r.icon;
@@ -1248,7 +1402,7 @@ namespace banana
 		time_t now = clockNow();
 		struct tm t;
 		localtime_r(&now, &t);
-		return lang::date(dateFormat, t);
+		return lang::date(dateFormat, t);	// (Settings > Look & sound > Date)
 	}
 
 	// (BOOTTIME: it counts the time asleep, so the first look after a wake reads /sys again)
@@ -1380,6 +1534,9 @@ namespace banana
 	int Library::resumeGame(int sys)
 	{
 		if (sys < 0 || sys >= (int)shelves.size()) return -1;
+		// a group's tile: nothing started from it; the menu opens its row on the system of its last game and resumes
+		// there (main.cpp), so the game ends back in that system's list, as from its own tile
+		if (isGroupTile(sys)) { groupResume = sys; return -1; }
 		lib = sys;
 		return resumeIndex(shelves[sys]);
 	}

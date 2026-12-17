@@ -315,6 +315,7 @@ namespace banana
 		std::string langHelp;	// (the Language row's help: who translated each)
 		std::string coreSig;	// the RetroArch cores installed when the rows were made (coreSignature)
 		int sel = 0, top = 0, armed = -1;			// armed: an action waiting for its second A
+		std::map<std::string, std::pair<int, int>> returnTo;	// a subpage's row key -> its parent row's sel and top
 		// the groups (the items' sections, in order): Settings opens on a grid of them, as the in-game menu's main page;
 		// A opens one's list, B goes back to the grid
 		std::vector<std::string> groups;
@@ -340,7 +341,9 @@ namespace banana
 		bool listDraggable() const;		// the settings list in view, nothing over it (a question, the language list)
 		float barTop(float cy) const;		// the first row in view for a finger at cy on the scrollbar
 		Result endListDrag();
-		std::string wifiInfo, ip;
+		std::string about, wifiInfo, ip;
+		// System > About's facts, a label and its value each, for the top screen while the row is on (refreshInfo)
+		std::vector<std::pair<std::string, std::string>> aboutFacts;
 
 		// the Wi-Fi pages: the networks around, and the keyboard for a password (settings-wifi.cpp)
 		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, PIN, KIDGAMES, TOGETHER, SPEAKEREQ, SAVES, HOMESRV, ACHIEVEMENTS, TEXT, SWITCHER, MOTION } page = LIST;

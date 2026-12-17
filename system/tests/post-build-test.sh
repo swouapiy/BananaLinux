@@ -45,5 +45,29 @@ sh buildroot/board/rgds/post-build.sh "$R2" rgds
 check "$([ -e "$R2/etc/banana/build" ] && echo left)" "" "a fresh target gets no stamp either"
 check "$(cat "$R2/etc/banana/board")" rgds "and is still set up"
 
+echo "post-build: a launcher that lost its executable bit fails the build"
+# The menu runs a system's run line as it is (sh -c), so a launcher without its bit ends every game of that system
+# at once, with status 126 and nothing on screen (0.8.0 Beta: run-easy, so every PSP and Dreamcast game). The build
+# says so before the image and the update package are made from the tree.
+R3=$T/nobit
+target nobit
+mkdir -p "$R3/usr/libexec/banana"
+printf '#!/bin/sh\necho hi\n' > "$R3/usr/libexec/banana/run-x"
+out=$(sh buildroot/board/rgds/post-build.sh "$R3" rgds 2>&1); rc=$?
+check "$rc" "1" "a program under usr/libexec/banana without its executable bit fails the build"
+check "$(printf '%s' "$out" | grep -c 'usr/libexec/banana/run-x')" "1" "...and the build names it"
+chmod +x "$R3/usr/libexec/banana/run-x"
+out=$(sh buildroot/board/rgds/post-build.sh "$R3" rgds 2>&1); rc=$?
+check "$rc" "0" "with its bit the same target builds"
+# a helper that is only sourced (one-panel, kv-env, nds-unpack, save-put.sh) needs none
+R4=$T/sourced
+target sourced
+mkdir -p "$R4/usr/libexec/banana"
+printf '#!/bin/sh\necho hi\n' > "$R4/usr/libexec/banana/helper"
+printf '#!/bin/sh\n. /usr/libexec/banana/helper\n' > "$R4/usr/libexec/banana/run-y"
+chmod +x "$R4/usr/libexec/banana/run-y"
+out=$(sh buildroot/board/rgds/post-build.sh "$R4" rgds 2>&1); rc=$?
+check "$rc" "0" "a helper that is only sourced needs no bit"
+
 echo "post-build-test: $passed passed, $failed failed"
 [ $failed = 0 ]

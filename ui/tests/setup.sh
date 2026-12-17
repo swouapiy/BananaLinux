@@ -46,6 +46,10 @@ grep -q '^timezone = [^U]' "$SFX/data/settings.conf" || { echo "FAIL $size: the 
 grep -q 'POST /dorequest.php good' "$SFX/port.log" || { echo "FAIL $size: the login wasn't checked with the site"; fail=1; }
 if grep -q 'right' "$SFX/port.log"; then echo "FAIL $size: a password in the stand-in's log"; fail=1; fi
 
+# the flow's box art fetch was started with the scraper stand-in (/bin/true, which writes no status): the "running"
+# line it left would be the update's art slide's (Next while a fetch runs, not Fetch art for new games)
+rm -f "$SFX/run/scrape.status"
+
 # an update from 0.4.x (the owner, 2026-10-27): its setup-done is the old setup's ("done"), so 0.5.0's runs once; each
 # slide starts from what the card has (Wi-Fi tested at once, the RA login checked at once, the art counted) and A
 # straight through keeps all of it
@@ -97,8 +101,8 @@ st_check touch "setupstate: slide=name"
 st_run again "home nds; setupagain; press b; setupstate; setupagain; press start; press start; press start; press start; press start; press start; press a; setupstate"
 st_check again "setupstate: closed page=0 open=1"
 st_not again "setup finished"
-# the language picked on the first slide (from the list: right opens it, down to fi (es, then fi), A takes it; up to Next): saved, the menu starts again (LANGUAGE), on the Wi-Fi slide (setup-step)
-st_run lang "home nds; setup; press right; shot st-langlist; press down; press down; press a; press up; press a"
+# the language picked on the first slide (from the list: right opens it, down to fi (de, es, then fi), A takes it; up to Next): saved, the menu starts again (LANGUAGE), on the Wi-Fi slide (setup-step)
+st_run lang "home nds; setup; press right; shot st-langlist; press down; press down; press down; press a; press up; press a"
 st_check lang "press a: settings result 9"
 grep -q '^language = fi' "$SFX/data/settings.conf" || { echo "FAIL $size: the setup's language wasn't saved"; fail=1; }
 [ "$(cat "$SFX/data/setup-step" 2>/dev/null)" = "wifi boot" ] || { echo "FAIL $size: setup-step after the language: $(cat "$SFX/data/setup-step" 2>/dev/null)"; fail=1; }

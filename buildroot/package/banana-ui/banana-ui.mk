@@ -12,10 +12,14 @@ BANANA_UI_LICENSE_FILES = ../LICENSE
 BANANA_UI_DEPENDENCIES = freetype libdrm alsa-lib zlib host-pkgconf libcurl openssl libssh2 libsmb2
 
 define BANANA_UI_BUILD_CMDS
+	# remove any host-built binaries copied by rsync without forcing a full -B recompile of target objects
+	# (objects live under obj/<compiler>/, so host and target objects never collide)
+	rm -f $(@D)/banana-ui $(@D)/banana-scrape $(@D)/banana-sync $(@D)/banana-bshare $(@D)/banana-fetch \
+		$(@D)/banana-leaseshim.so $(@D)/libasound_module_pcm_banana_eq.so
 	# (CC too: banana-ui links rcheevos' rhash, C built with CC - the host's cc otherwise)
-	$(TARGET_MAKE_ENV) $(MAKE) -B -C $(@D) CXX="$(TARGET_CXX)" CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)" PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" \
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) CXX="$(TARGET_CXX)" CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)" PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" \
 		CXXFLAGS="$(TARGET_CXXFLAGS) -O2" LDFLAGS="$(TARGET_LDFLAGS)" banana-ui banana-scrape banana-sync banana-bshare banana-together banana-fetch
-	$(TARGET_MAKE_ENV) $(MAKE) -B -C $(@D) CC="$(TARGET_CC)" PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" CFLAGS="$(TARGET_CFLAGS)" \
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) CC="$(TARGET_CC)" PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" CFLAGS="$(TARGET_CFLAGS)" \
 		LDFLAGS="$(TARGET_LDFLAGS)" banana-leaseshim.so libasound_module_pcm_banana_eq.so
 	# Activity (store/apps/activity, #213): built here from its source, not the prebuilt binary beside it
 	$(TARGET_CXX) $(TARGET_CXXFLAGS) -O2 -std=c++17 $(TARGET_LDFLAGS) -o $(@D)/banana-activity \

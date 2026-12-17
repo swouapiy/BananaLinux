@@ -16,6 +16,7 @@
 // bshare_receive says (read at each request): off (refused), ask (the menu asks), auto (saved at once, LocalSend's
 // "Quick Save"). The name shown is the DS's (Settings > Nintendo DS > DS name), else the model. The handheld announces itself over plain HTTP: LocalSend's apps talk to it in it;
 // it talks HTTPS to theirs (self-signed certificates, as LocalSend's own apps accept them).
+#include "board.h"
 #include "json.h"
 #include <algorithm>
 #include <arpa/inet.h>
@@ -243,8 +244,7 @@ namespace
 	Me me()
 	{
 		Me m;
-		std::string board = readFile("/etc/banana/board");
-		while (!board.empty() && (board.back() == '\n' || board.back() == ' ')) board.pop_back();
+		std::string board = banana::detectBoard();
 		m.model = board == "rgds" ? "RG DS" : "RG DS Plus";
 		m.alias = m.model;	// (the DS's name instead, read each time: dsName)
 		// the same fingerprint from one start to the next (LocalSend's apps know a device by it): the certificate's

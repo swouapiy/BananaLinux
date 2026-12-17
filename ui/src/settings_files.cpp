@@ -1139,7 +1139,12 @@ namespace banana
 		// the buttons, drawn and tapped from this one list: B on the left (and the page's others after it), A on the right
 		std::vector<Settings::Chip> chips(const std::vector<Row>& r)
 		{
-			if (pending) return jobShown ? std::vector<Settings::Chip>{ { Key::Y, "Y", armed == J_ITEM ? "Stop!" : "Stop" } } : std::vector<Settings::Chip>();
+			if (pending)
+			{
+				std::vector<Settings::Chip> cs;
+				if (jobShown) cs.push_back({ Key::Y, "Y", armed == J_ITEM ? "Stop!" : "Stop" });
+				return cs;
+			}
 			const Row* cur = sel[sub] < (int)r.size() ? &r[sel[sub]] : nullptr;
 			const files::Card* c = cardOf(dir);
 			bool atRoot = dir.empty() || !c || dir == c->root;

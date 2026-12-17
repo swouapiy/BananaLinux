@@ -532,6 +532,7 @@ static void recordPlay(Host& lib, const std::string& data, int game, long secs, 
 // isn't a place anyone went to (#228: quitting Activity landed there)
 template <class H, class U> static void backFromGame(H& lib, U& ui, int game)
 {
+	if (lib.takeRowMoved()) ui.dataChanged();	// (a game inside a group's tile started by its path: that group's row)
 	const int sys = lib.currentShelf();
 	if (sys >= 0 && sys < lib.systemCount() && lib.system(sys).app) ui.setHome(sys);
 	else ui.setLibrary(sys, game);
@@ -550,6 +551,37 @@ template <class U> static bool rearrange(Host& lib, U& ui)
 		if (lib.shelf(i).def.id == id) to = i;
 	ui.dataChanged();
 	ui.setHome(to);
+	return true;
+}
+
+// A group's tile (Arcade: systems.conf's group =, library.h) never shows a list of its own: opened (A, a tap, a
+// layout theme's "open") the row shows its systems instead; X (Resume, its chip) opens that row on the system of the
+// tile's last game and resumes it there, so the game ends back in that system's list as it would from its own tile.
+// Called after each press and touch; true when it opened one
+template <class U> static bool openGroup(Host& lib, U& ui)
+{
+	int sys = lib.takeGroupResume();
+	const bool resume = sys >= 0;
+	if (!resume && ui.view() == rnds::UI::LIBRARY && lib.isGroupTile(lib.currentShelf())) sys = lib.currentShelf();
+	if (sys < 0) return false;
+	const int at = lib.enterGroup(sys, resume);
+	if (at < 0) return false;
+	ui.dataChanged();
+	ui.setHome(at);
+	logf("group %s: %d systems, on %s", lib.openGroup().c_str(), lib.systemCount(), lib.shelf(at).def.id.c_str());
+	if (resume) ui.press(rnds::UI::X);
+	return true;
+}
+
+// B on a group's row: the home row again, on the group's tile
+template <class U> static bool closeGroup(Host& lib, U& ui)
+{
+	if (lib.openGroup().empty() || ui.view() != rnds::UI::HOME) return false;
+	const std::string g = lib.openGroup();
+	const int at = lib.leaveGroup(ui.systemIndex());
+	ui.dataChanged();
+	ui.setHome(at);
+	logf("group %s closed: the home row, tile %d", g.c_str(), at);
 	return true;
 }
 
@@ -1201,9 +1233,9 @@ struct Netplay { std::string mode, addr, core; };
 
 static bool launchPath(Host& lib, const std::string& want)
 {
-	for (int s = 0; s < lib.systemCount(); s++)
+	for (int s = 0; s < lib.shelfCount(); s++)
 		for (int i = 0; i < (int)lib.shelf(s).games.size(); i++)
-			if (lib.shelf(s).games[i].path == want && !lib.shelf(s).favorites) { lib.openLibrary(s); lib.launch(i); return true; }
+			if (lib.shelf(s).games[i].path == want && !lib.shelf(s).favorites) { lib.openLibrary(lib.reveal(s)); lib.launch(i); return true; }	// (a system inside a group's tile: the group's row)
 	// (an app Shown systems keeps off the row: Open RetroArch with RetroArch never shown)
 	return lib.launchOffRow(want);
 }
@@ -1211,7 +1243,7 @@ static bool launchPath(Host& lib, const std::string& want)
 // a game's title in the library by its path (its file's name, without the extension, when it isn't there)
 static std::string gameTitle(Host& lib, const std::string& path)
 {
-	for (int s = 0; s < lib.systemCount(); s++)
+	for (int s = 0; s < lib.shelfCount(); s++)
 		for (auto& g : lib.shelf(s).games)
 			if (g.path == path && !g.title.empty()) return g.title;
 	std::string n = path.substr(path.find_last_of('/') + 1);
@@ -1376,7 +1408,7 @@ template <class U> static void afterDelete(Host& lib, U& ui, const std::vector<s
 static std::pair<int, int> artCount(Host& lib)
 {
 	std::set<std::string> all, have;
-	for (int i = 0; i < lib.systemCount(); i++)
+	for (int i = 0; i < lib.shelfCount(); i++)
 		for (auto& g : lib.shelf(i).games) { all.insert(g.path); if (!g.box.empty()) have.insert(g.path); }
 	return { (int)have.size(), (int)all.size() };
 }
@@ -1644,7 +1676,14 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		{
 			std::string sys; int s = 0, g = 0; cs >> sys >> g;
 			if (!sys.empty() && isdigit((unsigned char)sys[0])) s = atoi(sys.c_str());
-			else { s = -1; for (int i = 0; i < lib.systemCount(); i++) if (lib.shelf(i).def.id == sys) s = i; }
+			else
+			{
+				// (a system inside a group's tile: that group's row first)
+				s = -1;
+				for (int i = 0; i < lib.shelfCount(); i++) if (lib.shelf(i).def.id == sys && !lib.shelf(i).favorites) s = i;
+				if (s < 0) for (int i = 0; i < lib.shelfCount(); i++) if (lib.shelf(i).def.id == sys) s = i;	// a collection (Favorites)
+				if (s >= lib.systemCount()) { s = lib.reveal(s); lib.takeRowMoved(); ui.dataChanged(); }
+			}
 			if (s < 0 || s >= lib.systemCount()) { logf("lib %s: not on the shelf", sys.c_str()); return 2; }
 			lib.openLibrary(s); ui.setLibrary(s, g);
 		}
@@ -1653,7 +1692,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			// games <system id>: that system's entries as the card has them ("@sd2/" before the second card's)
 			std::string id, all; cs >> id;
 			int at = -1;
-			for (int i = 0; i < lib.systemCount(); i++) if (lib.shelf(i).def.id == id) at = i;
+			for (int i = 0; i < lib.shelfCount(); i++) if (lib.shelf(i).def.id == id && !lib.shelf(i).favorites) at = i;
 			if (at >= 0) for (auto& g : lib.shelf(at).games) all += " [" + g.rel + "]";
 			logf("games %s:%s", id.c_str(), at < 0 ? " not on the shelf" : all.c_str());
 		}
@@ -1714,6 +1753,13 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			std::ifstream f("/proc/self/status");
 			std::string l;
 			while (std::getline(f, l)) if (l.compare(0, 6, "VmRSS:") == 0) logf("rss %s", l.c_str() + 6 + strspn(l.c_str() + 6, " \t"));
+		}
+		// followart: the menu's loop with Settings closed, as the handheld runs it - the box art fetch followed, and
+		// the library read again when it is done (the device logs the same line there)
+		else if (op == "followart")
+		{
+			settings.followArt(now);
+			if (settings.takeLibraryChanged()) logf("box art: done, the library again");
 		}
 		// wifi online|coming|none: what wlan0 says from now on, as the sync before a game reads it
 		else if (op == "wifi")
@@ -1912,7 +1958,9 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				continue;
 			}
 			if (!uiButton(it->second, btn)) { logf("unknown button %s", b.c_str()); return 2; }
-			bool used = ui.press(btn);
+			bool used = btn == rnds::UI::B && closeGroup(lib, ui);
+			if (!used) used = ui.press(btn);
+			if (openGroup(lib, ui)) used = true;
 			recordView(ui, lib);
 			logf("press %s: %s, view %d sys %d game %d", b.c_str(), used ? "used" : "unused", (int)ui.view(), ui.systemIndex(), ui.gameIndex());
 		}
@@ -2890,7 +2938,7 @@ static void welcomeToMenu(Display& disp, SoftBackend& be, Menu& ui, Settings& sv
 }
 
 // The shutdown: the menu (whatever is on the panels) closes through the iris, opens on the boot animation's last
-// frame, and the animation plays backwards to black (Splash::drawOutro). ~1.9 s: rcK gives the menu 3 s to go.
+// frame, and the animation plays backwards to black (Splash::drawOutro). ~1.9 s: rcK gives the menu up to 6 s to go.
 static void playOutro(Display& disp, SoftBackend& be, const Options& o, const std::string& variant, Sound& sound)
 {
 	Splash sp;
@@ -3223,13 +3271,14 @@ int main(int argc, char** argv)
 	SoftBackend be(disp.width(), disp.height());
 	logf("panels %dx%d%s", disp.width(), disp.height(), disp.masterAtOpen ? "" : " (the display's master still held by another program: taken at the first frame)");
 	bootMark("banana-ui: panels open");
-	// the screen colours (Settings > Look & sound > Screen colours): the one colour table, on the screen it corrects
+	// the screen colours (Settings > Look & sound > Screen colours): each screen's own (the one colour table on one)
 	auto applyColors = [&](const char* when)
 	{
 		ScreenColors c = ScreenColors::load(o.data + "/screen-colors.conf");
 		std::string e = disp.setColors(c);
 		if (!e.empty()) logf("screen colours (%s): %s", when, e.c_str());
-		else if (!c.neutral()) logf("screen colours (%s): the %s screen corrected", when, c.screen == 0 ? "top" : "bottom");
+		else if (!c.neutral()) logf("screen colours (%s): %s", when, c.corrected(0) && c.corrected(1) ? "both screens corrected (the top through the table)" :
+			c.corrected(0) ? "the top screen corrected" : "the bottom screen corrected");
 	};
 	applyColors("start");
 	// the speaker EQ (Settings > Look & sound > Speaker EQ): the profile the speakers' ALSA plugin plays, from
@@ -3715,6 +3764,7 @@ int main(int argc, char** argv)
 				else dirty |= ui->touch(ev.screen, ev.x, ev.y, ev.type == InputEvent::TOUCH_DOWN);
 				if (ev.type == InputEvent::TOUCH_UP) k = ui->takeTapKey();
 				const char* s = touchSound(before, sysBefore, gameBefore, ui->view(), ui->systemIndex(), ui->gameIndex());
+				if (openGroup(lib, *ui)) dirty = true;
 				// (a tap on one of the menu's own pages' tiles, Files: its page opens with no cartridge going in, as A's select)
 				int at = ui->systemIndex();
 				if (s && before == rnds::UI::HOME && ui->view() == rnds::UI::LAUNCH && at >= 0 && at < lib.systemCount() && !internalPage(lib.shelf(at).def).empty()) s = "select";
@@ -3779,11 +3829,18 @@ int main(int argc, char** argv)
 		std::lock_guard<std::mutex> l(worker.uiLock);
 		ui->update(now);
 		auto before = ui->view();
+		if (b == rnds::UI::B && closeGroup(lib, *ui))
+		{
+			dirty = true;
+			sound.play("back");
+			return;
+		}
 		if (ui->press(b))
 		{
 			dirty = true;
 			if (const char* s = soundOf(ev.key, before, ui->view())) sound.play(s);
 		}
+		if (openGroup(lib, *ui)) dirty = true;
 		if (fstat.on) logf("press %d: view %d sys %d game %d", (int)ev.key, (int)ui->view(), ui->systemIndex(), ui->gameIndex());
 		if (ev.key == Key::LEFT || ev.key == Key::RIGHT || ev.key == Key::UP || ev.key == Key::DOWN || ev.key == Key::L || ev.key == Key::R)
 		{
@@ -4057,6 +4114,31 @@ int main(int argc, char** argv)
 		if (!gbaDecided)
 			run = pickRun(sd, rom);
 		std::string cmd = replaceAll(replaceAll(run, "%ROM%", shellQuote(rom)), "%SYSTEM%", shellQuote(sd.id));
+		// A run line the menu cannot start: said on screen and in the log, and no game is started. The menu runs the line
+		// as it is (sh -c), so a launcher without its executable bit ends at once with status 126 and the menu simply came
+		// back, with nothing to say why (0.8.0 Beta: run-easy, so every PSP and Dreamcast game).
+		{
+			const std::string prog = run.substr(0, run.find(' '));
+			std::string why;
+			if (!prog.empty() && prog[0] == '/')
+			{
+				struct stat st;
+				if (stat(prog.c_str(), &st) != 0) why = prog + " is missing from this image";
+				else if (!S_ISREG(st.st_mode) || access(prog.c_str(), X_OK) != 0) why = prog + " cannot be started (no executable bit)";
+			}
+			if (!why.empty())
+			{
+				logf("launch refused: %s (%s)", why.c_str(), cmd.c_str());
+				recordEvent("game", "refused: %s", why.c_str());
+				{
+					std::lock_guard<std::mutex> l(worker.uiLock);
+					events.show("The game couldn't start", why, 2, 0xffb340, nowMs());
+				}
+				sound.play("notify");
+				dirty = true;
+				return;
+			}
+		}
 		// Play together: a RetroArch game with a linked handheld is played as two (netplay): joined (Join, applySettings),
 		// or started here, the friend asked to join (START: the system, the file, its size, the core, the title)
 		Netplay np = netplay;
@@ -4318,12 +4400,30 @@ int main(int argc, char** argv)
 		double start = nowMs();
 		// (#338: the time away from it, the lid shut or asleep, comes off the game's time at its end: bananad's count)
 		const double away0 = awayNow();
+		// What the launcher says (its stdout and its stderr) goes to a file of this game's own, and from there into the
+		// menu's log when the game ends, as it always did: a game that ended at once can then say why on screen.
+		const std::string gameLog = o.data + "/logs/game.log";
+		int gameLogFd = ::open(gameLog.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+		if (gameLogFd < 0)
+		{
+			mkdir((o.data + "/logs").c_str(), 0755);
+			gameLogFd = ::open(gameLog.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+		}
+		if (gameLogFd < 0) logf("game log: %s: the launcher's words stay in the menu's log only", strerror(errno));
 		pid_t pid = fork();
 		// The parent lets go of its copy of the lease right away, whether the fork worked or not: the child has its own
 		// through the fd table it inherited, and a fork that failed (pid < 0) would otherwise leak the lease fd, which
 		// nothing else closes on that path.
 		if (pid != 0 && leaseFd >= 0) { ::close(leaseFd); leaseFd = -1; }
-		if (pid < 0) logf("fork failed: %s", strerror(errno));
+		if (pid != 0 && gameLogFd >= 0) { ::close(gameLogFd); gameLogFd = -1; }	// (the child has its own)
+		if (pid < 0)
+		{
+			logf("fork failed: %s", strerror(errno));
+			{
+				std::lock_guard<std::mutex> l(worker.uiLock);
+				events.show("The game couldn't start", std::string("The menu could not start it: ") + strerror(errno), 2, 0xffb340, nowMs());
+			}
+		}
 		if (pid > 0) logf("game start: the menu let go in %.0f ms (the sound device %.0f ms)", start - letGo, soundMs);
 		if (pid == 0)
 		{
@@ -4396,6 +4496,13 @@ int main(int argc, char** argv)
 			{
 				setenv(BOVL_ENV, ndsOverlay.file().c_str(), 1);
 				if (compLink.open()) setenv(BCOMP_ENV, BCOMP_DEFAULT_PATH, 1);
+			}
+			// the launcher's own words to this game's log (the menu's log gets them when the game ends)
+			if (gameLogFd >= 0)
+			{
+				dup2(gameLogFd, 1);
+				dup2(gameLogFd, 2);
+				if (gameLogFd > 2) ::close(gameLogFd);
 			}
 			execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*)nullptr);
 			_exit(127);
@@ -4506,6 +4613,62 @@ int main(int argc, char** argv)
 		long secs = playSeconds(start, nowMs(), away0, away1);
 		nas::pauseRunner(fetchPaths, false);
 		logf("game ended after %ld s (status %d), not counting %.0f s away (the lid shut, asleep)", secs, status, away1 > away0 ? away1 - away0 : 0.0);
+		// what the launcher said: into the menu's log, as it always was, and the file stays until the next game replaces it
+		std::string said;
+		if (gameLogFd >= 0) { ::close(gameLogFd); gameLogFd = -1; }
+		{
+			std::ifstream f(gameLog);
+			std::string ln;
+			while (std::getline(f, ln) && said.size() < 16384) said += ln + "\n";
+		}
+		if (!said.empty())
+		{
+			fprintf(stderr, "banana-ui: what %s's launcher said:\n%s", sd.id.c_str(), said.c_str());
+			fflush(stderr);
+		}
+		// A game that ended at once without playing: say so on screen, with the launcher's own words. The menu came back
+		// with nothing at all before (a launcher that could not start, a missing one, an emulator that refused).
+		if (pid > 0 && secs < 3 && (WIFSIGNALED(status) || (WIFEXITED(status) && WEXITSTATUS(status) != 0)))
+		{
+			std::string why = "It ended at once (status " + std::to_string(WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status)) + ").";
+			std::string firstLine, diagLine, errLine;
+			auto isLauncherInfo = [](const std::string& s) {
+				static const char* const prefixes[] = {
+					"run-retroarch: core ", "run-retroarch: buttons: ", "run-retroarch: screen border ",
+					"run-retroarch: picture size ", "run-retroarch: resuming ", "run-retroarch: state slot ",
+					"run-retroarch: the ", "ra-coreopts: "
+				};
+				for (const char* p : prefixes)
+					if (s.rfind(p, 0) == 0) return true;
+				return false;
+			};
+			for (size_t at = 0; at < said.size(); )
+			{
+				const size_t nl = said.find('\n', at);
+				std::string ln = said.substr(at, nl == std::string::npos ? std::string::npos : nl - at);
+				at = nl == std::string::npos ? said.size() : nl + 1;
+				const size_t b = ln.find_first_not_of(" \t\r");
+				if (b == std::string::npos) continue;
+				std::string t = ln.substr(b, ln.find_last_not_of(" \t\r") - b + 1);
+				if (firstLine.empty()) firstLine = t;
+				if (t.rfind("run-retroarch: error: ", 0) == 0 && t.size() > 22)
+				{
+					errLine = t.substr(22);
+					break;
+				}
+				if (diagLine.empty() && !isLauncherInfo(t)) diagLine = t;
+			}
+			if (!errLine.empty()) why = errLine;
+			else if (!diagLine.empty()) why = diagLine;
+			else if (!firstLine.empty()) why = firstLine;
+			if (why.size() > 120) why = why.substr(0, 117) + "...";
+			logf("the game didn't start: %s", why.c_str());
+			recordEvent("game", "didn't start: %s", why.c_str());
+			{
+				std::lock_guard<std::mutex> l(worker.uiLock);
+				events.show("The game didn't start", why, 2, 0xffb340, nowMs());
+			}
+		}
 		recordEvent("game", "ended after %ld s (status %d)", secs, status);
 		// the game switcher: bananad, closing the game for it (F held), writes its word once the game has gone, a
 		// moment after the game's own end here; up to 3 s for it (its save is done by then: the game has quit)
@@ -4671,7 +4834,11 @@ int main(int argc, char** argv)
 			// box art fetched by itself for new games (artForNewGames): the library again when it's done
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			settingsView.followArt(now);
-			if (settingsView.takeLibraryChanged()) roms.due = now;
+			if (settingsView.takeLibraryChanged())
+			{
+				roms.due = now;
+				logf("box art: done, the library again");
+			}
 		}
 		// for testing over SSH: a game's path written to /run/banana/launch starts it, as A on it in the library would
 		if (!gate.active() && access("/run/banana/launch", F_OK) == 0)
@@ -5054,7 +5221,7 @@ int main(int argc, char** argv)
 	gate.end();	// (a quit while a game waited: no sync left behind)
 	{
 		std::ofstream f(o.data + "/last-system");
-		f << ui->systemIndex() << "\n";
+		f << lib.homePlace(ui->systemIndex()) << "\n";
 	}
 	recordEvent("menu", "quit");
 	bottomIdle.setOwned(false, nowMs());	// the backlight and the marker back as they were
@@ -5063,7 +5230,7 @@ int main(int argc, char** argv)
 		settingsView.closeServers();	// (banana-fetch's session first: its answers wake the loop through the worker's eventfd)
 	}
 	worker.finish();
-	// not straight after a game: a shutdown from it (the power button held) gives rcK's 3 s to its saves instead;
+	// not straight after a game: a shutdown from it (the power button held) gives rcK's 6 s to its saves instead;
 	// not when it turns off from sleep either (bananad's mark): the panels are dark, nobody would see it
 	if (shuttingDown && disp.isOpen() && settings["splash"] != "off" && nowMs() - gameEnded > 2000 &&
 		access("/run/banana/quiet-shutdown", F_OK) != 0)

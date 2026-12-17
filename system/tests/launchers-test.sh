@@ -8,8 +8,24 @@ cd "$(dirname "$0")/../.." || exit 1
 R=$PWD L=$PWD/system/rootfs/usr/libexec/banana NSB=$PWD/system/rootfs/usr/libexec/banana-noswap
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
+# A plain rm first on PATH, for everything the launchers run. A host whose rm is a wrapper (a trash bin that follows
+# HOME and XDG_DATA_HOME) cannot delete what a launcher removes once the launcher exports HOME=/data/home: the wrapper
+# fails to write its trash there and the file stays, and it also takes a symlink a launcher left alone. That reads as a
+# launcher that left its installer or a stale swapfile behind, which no launcher does; what is tested is the
+# launcher's own rm call, not the host's rm. (The handheld's rm is BusyBox's; CI's is coreutils'.)
+for d in /bin /usr/bin /usr/local/bin; do
+    [ -x "$d/rm" ] && { PLAIN_RM=$d/rm; break; }
+done
+if [ -n "${PLAIN_RM:-}" ]; then
+    mkdir -p "$T/plainbin"
+    printf '#!/bin/sh\nexec %s "$@"\n' "$PLAIN_RM" > "$T/plainbin/rm"
+    chmod +x "$T/plainbin/rm"
+    PATH="$T/plainbin:$PATH"; export PATH
+fi
 passed=0 failed=0
 check() { if [ "$1" = "$2" ]; then passed=$((passed + 1)); echo "  ok: $3"; else failed=$((failed + 1)); echo "  FAIL: $3 (got '$1', want '$2')"; fi; }
+# a sleep program for the stand-ins: this bash has a sleep builtin, which command -v names instead of a file
+sleepbin() { local s; s=$(command -v sleep); case $s in /*) echo "$s";; *) for d in /usr/bin /bin; do [ -x "$d/sleep" ] && { echo "$d/sleep"; return; }; done;; esac; }
 # fn <file> <name>...: those shell functions out of a launcher, defined here
 fn() { f=$1; shift; for n; do eval "$(sed -n "/^$n() {/,/^}/p" "$f")"; done; }
 
@@ -933,6 +949,75 @@ printf 'vice_drive_sound_emulation = "100%%"\nvice_autoloadwarp = "tape"\n' > "$
 c64_vice_defaults "$O" "$V"
 check "$(tr '\n' '|' < "$O")" 'vice_drive_sound_emulation = "100%"|vice_autoloadwarp = "tape"|' "repeat migration leaves later option changes alone"
 test -f "$V" || fail "C64 VICE defaults marker written"
+
+echo "run-retroarch: what a game cut short after RetroArch saved its settings left in retroarch.cfg is put back"
+# run-retroarch whole, its paths on a made-up card, the helpers it runs as stand-ins; retroarch a stand-in that notes
+# the save folder and state slot it runs with, saves its settings on exit as config_save_on_exit does (the appended
+# lines into retroarch.cfg; RA_SET: a line changed in the game), and with RA_CUT kills the launcher before it can put
+# anything back (the shutdown's wait up, the power gone)
+RR=$T/rr; mkdir -p "$RR/data/banana" "$RR/data/roms/gba" "$RR/data/roms/snes" "$RR/run/banana" "$RR/lx" "$RR/lr" "$RR/etc" "$RR/bin"
+cp "$R/system/rootfs/etc/banana/settings.conf" "$R/system/rootfs/etc/banana/retroarch.cfg" "$RR/etc/"
+: > "$RR/lr/gpsp_libretro.so"; : > "$RR/lr/snes9x_libretro.so"; : > "$RR/data/roms/gba/Zelda.gba"; : > "$RR/data/roms/snes/Mario.sfc"
+echo 'ra_frontend = retroarch' > "$RR/data/banana/settings.conf"
+for s in ra-secrets saves-flat gba-seed ra-coreopts board; do printf '#!/bin/sh\nexit 0\n' > "$RR/lx/$s"; done
+printf '#!/bin/sh\necho "${2:-off}"\n' > "$RR/lx/shader-look"
+printf 'one_panel_dark() { :; }\none_panel_restore() { :; }\n' > "$RR/lx/one-panel"
+cat > "$RR/bin/retroarch" <<'EOF'
+#!/bin/sh
+while [ $# -gt 0 ]; do case $1 in --config) C=$2; shift ;; --appendconfig) A=$2; shift ;; esac; shift; done
+all() { cat "$C"; echo "$A" | tr '|' '\n' | while read -r f; do [ -f "$f" ] && cat "$f"; done; }
+v() { all | sed -n "s/^$1 = \"\(.*\)\"/\1/p" | tail -n 1; }
+echo "$(v savefile_directory) $(v state_slot)" > "$RA_SEEN"
+{ all; printf '%s' "$RA_SET"; } | awk -F' = ' 'NF > 1 { if (!($1 in v)) k[n++] = $1; v[$1] = $0 } END { for (i = 0; i < n; i++) print v[k[i]] }' > "$C.ra" && mv "$C.ra" "$C"
+# the cut: rr kills the launcher on this marker, as a shutdown's KILL does, while the sleep keeps this process alive
+# (never a pid guessed here: $PPID is the caller's shell when a shell in between execs)
+[ -n "$RA_CUT" ] && { : > "$RA_CUT_MARK"; sleep 1; }
+exit 0
+EOF
+chmod +x "$RR/lx/"* "$RR/bin/retroarch"
+sed -e "s|/data/|$RR/data/|g" -e "s|/run/banana|$RR/run/banana|g" -e "s|/usr/libexec/banana|$RR/lx|g" \
+    -e "s|/usr/lib/libretro|$RR/lr|g" -e "s|/etc/banana|$RR/etc|g" "$L/run-retroarch" > "$RR/run-retroarch"
+# rr <system> <core> <rom>: one game as banana-ui starts it (no game panel); prints the save folder and slot it ran with.
+# With RA_CUT the stand-in retroarch leaves a marker and the launcher, the pid this shell started, is killed before it
+# can put anything back
+rr() { rm -f "$RR/seen" "$RR/cut"
+    BANANA_SYSTEM=$1 BANANA_ROM=$RR/data/roms/$1/$3 RA_SEEN=$RR/seen RA_CUT_MARK=$RR/cut PATH="$RR/bin:$PATH" \
+        sh "$RR/run-retroarch" "$2" "$RR/data/roms/$1/$3" >/dev/null 2>&1 &
+    rlp=$!
+    if [ -n "$RA_CUT" ]; then
+        ( while [ ! -e "$RR/cut" ]; do sleep 0.05; done; kill -KILL $rlp 2>/dev/null ) & rkw=$!
+    fi
+    wait $rlp
+    if [ -n "$rkw" ]; then kill $rkw 2>/dev/null; wait $rkw 2>/dev/null; rkw=; fi
+    sed "s|$RR||g" "$RR/seen" 2>/dev/null; }
+rcfg() { sed -n "s/^$1 = \"\(.*\)\"/\1/p" "$RR/data/retroarch/retroarch.cfg" | tail -n 1 | sed "s|$RR||g"; }
+rr snes snes9x Mario.sfc >/dev/null
+check "$(rr gba gpsp Zelda.gba | cut -d' ' -f1) $(rcfg savefile_directory)" "/data/saves/gba /data/saves" "a GBA game: saves/gba while it runs, saves/ back after"
+RA_CUT=1 rr gba gpsp Zelda.gba >/dev/null
+check "$(rcfg savefile_directory)" "/data/saves/gba" "(a GBA game cut short leaves saves/gba in retroarch.cfg)"
+check "$(rr snes snes9x Mario.sfc | cut -d' ' -f1) $(rcfg savefile_directory)" "/data/saves /data/saves" "the next game, another system's: its saves in saves/ again"
+rr gba gpsp Zelda.gba >/dev/null
+check "$(rr snes snes9x Mario.sfc | cut -d' ' -f1)" "/data/saves" "... and after the next GBA game too (it put back saves/, not saves/gba)"
+check "$(ls -A "$RR/data/retroarch" | grep -c 'savefile')" "0" "nothing kept after a whole run"
+sed -i '/^savefile_directory = /d' "$RR/data/retroarch/retroarch.cfg"; echo "savefile_directory = \"$RR/data/mine\"" >> "$RR/data/retroarch/retroarch.cfg"
+RA_CUT=1 rr gba gpsp Zelda.gba >/dev/null
+check "$(rr snes snes9x Mario.sfc | cut -d' ' -f1)" "/data/mine" "a save folder of the user's own is the one put back"
+sed -i '/^savefile_directory = /d' "$RR/data/retroarch/retroarch.cfg"; echo "savefile_directory = \"$RR/data/saves/gba\"" >> "$RR/data/retroarch/retroarch.cfg"
+check "$(rr snes snes9x Mario.sfc | cut -d' ' -f1)" "/data/saves" "a card cut short before this (saves/gba, nothing kept): saves/ back"
+# Power off after sleeping: bananad turns RetroArch's slot down to -1 (its automatic one) to save the resume state
+sed -i '/^state_slot = /d' "$RR/data/retroarch/retroarch.cfg"; echo 'state_slot = "3"' >> "$RR/data/retroarch/retroarch.cfg"
+rr snes snes9x Mario.sfc >/dev/null
+RA_SET='state_slot = "-1"' rr snes snes9x Mario.sfc >/dev/null
+check "$(rcfg state_slot)" "3" "the automatic slot of bananad's save: the slot 3 from before back after a whole run"
+RA_SET='state_slot = "-1"' RA_CUT=1 rr snes snes9x Mario.sfc >/dev/null
+check "$(rcfg state_slot)" "-1" "(a run cut short after that save leaves -1 in retroarch.cfg)"
+check "$(rr snes snes9x Mario.sfc | cut -d' ' -f2) $(rcfg state_slot)" "3 3" "the next game runs with slot 3 again, and keeps it"
+RA_SET='state_slot = "5"' rr snes snes9x Mario.sfc >/dev/null
+rr snes snes9x Mario.sfc >/dev/null
+RA_SET='state_slot = "-1"' RA_CUT=1 rr snes snes9x Mario.sfc >/dev/null
+check "$(rr snes snes9x Mario.sfc | cut -d' ' -f2)" "5" "a slot picked in RetroArch since is the one put back"
+rm -f "$RR/data/retroarch/.banana-state-slot"; sed -i 's/^state_slot = .*/state_slot = "-1"/' "$RR/data/retroarch/retroarch.cfg"
+check "$(rr snes snes9x Mario.sfc | cut -d' ' -f2)" "0" "a card left at -1 before this (no slot kept): 0, RetroArch's first"
 echo "run-ps1: three swapchain images for PCSX-ReARMed (R111); the two the other systems get stay"
 # run-ps1 with its paths in a made-up root; run-retroarch is a stand-in that says it was handed over to
 P1="$T/ps1"; mkdir -p "$P1/lib" "$P1/bin" "$P1/root/config/PCSX-ReARMed" "$P1/root/config/Snes9x"
@@ -953,11 +1038,30 @@ check "$(sed -n 's/^video_max_swapchain_images = //p' "$R/system/rootfs/etc/bana
 sed -i 's/^video_max_swapchain_images = "3"/video_max_swapchain_images = "2"/' "$PCfg"
 psxrun >/dev/null
 check "$(sed -n 's/^video_max_swapchain_images = //p' "$PCfg")" '"2"' "a value saved from RetroArch's menu afterwards is kept"
+echo "systems.conf: a clock floor for every system whose emulator sleeps on RetroArch's page flips (FinalBurn Neo, PS1)"
+# with V-Sync and two swapchain images RetroArch sleeps on every flip; plain schedutil ("balanced") dropped the cores
+# to 408-600 MHz in that sleep and frames missed their refresh, so these need "steady" (the floor) or "performance"
+floorless=$(awk 'function flush() { if ((run ~ / fbneo / || run ~ /run-ps1/) && perf != "steady" && perf != "performance") print id }
+    /^\[/ { flush(); id = $0; run = ""; perf = "" } /^run *=/ { run = $0 } /^perf *=/ { perf = $3 } END { flush() }' \
+    "$R/system/rootfs/etc/banana/systems.conf")
+check "$floorless" "" "no FinalBurn Neo or PS1 system on a profile without the floor"
+check "$(grep -c '^run = .* fbneo \|^run = .*run-ps1' "$R/system/rootfs/etc/banana/systems.conf")" "6" "...of the six there are (arcade, Neo Geo, CPS-1, CPS-2, CPS-3, PS1)"
 echo "run-bananafront: the panel at the game's rate for the C64 on the RG DS Plus only"
 fn "$L/run-bananafront" match_rate
 printf 'Anbernic RG DS Plus\0' > "$T/model-plus"; printf 'Anbernic RG DS\0' > "$T/model-rgds"
 check "$(match_rate c64 "$T/model-plus")/$(match_rate c64 "$T/model-rgds")/$(match_rate nes "$T/model-plus")/$(match_rate c64 "$T/none")" "1///" "c64 on the Plus: 1; the RG DS, another system, no model: none"
-echo "mod_BananaOS.txt: the pad's one stick, no phantom right stick for PortMaster and its ports (#337, #344)"
+echo "board: the model this image booted, for a universal card too"
+printf 'universal\n' > "$T/board-universal"; printf 'rgds\n' > "$T/board-rgds"
+printf 'console=ttyS2 banana.board=rgds-plus root=/dev/mmcblk0p5\n' > "$T/cmdline-plus"
+B=$L/board
+check "$(BANANA_BOARD=rgds-plus sh "$B" "$T/none" "$T/none" "$T/none")" "rgds-plus" "BANANA_BOARD wins (the tests' override)"
+check "$(BANANA_BOARD= sh "$B" "$T/none" "$T/none" "$T/none")" "" "...including an explicit empty one"
+check "$(sh "$B" "$T/board-rgds" "$T/model-plus" "$T/none")" "rgds" "a one-board image says rgds, even with another model file"
+check "$(sh "$B" "$T/board-universal" "$T/model-plus" "$T/none")" "rgds-plus" "a universal image: the Plus's device-tree model"
+check "$(sh "$B" "$T/board-universal" "$T/model-rgds" "$T/none")" "rgds" "...and the original's"
+check "$(sh "$B" "$T/board-universal" "$T/none" "$T/cmdline-plus")" "rgds-plus" "no model: banana.board= on the command line"
+check "$(sh "$B" "$T/board-universal" "$T/none" "$T/none")" "" "neither: nothing, so callers keep the safe two-stick default"
+echo "mod_BananaOS.txt: the RG DS's right stick, not the Plus's phantom one (#337, #344)"
 # PortMaster's get_controls as its control.txt has it (2026.10.03): the GUID's lines of the database into the file
 # SDL and gptokeyb read (SDL_GAMECONTROLLERCONFIG_FILE), and that file's text in sdl_controllerconfig
 PM=$T/pm; mkdir -p "$PM"
@@ -975,16 +1079,22 @@ get_controls() {
 }
 EOF
 MOD=$R/system/rootfs/usr/share/banana/portmaster/mod_BananaOS.txt
-# a port's script: control.txt, the mod, get_controls; prints the name given, the file's lines, sdl_controllerconfig
-pm() { bash -c '. "$1/control.txt"; . "$2"; get_controls; printf "%s|%s|%s" "$param_device" "$(grep -c . "$SDL_GAMECONTROLLERCONFIG_FILE")" "$sdl_controllerconfig"' pm "$PM" "$MOD"; }
-out=$(pm)
-check "$out" "rgds|1|$ONE" "the pad's line as PortMaster's, without rightx/righty (ABS_RX/RY: a multiplexer's empty inputs), in the variable ports export"
-check "$(cat "$PM/out.txt")" "$ONE" "...and in the file SDL, PortMaster's menu and gptokeyb read"
-pm >/dev/null
-check "$(cat "$PM/out.txt")" "$ONE" "a second get_controls changes nothing"
-# a database without the pad's line: the one-stick line put in, not nothing
+# a port's script: control.txt, the mod, get_controls with this board; prints the name given, the file's lines, sdl_controllerconfig
+pm() { BANANA_BOARD=$1 bash -c '. "$1/control.txt"; . "$2"; get_controls; printf "%s|%s|%s" "$param_device" "$(grep -c . "$SDL_GAMECONTROLLERCONFIG_FILE")" "$sdl_controllerconfig"' pm "$PM" "$MOD"; }
+check "$(pm rgds)" "rgds|1|$PAD" "the original RG DS keeps rightx/righty (ABS_RX/RY: its real right stick), in the variable ports export"
+check "$(cat "$PM/out.txt")" "$PAD" "...and in the file SDL, PortMaster's menu and gptokeyb read"
+check "$(pm rgds-plus)" "rgds|1|$ONE" "the RG DS Plus loses rightx/righty (its empty multiplexer inputs)"
+check "$(cat "$PM/out.txt")" "$ONE" "...and the file has no right stick either"
+pm rgds-plus >/dev/null
+check "$(cat "$PM/out.txt")" "$ONE" "a second get_controls on the Plus changes nothing"
+check "$(pm unknown)" "rgds|1|$PAD" "an unknown board keeps the right stick: the safe failure for a real one"
+check "$(pm '')" "rgds|1|$PAD" "no board file at all also keeps it"
+# a database without the pad's line: the board's full line put in, not nothing
 printf '%s\n' "$OTHER" > "$PM/gamecontrollerdb.txt"
-check "$(pm)" "rgds|1|$ONE" "no line for the pad in the database: the mod's own one-stick line"
+check "$(pm rgds)" "rgds|1|$PAD" "no line for the pad on the RG DS: its two-stick line put in"
+check "$(pm rgds-plus)" "rgds|1|$ONE" "no line for the pad on the Plus: its one-stick line put in"
+printf '%s\n' "$OTHER" > "$PM/gamecontrollerdb.txt"
+check "$(pm unknown)" "rgds|1|$PAD" "no line for the pad on an unknown board: the two-stick line"
 check "$(cat "$PM/gamecontrollerdb.txt")" "$OTHER" "the database itself is left alone"
 
 echo "ssh: dropbear's pid file is believed only while it names a dropbear"
@@ -1002,7 +1112,7 @@ echo r > "$MODE"
 check "$(kill -0 "$other" 2>/dev/null && echo alive)" "alive" "...and that program is left alone"
 kill "$other" 2>/dev/null
 # a dropbear (a program by that name) in the pid file: running
-cp "$(command -v sleep)" "$SS/bin/dropbear"
+cp "$(sleepbin)" "$SS/bin/dropbear"
 "$SS/bin/dropbear" 30 & db=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(cat /proc/$db/comm 2>/dev/null)" = dropbear ] && break; sleep 0.1; done
 echo "$db" > "$PID"
@@ -1012,12 +1122,23 @@ kill "$db" 2>/dev/null
 check "$(running && echo running || echo gone)" "gone" "an empty pid file: none"
 R=$R0 D=$D0 A=$A0; unset PID MODE
 
+echo "run-retroarch: the RG DS's right stick, the Plus and N64 without it"
+fn "$L/run-retroarch" joypad_dir
+check "$(joypad_dir rgds nes)" "/usr/share/libretro/autoconfig" "the RG DS's pad profile has its right stick"
+check "$(joypad_dir rgds-plus nes)" "/usr/share/libretro/autoconfig-one-stick" "the Plus's profile leaves the empty axes unbound"
+check "$(joypad_dir rgds n64)" "/usr/share/libretro/autoconfig-one-stick" "N64 keeps its C buttons on R2 + A/B/X/Y"
+check "$(joypad_dir unknown nes)" "/usr/share/libretro/autoconfig" "an unknown board keeps the right stick"
+JP=$R/buildroot/package/retroarch/retrogame_joypad.cfg
+check "$(grep '^input_r_[xy]_.*_axis' "$JP" | tr '\n' ' ')" 'input_r_x_minus_axis = "-2" input_r_x_plus_axis = "+2" input_r_y_minus_axis = "-3" input_r_y_plus_axis = "+3" ' "the RG DS's bind has ABS_RX/RY on the right-stick axes"
+check "$(sed -e '/^input_r_x_/d' -e '/^input_r_y_/d' "$JP" | grep -c '^input_r_[xy]_.*_axis')" "0" "the generated Plus/N64 profile has no right axes"
+check "$(sed -e '/^input_r_x_/d' -e '/^input_r_y_/d' "$JP" | grep -c '^input_l_[xy]_')" "4" "...and keeps the left stick"
+
 echo "run-3ds: a kit's game starts even when BananaOS's program or the launcher's form doesn't fit (0.6.0)"
 # run-3ds with its program folders on a made-up card; the programs are stand-ins that say who ran and how it ended
 P3=$T/3ds; K3="$P3/roms/Pocket Native"; ID3=0004000000055D00
 mkdir -p "$P3/builtin" "$K3/pocket-native/games/$ID3" "$P3/data/cache"
 : > "$K3/pocket-native/games/$ID3/title.so"
-printf '#!/bin/sh\necho builtin >> "%s/ran"\n[ -n "$BUILTIN_OLD" ] && { echo "could not load title.so, it was built for version 8 of the interface, this is 7, interpreting everything"; exec sleep 30; }\nexit ${BUILTIN_EXIT:-0}\n' "$P3" > "$P3/builtin/pocket-native"
+printf '#!/bin/sh\necho builtin >> "%s/ran"\n[ -n "$BUILTIN_OLD" ] && { echo "could not load title.so, it was built for version 8 of the interface, this is 7, interpreting everything"; exec sleep 30; }\n[ -n "$BUILTIN_PLAY" ] && exec sleep 30\nexit ${BUILTIN_EXIT:-0}\n' "$P3" > "$P3/builtin/pocket-native"
 printf '#!/bin/sh\necho kit >> "%s/ran"; exit 0\n' "$P3" > "$K3/pocket-native/pocket-native"
 chmod +x "$P3/builtin/pocket-native" "$K3/pocket-native/pocket-native"
 sed -e "s|/data/store/apps/pocketnative|$P3/store|g" -e "s|/usr/share/pocket-native|$P3/builtin|g" -e "s|/data/cache/|$P3/data/cache/|g" \
@@ -1041,6 +1162,10 @@ T3=$(date +%s)
 check "$(BUILTIN_OLD=1 r3 "$K3/Game.sh")" "0:builtin kit " "BananaOS's program older than the kit's game goes on interpreting (#386): stopped, the kit's own runs it"
 check "$(( $(date +%s) - T3 < 10 ))" "1" "... within the first seconds, not when the game ends"
 check "$(grep -c 'of the interface' "$K3/pocket-native/games/$ID3/data/log-builtin.txt")" "1" "... BananaOS's program's log kept (log-builtin.txt)"
+# a quit from outside within the first seconds (TERM to the launcher, as a shutdown or bananad sends it)
+r3q() { rm -f "$P3/ran"; BUILTIN_PLAY=1 sh "$P3/run-3ds" "$K3/Game.sh" >/dev/null 2>&1 & q=$!; sleep 1; kill -TERM $q; wait $q
+    echo "$?:$(tr '\n' ' ' < "$P3/ran" 2>/dev/null)"; }
+check "$(r3q)" "143:builtin " "a shutdown's TERM in the first 10 s ends the game: not started again with the kit's program"
 printf '#!/bin/sh\necho launcher >> "%s/ran"\n' "$P3" > "$K3/Other.sh"
 check "$(r3 "$K3/Other.sh")" "0:launcher " "a launcher run-3ds doesn't read: run as the kit wrote it, as the ports folder does"
 printf '#!/bin/sh\necho launcher >> "%s/ran"\nexec "$(dirname "$0")/pocket-native/run.sh" 0004000000099900\n' "$P3" > "$K3/Gone.sh"
@@ -1134,6 +1259,47 @@ BANANA_SYS_MODULE="$SA/mod" BANANA_DATA="$NS/data" BANANA_PROC_SWAPS="$NS/swaps"
 check "$?:$([ -s "$UD/.banana_swapfile" ] && echo present || echo gone)" \
     "0:present" "swap-enabled kernel: no interference with swapfile creation"
 rm -f "$UD/.banana_swapfile"
+echo "run-pokedaisy: both panels for a PokeDaisy with a second screen, the bottom one alone for one without (#370)"
+# run-pokedaisy itself on a made-up card (its /data/ there, a one-panel that says what it was asked), with a stand-in
+# pokedaisy-linux that writes down what SDL and PokeDaisy would get
+PD=$T/pd; mkdir -p "$PD/data" "$PD/app"
+printf 'one_panel_dark() { echo "dark $1" >> "%s/log"; }\none_panel_restore() { echo restore >> "%s/log"; }\n' \
+    "$PD" "$PD" > "$PD/one-panel"
+# (the image's own build, /usr/lib/pokedaisy, is $PD/lib: there only when a check puts it there)
+sed -e "s|/usr/libexec/banana/one-panel|$PD/one-panel|" -e "s|/data/|$PD/data/|g" -e "s|/usr/lib/pokedaisy|$PD/lib|g" \
+    "$L/run-pokedaisy" > "$PD/run-pokedaisy"
+check "$(grep -c "$PD" "$PD/run-pokedaisy")" "$(grep -c '/data/\|one-panel$\|/usr/lib/pokedaisy' "$L/run-pokedaisy")" \
+    "(the test's copy of run-pokedaisy has the made-up card's paths)"
+# stand <folder> <a line in its pokedaisy-linux>: a stand-in that writes down what SDL and PokeDaisy would get (video
+# driver, panels, second screen, its own folder); it reads the second screen's name without spelling it
+stand() { mkdir -p "$1"
+    { echo '#!/bin/sh'; echo "# $2"
+      echo 'S=$(env | sed -n "s/^POCKET_SEC[A-Z_]*=//p")'
+      echo "echo \"\${SDL_VIDEODRIVER:-kmsdrm} \${SDL_BANANA_PANELS:--} \${SDL_KMSDRM_FIRST:--} \${S:--} \${0%/*}\" >> '$PD/log'"; } > "$1/pokedaisy-linux"
+    chmod +x "$1/pokedaisy-linux"; }
+# pd <a line in the release's pokedaisy-linux> [what the launcher is given]: what the stand-in in $PD/app got and what
+# the panels were asked, the launcher's exit first, the folders as app and lib
+pd() { rm -f "$PD/log"; stand "$PD/app" "$1"
+    (unset SDL_VIDEODRIVER SDL_BANANA_PANELS SDL_KMSDRM_FIRST POCKET_SECOND_SCREEN; sh "$PD/run-pokedaisy" "${2-$PD/app}")
+    echo "$?:$(tr '\n' ',' < "$PD/log" | sed "s|$PD/||g")"; }
+check "$(pd 'PokeDaisy 1.7.0')" "0:dark bottom,kmsdrm - DSI-1 - app,restore," \
+    "a release without a second screen (the Store's 1.7.0): the bottom panel (touch), the top dark"
+check "$(BANANA_TOP=DSI-1 pd 'PokeDaisy 1.7.0')" "0:dark bottom,kmsdrm - DSI-2 - app,restore," \
+    "a release without a second screen with BANANA_TOP=DSI-1: picks the other panel (DSI-2)"
+check "$(pd 'POCKET_SECOND_SCREEN=below|right')" "0:offscreen stack - below app,restore," \
+    "a release with it: one window over both panels, stacked, the companion below, no panel dark"
+# the image's own build (buildroot/package/pokedaisy), with the second screen
+stand "$PD/lib" 'PokeDaisy 1.7.0, POCKET_SECOND_SCREEN=below|right'
+check "$(pd 'PokeDaisy 1.7.0')" "0:offscreen stack - below lib,restore," \
+    "the image has its own: the Store's 1.7.0 entry runs the image's, on both panels"
+check "$(pd 'PokeDaisy 1.7.0' "$PD/share/PokeDaisy.app")" "0:offscreen stack - below lib,restore," \
+    "... and so does its tile (its PokeDaisy.app, not a folder)"
+check "$(pd 'PokeDaisy 1.7.0' '')" "0:offscreen stack - below lib,restore," "... and nothing given"
+check "$(pd 'PokeDaisy 1.8.0, POCKET_SECOND_SCREEN=below|right')" "0:offscreen stack - below app,restore," \
+    "a release from the Store that has the second screen itself (a newer one): the Store's"
+rm -r "$PD/lib"
+eval "$(grep '^two_screens() {' "$L/run-pokedaisy")"
+check "$(two_screens "$T/none" && echo yes || echo no)" "no" "no pokedaisy-linux at all: not two screens"
 
 echo "shader-look: Shader's look per system, Display appropriate by the system's display in systems.conf (#273)"
 SL=$T/sl; mkdir -p "$SL/data/banana" "$SL/run"
@@ -1144,7 +1310,7 @@ look() { printf 'ra_shader = %s\n' "$1" > "$SL/data/banana/settings.conf"
 check "$(look lcd snes) $(look crt gba) $(look sharp nes) $(look off gb)" "lcd crt sharp off" "one look for every system, as before"
 check "$(look auto gba) $(look auto gbc) $(look auto gb)" "lcd lcd lcd" "Display appropriate: the Game Boys get the LCD"
 check "$(look auto nes) $(look auto snes) $(look auto megadrive) $(look auto psx) $(look auto n64)" "crt crt crt crt crt" "... the consoles the CRT"
-check "$(look auto pico-8) $(look auto nosuch) $(look auto '')" "off off off" "... a system with no display (or none) nothing"
+check "$(look auto pico-8) $(look auto nosuch) $(look auto '')" "lcd off off" "... PICO-8 the handheld (systems.conf says so), a system with no display (or none) nothing"
 check "$(look bogus snes)" "off" "a value Settings doesn't have: off"
 : > "$SL/data/banana/settings.conf"
 check "$(BANANA_ROOT=$SL/data BANANA_ETC=$R/system/rootfs/etc/banana BANANA_SYSTEMS=$SL/run/none sh "$L/shader-look" gba)" "off" "no line on the card: the template's off"
@@ -1173,11 +1339,62 @@ check "$(grep -c '^\[ \$ONCE = 1 \] || \[ \$FRESH = 1 \] && fix savestate_auto_l
 ffresh() { (ra_cfg() { echo "$AUTO"; }; AUTO=$1 BANANA_FRESH=$2; set --; eval "$(sed -n '/^if \[ "$(ra_cfg savestate_auto_save)" = true \]; then$/,/^fi$/p' "$L/run-bananafront")"; echo "[$*]"); }
 check "$(ffresh true 0) $(ffresh true 1) $(ffresh false 1)" "[--resume-save --resume-load] [--resume-save] []" "run-bananafront: fresh saves on the way out, loads nothing"
 
+echo "rcK: a game still running 6 s after SIGTERM is killed before the card is unmounted (#477)"
+# the wait and kill step of rcK on its own (no game.pid: only the by-name path), with stand-ins for pidof, killall and
+# sleep: "stuck" keeps the programs listed until a KILL; "polite" lets them go on the first TERM; "ticks" counts the waits
+RK=$T/rcK; mkdir -p "$RK/bin"
+sed -n '/^\[ -n "\$G" \] && kill -TERM -/,/^fi$/p' "$R/system/rootfs/etc/init.d/rcK" | sed 's,/dev/kmsg,/dev/null,' > "$RK/step.sh"
+check "$(grep -c 'killall -KILL' "$RK/step.sh")" "1" "(the test itself: rcK's step is found, with its kill)"
+printf '#!/bin/sh\n[ -e "$RK/alive" ] && echo "${RK_PID:-4001}"\n' > "$RK/bin/pidof"
+printf '#!/bin/sh\necho "$*" >> "$RK/calls"\ncase $1 in -KILL) rm -f "$RK/alive" ;; esac\n' > "$RK/bin/killall"
+printf '#!/bin/sh\necho t >> "$RK/ticks"\n[ -e "$RK/after" ] && [ "$(wc -l < "$RK/ticks")" -ge "$(cat "$RK/after")" ] && rm -f "$RK/alive"\nexit 0\n' > "$RK/bin/sleep"
+chmod +x "$RK/bin/pidof" "$RK/bin/killall" "$RK/bin/sleep"
+rk() { rm -f "$RK/calls" "$RK/ticks" "$RK/stuck" "$RK/alive" "$RK/after"; : > "$RK/alive"; [ "$1" = stuck ] && : > "$RK/stuck"
+    [ "$1" = slow ] && { : > "$RK/stuck"; echo "$2" > "$RK/after"; }
+    # (the programs found by name get kill, a function here: it says what went where, and lets them go on a TERM)
+    RK=$RK PATH="$RK/bin:$PATH" sh -c 'G=; kill() { echo "kill $*" >> "$RK/calls"; [ "$1" = -TERM ] && [ ! -e "$RK/stuck" ] && rm -f "$RK/alive"; return 0; }
+        sleep() { "$RK/bin/sleep" "$@"; }; . "$RK/step.sh"'; tr '\n' ';' < "$RK/calls" | sed 's/banana-ui retroarch drastic//g' | tr -s ' '; }
+check "$(rk stuck)" "-TERM banana-ui banana-sync;kill -TERM 4001;-KILL ;" "a game ignoring SIGTERM is killed (and the sync, which has its own 10 s, is not)"
+check "$(cat "$RK/ticks" 2>/dev/null | wc -l | tr -d ' ')" "61" "...after the 6 s of waiting (60 tenths), and a last 0.2 s for the card to be let go"
+check "$(rk polite)" "-TERM banana-ui banana-sync;kill -TERM 4001;" "a game that goes on SIGTERM is not killed"
+check "$(cat "$RK/ticks" 2>/dev/null | wc -l | tr -d ' ')" "0" "...and nothing is waited for once it is gone"
+# SuperDrastic's save: it goes on its own 5 s after the TERM (50 tenths), so no KILL, and the wait ends as it goes, not at
+# the 6 s; one still there at 6 s (a hang) is killed, the wait having run its whole 60 tenths
+check "$(rk slow 50)" "-TERM banana-ui banana-sync;kill -TERM 4001;" "a game saving for 5 s and then going is not killed"
+check "$(cat "$RK/ticks" 2>/dev/null | wc -l | tr -d ' ')" "50" "...and the shutdown goes on the moment it has gone, not at 6 s"
+check "$(rk slow 59)" "-TERM banana-ui banana-sync;kill -TERM 4001;" "a game going just inside the 6 s is not killed"
+check "$(rk slow 70)" "-TERM banana-ui banana-sync;kill -TERM 4001;-KILL ;" "a game still there at 6 s is killed"
+check "$(cat "$RK/ticks" 2>/dev/null | wc -l | tr -d ' ')" "61" "...after the whole 6 s"
+# a game outside those names (a port, PPSSPP, BananaDS) is only known by its process group, G, from game.pid: still
+# there (kill -0 says yes) with no program by those names left, it gets the KILL to the group; gone, it gets nothing
+rm -f "$RK/calls" "$RK/ticks" "$RK/alive"
+RK=$RK PATH="$RK/bin:$PATH" sh -c 'G=4242; kill() { echo "kill $*" >> "$RK/calls"; return 0; }; sleep() { "$RK/bin/sleep" "$@"; }; . "$RK/step.sh"'
+check "$(grep -c '^kill -KILL -4242$' "$RK/calls")" "1" "a game known by its process group only, still running, is killed through the group"
+rm -f "$RK/calls" "$RK/ticks" "$RK/alive"
+RK=$RK PATH="$RK/bin:$PATH" sh -c 'G=4242; kill() { echo "kill $*" >> "$RK/calls"; return 1; }; sleep() { "$RK/bin/sleep" "$@"; }; . "$RK/step.sh"'
+check "$(grep -c 'KILL' "$RK/calls")" "0" "...and one that has already gone is left alone"
+# the game's own programs are not TERMed a second time by name (#477): SuperDrastic's launcher answers each TERM with
+# a SIGUSR1 to DraStic, and the second quits it at once, mid-save. One in the group game.pid names (G) got the
+# group's TERM; one outside it (a menu's DraStic, say) gets its own
+setsid sleep 30 & ING=$!; sleep 30 & OUTG=$!; sleep 0.2
+rm -f "$RK/calls" "$RK/ticks" "$RK/alive"; : > "$RK/alive"
+RK=$RK RK_PID="$ING $OUTG" PATH="$RK/bin:$PATH" sh -c 'G='$ING'; kill() { echo "kill $*" >> "$RK/calls"; [ "$1" = -0 ] && return 1; return 0; }; sleep() { "$RK/bin/sleep" "$@"; }; . "$RK/step.sh"'
+check "$(grep -c "^kill -TERM -$ING\$" "$RK/calls") $(grep -c "^kill -TERM $OUTG\$" "$RK/calls") $(grep -c "^kill -TERM $ING\$" "$RK/calls")" "1 1 0" "the group got its TERM, the one outside it got its own, the one in it got no second"
+kill $ING $OUTG 2>/dev/null; wait 2>/dev/null
+# the shutdown's deadlines agree (#477): bananad waits for the game's launcher as long as rcK does (so rcK's KILL never
+# comes before bananad has told nds-saves, and a game bananad gave up on is already killed when rcK looks), and that
+# is longer than the 5 s run-drastic's launcher holds back its second TERM
+bd=$(sed -n 's/.*for (int i = 0; i < \([0-9]*\) && kill(game, 0) == 0; i++) usleep(100000);.*/\1/p' "$R/system/bananad/bananad.c")
+rc=$(sed -n 's/^while \[ \$i -lt \([0-9]*\) \]; do$/\1/p' "$R/system/rootfs/etc/init.d/rcK" | head -1)
+hold=$(sed -n "s/.*trap 'sleep \([0-9]*\); kill -TERM.*/\1/p" "$L/run-drastic" | head -1)
+check "$bd" "$rc" "bananad's wait for the game is rcK's (tenths of a second)"
+[ -n "$hold" ] && [ $((hold * 10)) -lt "${bd:-0}" ]; check "$?" "0" "...and longer than the launcher's hold of $hold s"
+
 echo "launchers: the wait after a trap ends when wait says the game is not a child (bash 5.3's kill -0 spin)"
 # each launcher's loop on its own, with kill and wait as functions: kill -0 answers yes for the first 1000 asks (a pid
 # bash 5.3 still lets kill see after wait has collected it), wait answers 127; a loop that doesn't stop on that spins
 # until the 1000th ask. The status variable (S, R or RC) holds the first wait's, which the loop must not overwrite.
-for l in run-3ds run-bananafront run-drastic run-gw run-pokedaisy run-port run-psp run-retroarch run-store-app; do
+for l in run-3ds run-bananafront run-drastic run-easy run-gw run-pokedaisy run-port run-psp run-retroarch run-store-app; do
     loop=$(grep -h '^[[:space:]]*while kill -0 \$[A-Z]* 2>/dev/null; do wait' "$L/$l" | head -1)
     [ -n "$loop" ] || { check "no loop" "a loop in $l" "(the test itself: $l's wait loop is found)"; continue; }
     sv=$(echo "$loop" | sed 's/.*[; ]\([A-Z]*\)=\$W; done.*/\1/')
@@ -1192,6 +1409,214 @@ for l in run-3ds run-bananafront run-drastic run-gw run-pokedaisy run-port run-p
         eval "$loop"; eval "echo \$n \$$sv" )
     check "$got" "3 9" "$l: a real status from a later wait is kept, the loop going on while the game runs"
 done
+
+echo "run-easy: a Dreamcast or PSP game starts in EasyCast / EasyPSP on the card, and Panfrost is back afterwards"
+# run-easy itself against a made-up card, kernel module folder and backlights; python3, curl, rmmod, modprobe and the
+# emulator are stand-ins first on PATH that write what they were asked into $EZ/log
+EZ=$T/easy; mkdir -p "$EZ/bin" "$EZ/data" "$EZ/run" "$EZ/mod/panfrost" "$EZ/bl/backlight0" "$EZ/bl/backlight1"
+echo 0 > "$EZ/bl/backlight0/bl_power"; echo 0 > "$EZ/bl/backlight1/bl_power"
+cat > "$EZ/bin/python3" <<EOF2
+#!/bin/sh
+echo "python3 \$* async=\${EASYCAST_ASYNC_PRESENT:-}" >> "$EZ/log"
+[ -f "$EZ/py-does" ] && . "$EZ/py-does"
+exit \$(cat "$EZ/py-status" 2>/dev/null || echo 0)
+EOF2
+cat > "$EZ/bin/rmmod" <<EOF2
+#!/bin/sh
+echo "rmmod \$*" >> "$EZ/log"; rmdir "$EZ/mod/\$1"
+EOF2
+cat > "$EZ/bin/modprobe" <<EOF2
+#!/bin/sh
+echo "modprobe \$*" >> "$EZ/log"; mkdir "$EZ/mod/\$1"
+EOF2
+cat > "$EZ/bin/curl" <<EOF2
+#!/bin/sh
+echo "curl \$*" >> "$EZ/log"
+[ -f "$EZ/installer" ] || exit 6
+while [ \$# -gt 1 ]; do [ "\$1" = -o ] && cp "$EZ/installer" "\$2"; shift; done
+EOF2
+chmod +x "$EZ/bin/"*
+easy() { PATH="$EZ/bin:$PATH" RUN_EASY_DATA="$EZ/data" RUN_EASY_RUN="$EZ/run" RUN_EASY_MODULES="$EZ/mod" RUN_EASY_BACKLIGHT="$EZ/bl" \
+    RUN_EASY_BOARD="${EZBOARD-rgds-plus}" RUN_EASY_URL=https://example.invalid sh "$L/run-easy" "$@" 2>"$EZ/err"; echo $?; }
+ezlog() { tr '\n' '|' < "$EZ/log" 2>/dev/null; : > "$EZ/log"; }
+: > "$EZ/log"
+check "$(easy nothing /g.chd)" "2" "a name that is neither: refused"
+check "$(EZBOARD=rgds easy easycast /g.chd) [$(ezlog)]" "1 []" "on the RG DS: not started, nothing fetched (the RG DS Plus only)"
+check "$(EZBOARD= easy easypsp /g.iso) [$(ezlog)]" "1 []" "a handheld U-Boot didn't name: neither"
+printf '#!/bin/sh\necho "psp $*" >> "%s/log"\n' "$EZ" > "$EZ/psp"; chmod +x "$EZ/psp"
+check "$(RUN_EASY_PSP=$EZ/psp EZBOARD=rgds easy easypsp /g.iso) [$(ezlog)]" "0 [psp /g.iso|]" "on the RG DS: a PSP game in the image's PPSSPP (run-psp)"
+check "$(RUN_EASY_PSP=/nonexistent EZBOARD=rgds easy easypsp /g.iso) [$(ezlog)]" "1 []" "on the RG DS with no PPSSPP: not started"
+# universal image / unset RUN_EASY_BOARD: delegates to /usr/libexec/banana/board (which honors BANANA_BOARD)
+check "$(PATH="$EZ/bin:$PATH" RUN_EASY_DATA="$EZ/data" RUN_EASY_RUN="$EZ/run" RUN_EASY_MODULES="$EZ/mod" RUN_EASY_BACKLIGHT="$EZ/bl" \
+    RUN_EASY_PSP="$EZ/psp" BANANA_BOARD=rgds sh "$L/run-easy" easypsp /g.iso 2>"$EZ/err"; echo $?) [$(ezlog)]" \
+    "0 [psp /g.iso|]" "unset RUN_EASY_BOARD delegates to board helper (rgds -> run-psp)"
+# installed: current's version, else previous'
+mkdir -p "$EZ/data/easycast/runtime/0.2.8" "$EZ/data/easycast/runtime/0.2.7"
+: > "$EZ/data/easycast/runtime/0.2.8/run.py"; : > "$EZ/data/easycast/runtime/0.2.7/run.py"
+echo 0.2.8 > "$EZ/data/easycast/current"; echo 0.2.7 > "$EZ/data/easycast/previous"
+check "$(easy easycast "/roms/dreamcast/A Game (USA).chd") [$(ezlog)]" "0 [python3 $EZ/data/easycast/runtime/0.2.8/run.py /roms/dreamcast/A Game (USA).chd async=1|]" "EasyCast: its current version's run.py with the game, and its tile's EASYCAST_ASYNC_PRESENT"
+rm "$EZ/data/easycast/runtime/0.2.8/run.py"
+check "$(easy easycast /g.chd) [$(ezlog)]" "0 [python3 $EZ/data/easycast/runtime/0.2.7/run.py /g.chd async=1|]" "current's version gone: the previous one"
+echo ../../x > "$EZ/data/easycast/current"; mkdir -p "$EZ/data/x"; : > "$EZ/data/x/run.py"
+check "$(easy easycast /g.chd) [$(ezlog)]" "0 [python3 $EZ/data/easycast/runtime/0.2.7/run.py /g.chd async=1|]" "a current that names a path: not followed"
+echo 7 > "$EZ/py-status"
+check "$(easy easycast /g.chd)" "7" "the emulator's exit status is run-easy's"; : > "$EZ/log"; rm "$EZ/py-status"
+# the drivers afterwards
+echo "rmdir '$EZ/mod/panfrost'; mkdir '$EZ/mod/mali_kbase'; echo 4 > '$EZ/bl/backlight0/bl_power'" > "$EZ/py-does"
+check "$(easy easycast /g.chd) [$(ezlog)] $(ls "$EZ/mod") $(cat "$EZ/bl/backlight0/bl_power")$(cat "$EZ/bl/backlight1/bl_power")" \
+    "0 [python3 $EZ/data/easycast/runtime/0.2.7/run.py /g.chd async=1|rmmod mali_kbase|modprobe panfrost|] panfrost 00" \
+    "a run.py that ended with the Mali module in and a panel dark: the module out, Panfrost back, the panel lit"
+rm "$EZ/py-does"
+check "$(easy easycast /g.chd) [$(ezlog)]" "0 [python3 $EZ/data/easycast/runtime/0.2.7/run.py /g.chd async=1|]" "a game that ended as it should: no module touched"
+# a TERM (the menu's quit, a shutdown) goes to the emulator, not to run.py: run.py lives to put Panfrost back
+cp "$(sleepbin)" "$EZ/bin/PPSSPPSDL"
+mkdir -p "$EZ/data/easypsp/runtime/0.0.1"; : > "$EZ/data/easypsp/runtime/0.0.1/run.py"; echo 0.0.1 > "$EZ/data/easypsp/current"
+echo "rmdir '$EZ/mod/panfrost'; mkdir '$EZ/mod/mali_kbase'; '$EZ/bin/PPSSPPSDL' 30; echo \"emulator ended \$?\" >> '$EZ/log'; rmdir '$EZ/mod/mali_kbase'; mkdir '$EZ/mod/panfrost'" > "$EZ/py-does"
+( PATH="$EZ/bin:$PATH" RUN_EASY_DATA="$EZ/data" RUN_EASY_RUN="$EZ/run" RUN_EASY_MODULES="$EZ/mod" RUN_EASY_BACKLIGHT="$EZ/bl" \
+    RUN_EASY_BOARD=rgds-plus sh "$L/run-easy" easypsp /g.iso 2>"$EZ/err" & echo $! > "$EZ/pid"; wait )  &
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -d "$EZ/mod/mali_kbase" ] && break; sleep 0.1; done
+t0=$(date +%s); kill -TERM "$(cat "$EZ/pid")"; wait
+check "$([ $(( $(date +%s) - t0 )) -lt 10 ] && echo soon) [$(ezlog)] $(ls "$EZ/mod")" \
+    "soon [python3 $EZ/data/easypsp/runtime/0.0.1/run.py /g.iso async=|emulator ended 143|] panfrost" \
+    "EasyPSP, a TERM while the game runs: the emulator ends, run.py goes on and puts Panfrost back itself"
+rm "$EZ/py-does"
+# not on the card: its installer from the latest release, run, then the game
+rm -rf "$EZ/data/easypsp"
+check "$(easy easypsp /g.iso) [$(ezlog | sed 's/curl .* -o [^ ]* /curl /')] $(ls "$EZ/run" | wc -l | tr -d ' ')" \
+    "1 [curl https://example.invalid/easypsp/releases/latest/download/Install-EasyPSP.sh|] 0" "not installed and no network: not started, nothing left in /run"
+printf '<html>Not Found</html>\n' > "$EZ/installer"
+check "$(easy easypsp /g.iso) $(ls "$EZ/run" | wc -l | tr -d ' ')" "1 0" "a page instead of the installer: not run"; : > "$EZ/log"
+printf '#!/bin/sh\necho "installer ran" >> "%s/log"\n' "$EZ" > "$EZ/installer"
+check "$(easy easypsp /g.iso) $(ls "$EZ/run" | wc -l | tr -d ' ')" "1 0" "an installer that installed nothing: no game started"; : > "$EZ/log"
+printf '#!/bin/sh\necho "installer ran" >> "%s/log"\nmkdir -p "%s/data/easypsp/runtime/0.0.1"; : > "%s/data/easypsp/runtime/0.0.1/run.py"; echo 0.0.1 > "%s/data/easypsp/current"\n' "$EZ" "$EZ" "$EZ" "$EZ" > "$EZ/installer"
+check "$(easy easypsp /g.iso) [$(ezlog | sed 's/curl .* -o [^ ]* /curl /')] $(ls "$EZ/run" | wc -l | tr -d ' ')" \
+    "0 [curl https://example.invalid/easypsp/releases/latest/download/Install-EasyPSP.sh|installer ran|python3 $EZ/data/easypsp/runtime/0.0.1/run.py /g.iso async=|] 0" \
+    "not installed: the installer fetched and run, then the game in what it installed"
+# a TERM while the installer runs (the menu's quit, a shutdown): the installer ends with it, no game is started
+rm -rf "$EZ/data/easypsp"; : > "$EZ/log"
+printf '#!/bin/sh\necho "installer ran" >> "%s/log"\nsleep 30\necho "installer went on" >> "%s/log"\n' "$EZ" "$EZ" > "$EZ/installer"
+( PATH="$EZ/bin:$PATH" RUN_EASY_DATA="$EZ/data" RUN_EASY_RUN="$EZ/run" RUN_EASY_MODULES="$EZ/mod" RUN_EASY_BACKLIGHT="$EZ/bl" \
+    RUN_EASY_BOARD=rgds-plus RUN_EASY_URL=https://example.invalid sh "$L/run-easy" easypsp /g.iso 2>"$EZ/err" & echo $! > "$EZ/pid"; wait $!; echo $? > "$EZ/rc" )  &
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do grep -q "installer ran" "$EZ/log" 2>/dev/null && break; sleep 0.1; done
+t0=$(date +%s); kill -TERM "$(cat "$EZ/pid")"; wait; sleep 0.3
+check "$(cat "$EZ/rc") $([ $(( $(date +%s) - t0 )) -lt 10 ] && echo soon) [$(ezlog | sed 's/curl .* -o [^ ]* /curl /')] $(ls "$EZ/run" | wc -l | tr -d ' ') $(ps -eo args | grep -c "[s]h $EZ/run/Install-EasyPSP.sh")" \
+    "1 soon [curl https://example.invalid/easypsp/releases/latest/download/Install-EasyPSP.sh|installer ran|] 0 0" \
+    "a TERM while the installer runs: the installer ended, its file gone from /run, no game started"
+# the shelf
+SC=$R/system/rootfs/etc/banana/systems.conf
+sysrun() { sed -n "/^\[$1\]/,/^\[/{s/^run = //p}" "$SC"; }
+check "$(sysrun psp) / $(sysrun dreamcast)" "/usr/libexec/banana/run-easy easypsp %ROM% / /usr/libexec/banana/run-easy easycast %ROM%" "systems.conf: the PSP's games to EasyPSP, the Dreamcast's to EasyCast"
+# Every program a run or pick line starts can be started. The menu runs the line as it is (sh -c), so a launcher that
+# lost its executable bit ends the game at once with status 126 and the menu simply comes back, with nothing to say
+# why: 0.8.0 Beta shipped run-easy without its bit (the merge that brought it in), so every PSP and Dreamcast game
+# came straight back to the menu. The tests above start it with sh, which needs no bit, so this is the check for it.
+sed -n -e 's/^[[:space:]]*run[[:space:]]*=[[:space:]]*//p' -e 's/^[[:space:]]*pick[[:space:]]*=[[:space:]]*//p' "$SC" > "$T/lines"
+notrun=
+while IFS= read -r line; do
+    prog=${line%% *}
+    case $prog in
+    /*) [ -x "$R/system/rootfs$prog" ] || notrun="$notrun $prog" ;;
+    esac
+done < "$T/lines"
+check "$notrun" "" "every program a run or pick line starts has its executable bit"
+# run-easy started the way the menu starts it, as a program: a name that is neither emulator is refused
+check "$("$L/run-easy" nothing /g.chd 2>/dev/null; echo $?)" "2" "run-easy started as the menu starts it (not through sh)"
+# Every program the image ships can be started, with the same check the build makes on the finished
+# filesystem (tools/check-launcher-exec.sh): the launchers and the helpers run as programs (board is run by
+# run-retroarch, by run-easy and by PortMaster's mod_BananaOS), not only the ones a run line names.
+out=$(sh "$R/tools/check-launcher-exec.sh" "$R/system/rootfs" 2>&1); rc=$?
+check "$rc" "0" "every program the image ships can be started: ${out:-all executable}"
+check "$(BANANA_BOARD=rgds-plus "$L/board" 2>/dev/null)" "rgds-plus" "the board helper started as a program"
+
+echo "run-retroarch: ColecoVision / core failure reason surfaced from retroarch.log (non-lease and lease)"
+RCV=$T/rcv; mkdir -p "$RCV/data/banana" "$RCV/data/roms/coleco" "$RCV/data/roms/gameandwatch" "$RCV/run/banana" "$RCV/lx" "$RCV/lr" "$RCV/etc" "$RCV/bin"
+cp "$R/system/rootfs/etc/banana/settings.conf" "$R/system/rootfs/etc/banana/retroarch.cfg" "$RCV/etc/"
+: > "$RCV/lr/gearcoleco_libretro.so"; : > "$RCV/lr/gw_libretro.so"
+: > "$RCV/data/roms/coleco/Test.col"; : > "$RCV/data/roms/gameandwatch/Ball.mgw"
+echo 'ra_frontend = retroarch' > "$RCV/data/banana/settings.conf"
+for s in ra-secrets saves-flat gba-seed ra-coreopts board; do printf '#!/bin/sh\nexit 0\n' > "$RCV/lx/$s"; done
+printf '#!/bin/sh\necho "bananafront $*" > "%s/bf_ran"\nexit 0\n' "$RCV" > "$RCV/lx/run-bananafront"
+printf '#!/bin/sh\nexit 0\n' > "$RCV/lx/bananafront"
+printf '#!/bin/sh\necho "${2:-off}"\n' > "$RCV/lx/shader-look"
+printf 'one_panel_dark() { :; }\none_panel_restore() { :; }\n' > "$RCV/lx/one-panel"
+cat > "$RCV/bin/retroarch" <<'EOF'
+#!/bin/sh
+LOGF=
+VERB=0
+while [ $# -gt 0 ]; do
+    case $1 in
+    --verbose) VERB=1 ;;
+    --log-file) LOGF=$2; shift ;;
+    esac
+    shift
+done
+echo "verb=$VERB log=$LOGF" > "$RCV_SEEN"
+if [ -n "$RCV_LOG_LINE" ] && [ -n "$LOGF" ]; then
+    printf '%s\n' "$RCV_LOG_LINE" > "$LOGF"
+fi
+exit "${RCV_EXIT:-0}"
+EOF
+chmod +x "$RCV/lx/"* "$RCV/bin/retroarch"
+sed -e "s|/data/|$RCV/data/|g" -e "s|/run/banana|$RCV/run/banana|g" -e "s|/usr/libexec/banana|$RCV/lx|g" \
+    -e "s|/usr/lib/libretro|$RCV/lr|g" -e "s|/etc/banana|$RCV/etc|g" -e "s|/usr/bin/bananafront|$RCV/lx/bananafront|g" \
+    "$L/run-retroarch" > "$RCV/run-retroarch"
+BIOS_ERR='[libretro ERROR] OS-7 BIOS missing. Accepted names: colecovision.rom, coleco.rom, os7.u2; size 8192; known CRC32 3aa93ef3.'
+BANANA_SYSTEM=colecovision BANANA_ROM="$RCV/data/roms/coleco/Test.col" RCV_SEEN="$RCV/seen" RCV_LOG_LINE="$BIOS_ERR" RCV_EXIT=1 \
+    PATH="$RCV/bin:$PATH" sh "$RCV/run-retroarch" gearcoleco "$RCV/data/roms/coleco/Test.col" 2>"$RCV/err"; rc=$?
+check "$rc" "1" "run-retroarch gearcoleco: failing retroarch exits 1"
+check "$(cat "$RCV/seen")" "verb=1 log=$RCV/run/banana/retroarch.log" "run-retroarch non-lease passes --verbose --log-file"
+check "$(grep '^run-retroarch: error: ' "$RCV/err")" "run-retroarch: error: OS-7 BIOS missing. Accepted names: colecovision.rom, coleco.rom, os7.u2; size 8192; known CRC32 3aa93ef3." "run-retroarch surfaces missing BIOS error on stderr"
+BANANA_SYSTEM=colecovision BANANA_ROM="$RCV/data/roms/coleco/Test.col" RCV_SEEN="$RCV/seen" RCV_LOG_LINE="$BIOS_ERR" RCV_EXIT=0 \
+    PATH="$RCV/bin:$PATH" sh "$RCV/run-retroarch" gearcoleco "$RCV/data/roms/coleco/Test.col" 2>"$RCV/err_ok"; rc=$?
+check "$rc $(grep -c '^run-retroarch: error: ' "$RCV/err_ok")" "0 0" "run-retroarch exit 0 emits no error line"
+# lease mode (Game panel on, the default): RetroArch logs to retroarch.log and run-retroarch still surfaces the error
+sed -e "s|/usr/lib/banana/banana-leaseshim.so||g" "$RCV/run-retroarch" > "$RCV/run-retroarch-lease"
+BANANA_DRM_LEASE_FD=9 BANANA_SYSTEM=colecovision BANANA_ROM="$RCV/data/roms/coleco/Test.col" RCV_SEEN="$RCV/seen" RCV_LOG_LINE="$BIOS_ERR" RCV_EXIT=1 \
+    PATH="$RCV/bin:$PATH" sh "$RCV/run-retroarch-lease" gearcoleco "$RCV/data/roms/coleco/Test.col" 2>"$RCV/err_lease"; rc=$?
+check "$rc $(grep -c '^run-retroarch: error: OS-7 BIOS missing\.' "$RCV/err_lease")" "1 1" "run-retroarch lease mode surfaces missing BIOS error on stderr"
+echo 'ra_frontend = bananafront' > "$RCV/data/banana/settings.conf"
+rm -f "$RCV/bf_ran"
+BANANA_SYSTEM=gameandwatch BANANA_ROM="$RCV/data/roms/gameandwatch/Ball.mgw" RCV_SEEN="$RCV/seen" RCV_LOG_LINE="" RCV_EXIT=0 \
+    PATH="$RCV/bin:$PATH" sh "$RCV/run-retroarch" gw "$RCV/data/roms/gameandwatch/Ball.mgw" 2>"$RCV/err_gw"; rc=$?
+check "$rc $([ -e "$RCV/bf_ran" ] && echo bf || echo ra)" "0 ra" "run-retroarch keeps gameandwatch on RetroArch even when ra_frontend=bananafront"
+
+echo "run-gw: Game & Watch routes .mgw and zipped/7z .mgw to gw core, keeps MAME for MAME sets"
+sysext() { sed -n "/^\[$1\]/,/^\[/{s/^ext = //p}" "$SC"; }
+check "$(sysext gameandwatch)" "zip mgw 7z" "systems.conf: gameandwatch recognizes zip, mgw, and 7z"
+GWL=$T/gwl; mkdir -p "$GWL/data/banana/logs/mame-gnw" "$GWL/data/saves/gameandwatch" "$GWL/data/states/gameandwatch" "$GWL/data/mame-gnw" "$GWL/roms" "$GWL/lx" "$GWL/lr" "$GWL/bin"
+: > "$GWL/lr/gw_libretro.so"
+printf '#!/bin/sh\necho "ra $*" > "%s/ran"\nexit 0\n' "$GWL" > "$GWL/lx/run-retroarch"
+printf '#!/bin/sh\nexit 0\n' > "$GWL/lx/gw-hotkeys"
+cat > "$GWL/bin/mame-gnw" <<'EOF'
+#!/bin/sh
+case "$*" in
+*-listxml*)
+    case "$1" in
+    gnw_ball) echo '<display tag="screen" type="svg"/>' ;;
+    esac
+    exit 0 ;;
+*)
+    echo "mame $1" > "$GWL_RAN"
+    exit 0 ;;
+esac
+EOF
+chmod +x "$GWL/lx/"* "$GWL/bin/mame-gnw"
+sed -e "s|/data/|$GWL/data/|g" -e "s|/usr/libexec/banana|$GWL/lx|g" -e "s|/usr/lib/libretro|$GWL/lr|g" \
+    -e "s|/usr/bin/mame-gnw|$GWL/bin/mame-gnw|g" "$L/run-gw" > "$GWL/run-gw"
+chmod +x "$GWL/run-gw"
+: > "$GWL/roms/Ball.mgw"; : > "$GWL/roms/BALL.MGW"; : > "$GWL/roms/gnw_ball.zip"; : > "$GWL/roms/GNW_BALL.ZIP"; : > "$GWL/roms/Ball.7z"
+python3 -c 'import zipfile, sys
+with zipfile.ZipFile(sys.argv[1], "w") as z: z.writestr("Ball.mgw", b"x")
+with zipfile.ZipFile(sys.argv[2], "w") as z: z.writestr("readme.txt", b"x")' "$GWL/roms/Ball_mgw.zip" "$GWL/roms/Unknown.zip"
+gwr() { rm -f "$GWL/ran" "$GWL/err"; GWL_RAN="$GWL/ran" "$GWL/run-gw" "$1" 2>"$GWL/err"; echo "$? $(cat "$GWL/ran" 2>/dev/null)"; }
+check "$(gwr "$GWL/roms/Ball.mgw")" "0 ra gw $GWL/roms/Ball.mgw" "run-gw: .mgw routes to run-retroarch gw"
+check "$(gwr "$GWL/roms/BALL.MGW")" "0 ra gw $GWL/roms/BALL.MGW" "run-gw: uppercase .MGW routes to run-retroarch gw"
+check "$(gwr "$GWL/roms/Ball_mgw.zip")" "0 ra gw $GWL/roms/Ball_mgw.zip" "run-gw: .zip containing .mgw routes to run-retroarch gw"
+check "$(gwr "$GWL/roms/Ball.7z")" "0 ra gw $GWL/roms/Ball.7z" "run-gw: non-MAME .7z routes to run-retroarch gw"
+check "$(gwr "$GWL/roms/gnw_ball.zip")" "0 mame gnw_ball" "run-gw: MAME .zip still launches mame-gnw"
+check "$(gwr "$GWL/roms/GNW_BALL.ZIP")" "0 mame gnw_ball" "run-gw: uppercase MAME .ZIP launches mame-gnw with lowercase set name"
+check "$(gwr "$GWL/roms/Unknown.zip")" "1 " "run-gw: unknown .zip (neither MAME nor .mgw) fails with exit 1"
+check "$(grep -c "MAME doesn't know Unknown" "$GWL/err")" "1" "run-gw: unknown .zip writes error to stderr for banana-ui"
 
 echo "launchers-test: $passed passed, $failed failed"
 [ $failed = 0 ]

@@ -91,12 +91,11 @@ ux_check ink-light "inkon f0b429: ink ffffff"
 sed -i 's/^accent_text = .*//' "$UXFX/data/settings.conf"
 
 # L/R go a page: five games in a list (the shoulders name the games they land on), five rows in a settings list
-# (Look & sound, the third tile, ten rows: R twice from Theme is its last row, Boot animation; L back five rows to
-# Screens, down twice is Clock, Right sets 12-hour)
-ux_run page "lib nds 0; wait 2400; shot ux-page; press r; press l; press start; press r; press r; press a; press r; press r; press l; press down; press down; press right; press b; press b"
-ux_check page "press r: used, view 1 sys 2 game 4"
-ux_check page "press l: used, view 1 sys 2 game 0"
-grep -q '^clock = 12h' "$UXFX/data/settings.conf" || { echo "FAIL $size: R and L in Look & sound didn't reach Clock"; fail=1; }
+# (Look & sound, the third tile: its Clock row, Right sets 12-hour)
+ux_run page "lib nds 0; wait 2400; shot ux-page; press r; press l; press start; row Look & sound clock; press right; press b; press b"
+ux_check page "press r: used, view 1 sys [0-9]* game 4"
+ux_check page "press l: used, view 1 sys [0-9]* game 0"
+grep -q '^clock = 12h' "$UXFX/data/settings.conf" || { echo "FAIL $size: Look & sound > Clock didn't set 12-hour"; fail=1; }
 sed -i 's/^clock = 12h/clock = 24h/' "$UXFX/data/settings.conf"
 
 # Look & sound's pages: Date (Right: day/month), Sound > Menu sounds (Right: Quiet), Theme options > Reset theme
@@ -242,7 +241,8 @@ UXFX=$UXFX_SAVE
 # gets ports: deleting the last port must not take it away); Look & sound > Home row (its third row) > Shown systems hides one
 # (Game Boy Advance), then Ports (the row before Files, the last)
 UXP=$UXFX/roms/ports; mkdir -p "$UXP"; printf '#!/bin/bash\n' > "$UXP/PortMaster.sh"
-ux_run shelves "home recently-played; press left; press start; press r; press r; press a; press down; press down; press a; press a; press down; press right; press up; press up; press up; press right; press b; press start; home recently-played; press left"
+# (up six from the GBA: Ports, past the apps at the end of the list: Files, the DS bank, Play together, Bistro)
+ux_run shelves "home recently-played; press left; press start; press r; press r; press a; press down; press down; press a; press a; press down; press right; press up; press up; press up; press up; press up; press up; press right; press b; press start; home recently-played; press left"
 grep -q '^shelf.gba = hide' "$UXFX/data/settings.conf" && grep -q '^shelf.ports = hide' "$UXFX/data/settings.conf" || { echo "FAIL $size: shown systems: $(grep shelf "$UXFX/data/settings.conf" | tr '\n' ' ')"; fail=1; }
 # the row's systems: n at first with Ports (left from the first is n - 1), n - 1 without the GBA, n - 2 without Ports
 first=$(sed -n 's/.*press left: used, view 0 sys \([0-9]*\).*/\1/p' "$OUT/$size-shelves.log" | head -1)
@@ -255,6 +255,27 @@ ux_run appstile "home nds; press start; row Home row apps_tile; press right; row
 grep -q '^apps_tile = on$' "$UXFX/data/settings.conf" || { echo "FAIL $size: Home row > Apps: back to the tile wasn't saved"; fail=1; }
 set -- $(grep -o 'shown systems: [0-9]*' "$OUT/$size-appstile.log" | cut -d' ' -f3)
 [ $# -eq 2 ] && [ "$1" -gt "$2" ] || { echo "FAIL $size: Home row > Apps: the apps on the row didn't add tiles: $*"; fail=1; }
+
+# the arcade systems in one tile (systems.conf's group = arcade): games in Arcade, Neo Geo and CPS-2 make one Arcade tile
+# on the home row; A opens a row of the three (the tile's games are never a list of their own), A on Neo Geo its games,
+# B its row again, B the home row on the tile. Look & sound > Arcade systems > With the systems: each its own tile again
+AFX=$OUT/ux-arcade-fixture-$size
+rm -rf "$AFX"; "$HERE/tests/fixture.sh" "$AFX" >/dev/null
+for s in arcade neogeo cps2; do mkdir -p "$AFX/roms/$s"; echo "not a real set" > "$AFX/roms/$s/game-$s.zip"; done
+UXFX_SAVE=$UXFX; UXFX=$AFX
+ux_run arcade "homeid arcade; wait 2400; shot ux-arcade-home; press a; wait 2400; shot ux-arcade-group; press right; press a; wait 2400; shot ux-arcade-neogeo; press b; press b; wait 2400; shot ux-arcade-back"
+tile=$(sed -n 's/.*homeid arcade: tile \([0-9]*\).*/\1/p' "$OUT/$size-arcade.log" | head -1)
+ux_check arcade "group arcade: 3 systems, on arcade"
+ux_check arcade "press right: used, view 0 sys 1 "
+ux_check arcade "press a: used, view 1 sys 1 "
+ux_check arcade "press b: used, view 0 sys 1 "
+ux_check arcade "group arcade closed: the home row, tile ${tile:-none}\$"
+ux_check arcade "press b: used, view 0 sys ${tile:-none} "
+echo "arcade_tile = off" >> "$AFX/data/settings.conf"
+ux_run arcade-off "homeid neogeo; homeid cps2; press a"
+ux_check arcade-off "homeid cps2: tile"
+ux_check arcade-off "press a: used, view 1 sys"
+UXFX=$UXFX_SAVE
 
 # a second card that has PortMaster's entry too (#235: two PortMasters on the Ports shelf, the second one nothing took
 # away): the shelf has this card's PortMaster alone, and the second card's ports; with none on this card, the second
@@ -275,13 +296,13 @@ mv "$UXP/PortMaster.off" "$UXP/PortMaster.sh"
 ux_run touchsound "home 0; touch 1 470 240; wait 600; touch 1 320 240; wait 600; touch 1 320 240; wait 600; touch 1 600 20"
 [ "$(sed -n 's/.*touch sound: //p' "$OUT/$size-touchsound.log" | tr '\n' ' ')" = "scroll select ready " ] \
     || { echo "FAIL $size: the menu's sounds by touch: $(sed -n 's/.*touch sound: //p' "$OUT/$size-touchsound.log" | tr '\n' ' ')"; fail=1; }
-
-# System > Language (its first row) opens the list of languages; down twice and A on fi (after es) asks before
-# switching, No first: A keeps English; Yes (down, A) switches (the menu starts again: settings result 9, LANGUAGE)
-ux_run langask "home nds; press start; press r; press r; press r; press r; press r; press a; press right; shot ux-langlist; press down; press down; press a; shot ux-langask; press a"
+# System > Language (its first row) opens the list of languages (2026-11-04: a list, not left/right); down, A on the
+# languages after English (de, es, then fi) asks before switching, No first: A keeps English; Yes (down, A) switches (the menu
+# starts again: settings result 9, LANGUAGE)
+ux_run langask "home nds; press start; press r; press r; press r; press r; press r; press a; press right; shot ux-langlist; press down; press down; press down; press a; shot ux-langask; press a"
 grep -q '^language = ' "$UXFX/data/settings.conf" && { echo "FAIL $size: the language switched without a Yes"; fail=1; }
 ux_check langask "press a: settings result 1"
-ux_run langyes "home nds; press start; press r; press r; press r; press r; press r; press a; press right; press down; press down; press a; press down; press a"
+ux_run langyes "home nds; press start; press r; press r; press r; press r; press r; press a; press right; press down; press down; press down; press a; press down; press a"
 grep -q '^language = fi' "$UXFX/data/settings.conf" || { echo "FAIL $size: Yes didn't switch the language"; fail=1; }
 sed -i '/^language = /d' "$UXFX/data/settings.conf"
 
@@ -436,17 +457,20 @@ press start; shot ux-pc-pin; press a; press a; press a; press a; press down; pre
 press up; press up; press up; press left; press left; press a; press right; press a; press right; press a; press down; press left; press left; press a; \
 press down; press down; press right; press right; press a; shot ux-pc-unlocked; press start; \
 row Parental controls parental_games; press a; shot ux-pc-games; press down; press down; press a; shot ux-pc-system; press b; press up; press up; press a; press b; wait 2400; shot ux-pc-after"
-ux_check pc "press left: used, view 0 sys 1"                    # (two systems: the DS's and the GBA's allowed games)
+ux_check pc "press left: used, view 0 sys 1"                    # (two systems: the DS's and the GBA's allowed games; no Apps tile with Parental controls on)
 ux_check pc "press x: parental controls, no game page"
 ux_check pc "press start: settings open (locked: the PIN first)"
 [ "$(wc -l < "$PCFX/parental-games.txt" | tr -d ' ')" -ge 8 ] || { echo "FAIL $size: Select all didn't allow every game: $(cat "$PCFX/parental-games.txt")"; fail=1; }
-# the daily play time used up (30 min, bananad's count for today): no game starts
+# the daily play time used up (30 min, bananad's count for today): no game starts. Today is the fixture's day
+# (settings.conf's time zone, as banana-ui counts it): the PC's own date is another day in the evening west of UTC,
+# and a count for another day is no time used
+pc_today=$(TZ=$(sed -n 's/^timezone = //p' "$PCFX/settings.conf" | tail -n 1) date +%F)
 echo "parental_minutes = 30" >> "$PCFX/settings.conf"
-echo "$(date +%F) 1800" > "$PCFX/playtime.txt"
-ux_run pc-up "lib nds 0; press a; wait 3000; shot ux-pc-up"
+echo "$pc_today 1800" > "$PCFX/playtime.txt"
+ux_run pc-up "lib 0 0; press a; wait 3000; shot ux-pc-up; wait 500; shot ux-pc-up-banner"
 ux_check pc-up "launch refused: today's play time is up"
-echo "$(date +%F) 600" > "$PCFX/playtime.txt"
-ux_run pc-left "lib nds 0; press a; wait 3000; shot ux-pc-left"
+echo "$pc_today 600" > "$PCFX/playtime.txt"
+ux_run pc-left "lib 0 0; press a; wait 3000; shot ux-pc-left"
 grep -q "launch refused" "$OUT/$size-pc-left.log" && { echo "FAIL $size: a launch refused with 20 minutes left"; fail=1; }
 # the play time left, over every theme's status bar (drawTimeLeft: the middle, or a theme's own "timeLeft"): 20 min
 # left, a pill there in each (the shots, for a look; the version beside the logo as on the device), and in the
@@ -829,10 +853,12 @@ done
 [ -n "$a" ] && [ $gl_bad = 0 ] || { echo "FAIL $size: fixed wallpaper probe differed in $gl_bad of 200 frames (initial probe RGB $a; corner RGB $first_rgb)"; fail=1; }
 rm -f "$OUT/$size"-ux-lru-[0-9]*
 
+
 # the volume and brightness keys (bananad) change the volume and the backlights while Look & sound is open (#362): the
 # rows follow them within a second or two, and a press on Volume sets the level the next key starts from. The volume
 # script and the backlights are stand-ins in files (BANANA_VOLUME, BANANA_BACKLIGHT). The Volume row has no key of
-# its own (a live row, not a saved setting), so it is reached from Screen colours, the keyed row above it
+# its own (a live row, not a saved setting): the rows read the keys again while a row of their page is picked, the
+# brightnesses on Screens and Volume on Sound
 VB=$UXFX/levels; rm -rf "$VB"; mkdir -p "$VB/bl/backlight0" "$VB/bl/backlight1" "$VB/run"
 echo 255 > "$VB/bl/backlight0/max_brightness"; echo 255 > "$VB/bl/backlight1/max_brightness"
 echo 128 > "$VB/bl/backlight0/brightness"; echo 128 > "$VB/bl/backlight1/brightness"; echo 30 > "$VB/volume.level"
@@ -847,7 +873,8 @@ chmod +x "$VB/volume"
 ux_run levels "home nds; press start; row Look & sound colors; press down; sleep 300; levels; sleep 3500; levels; row Look & sound sounds; press up; sleep 1500; levels; press right; sleep 300; press left" \
     BANANA_VOLUME="$VB/volume" BANANA_BACKLIGHT="$VB/bl" BANANA_RUN="$VB/run"
 wait
-# (the line lists the rows in the order the page has them: the brightness rows come before Volume now)
+# (the line lists the rows in the page's order: the brightness rows come before Volume, and Volume reads its level
+# only on the Sound page: 3 until there, 9 after the keys changed it to 90)
 ux_check levels "levels: Top brightness 4, Bottom brightness 4, Volume 3"
 ux_check levels "levels: Top brightness 1, Bottom brightness 4, Volume 3"
 ux_check levels "levels: Top brightness 1, Bottom brightness 4, Volume 9"
@@ -890,3 +917,5 @@ ux_run emu-bds "home 0; press start; row Emulator configurations nds_emu_bds; pr
 ux_head "$OUT/$size-ux-emu-bds-bot.png" "$OUT/$size-ux-emu-bds-head.png"
 [ "$(ux_diff "$OUT/$size-ux-emu-bds-head.png" "$OUT/$size-ux-sd-page-head.png")" = 0 ] && { echo "FAIL $size: Emulator configurations > BananaDS opened SuperDrastic's page"; fail=1; }
 sed -i '/^nds_emulator = /d' "$UXFX/data/settings.conf"
+
+

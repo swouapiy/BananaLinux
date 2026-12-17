@@ -1,0 +1,65 @@
+From: BananaOS <banana@localhost>
+Subject: [PATCH] offscreen: give the shown window the mouse focus on the panels
+
+The offscreen driver never set a mouse focus, so with SDL_BANANA_PANELS
+mouse->focus stayed NULL and 0003's SDL_SendTouch(..., mouse->focus, ...)
+still passed no window: SDL_touch.c made no SDL_TOUCH_MOUSEID mouse events
+of the touchscreen's touches. PokeDaisy reads a DS game's touch only from
+those, so touch did nothing there.
+
+While the panels are active, the window SDL_ShowWindow shows takes the
+mouse focus, as KMSDRM's window does on creation. Hidden helper windows
+(PokeDaisy's 16x16 GL window) are never shown and never take it.
+
+---
+diff --git a/src/video/offscreen/SDL_offscreenvideo.c b/src/video/offscreen/SDL_offscreenvideo.c
+--- a/src/video/offscreen/SDL_offscreenvideo.c
++++ b/src/video/offscreen/SDL_offscreenvideo.c
+@@ -94,6 +94,7 @@
+     /* "Window" */
+     device->CreateSDLWindow = OFFSCREEN_CreateWindow;
+     device->DestroyWindow = OFFSCREEN_DestroyWindow;
++    device->ShowWindow = OFFSCREEN_ShowWindow;
+ 
+     return device;
+ }
+diff --git a/src/video/offscreen/SDL_offscreenwindow.c b/src/video/offscreen/SDL_offscreenwindow.c
+--- a/src/video/offscreen/SDL_offscreenwindow.c
++++ b/src/video/offscreen/SDL_offscreenwindow.c
+@@ -27,6 +27,7 @@
+ 
+ #include "SDL_offscreenwindow.h"
+ #include "../dummy/SDL_bananapanels.h"
++#include "../../events/SDL_mouse_c.h"
+ 
+ int OFFSCREEN_CreateWindow(_THIS, SDL_Window *window)
+ {
+@@ -90,6 +91,17 @@
+     window->driverdata = NULL;
+ }
+ 
++void OFFSCREEN_ShowWindow(_THIS, SDL_Window *window)
++{
++#ifdef SDL_VIDEO_DRIVER_DUMMY
++    /* Banana: the shown window on the panels has the mouse, as KMSDRM's has: SDL makes mouse events of the
++       touchscreen's touches only for the window with the mouse focus */
++    if (BP_Active()) {
++        SDL_SetMouseFocus(window);
++    }
++#endif
++}
++
+ #endif /* SDL_VIDEO_DRIVER_OFFSCREEN */
+ 
+ /* vi: set ts=4 sw=4 expandtab: */
+diff --git a/src/video/offscreen/SDL_offscreenwindow.h b/src/video/offscreen/SDL_offscreenwindow.h
+--- a/src/video/offscreen/SDL_offscreenwindow.h
++++ b/src/video/offscreen/SDL_offscreenwindow.h
+@@ -36,6 +36,7 @@
+ 
+ extern int OFFSCREEN_CreateWindow(_THIS, SDL_Window *window);
+ extern void OFFSCREEN_DestroyWindow(_THIS, SDL_Window *window);
++extern void OFFSCREEN_ShowWindow(_THIS, SDL_Window *window);
+ 
+ #endif /* _SDL_offscreenwindow */
+ 

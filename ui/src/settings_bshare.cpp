@@ -9,6 +9,7 @@
 //   options   Receive when closed (Off, Ask, Quick save), About Bshare
 // banana-bshare does the network (bshare.cpp): its "serve" runs while the app is open or Options lets it receive, its
 // "send" for each send. They talk through /run/banana's bshare-* files; this reads and draws them.
+#include "board.h"
 #include "settings.h"
 #include "settings_defaults.h"
 #include "settings_draw.h"
@@ -244,8 +245,8 @@ namespace banana
 		{
 			std::string n = ui->dsName();
 			if (!n.empty()) return n;
-			std::string b = readAll("/etc/banana/board");
-			return b.compare(0, 9, "rgds-plus") == 0 || b.empty() ? "RG DS Plus" : "RG DS";
+			std::string b = banana::detectBoard();
+			return b == "rgds-plus" || b.empty() ? "RG DS Plus" : "RG DS";
 		}
 		std::string receivingMark() const { return bsRun() + "/bshare-receiving"; }
 

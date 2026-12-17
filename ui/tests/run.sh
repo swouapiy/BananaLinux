@@ -95,6 +95,9 @@ make -s -C "$HERE" tests/textfile-test >/dev/null && "$HERE/tests/textfile-test"
 # the JSON reader's strings: a \u escape that isn't four hex digits refused, a surrogate alone read as U+FFFD
 make -s -C "$HERE" tests/json-test >/dev/null && "$HERE/tests/json-test" 2> "$OUT/json-test.log" || { echo "FAIL the JSON reader's strings: $(grep FAIL "$OUT/json-test.log" | head -3)"; fail=1; }
 make -s -C "$HERE" tests/gbarun-test >/dev/null && "$HERE/tests/gbarun-test" 2> "$OUT/gbarun-test.log" || { echo "FAIL the Game Boy Advance line beside GBA DS: $(grep FAIL "$OUT/gbarun-test.log" | head -3)"; fail=1; }
+# the shipped translations: each file in assets/lang is listed in Settings > Language, so only real ones go there
+# (a test's own language file, written into that folder by hand and committed, showed as "Test" in 0.8.0's candidate)
+for t in "$HERE"/assets/lang/*.tsv; do head -n 1 "$t" | grep -q '^# BananaOS translation: ' || { echo "FAIL the translations: $(basename "$t") is not a translation (its first line isn't \"# BananaOS translation: ...\")"; fail=1; }; done
 # the translations: a line's %d takes a number only, not a game's or a file's name
 make -s -C "$HERE" tests/lang-raw-test >/dev/null && "$HERE/tests/lang-raw-test" "$OUT" 2> "$OUT/lang-raw-test.log" || { echo "FAIL the translations: $(grep FAIL "$OUT/lang-raw-test.log" | head -3)"; fail=1; }
 # the speaker EQ: profiles parsed as Equalizer APO's, the curves against reference values, headroom, no clipping, stability
@@ -103,6 +106,7 @@ make -s -C "$HERE" tests/eq-test >/dev/null && "$HERE/tests/eq-test" > "$OUT/eq-
 make -s -C "$HERE" tests/wav-test >/dev/null && "$HERE/tests/wav-test" "$OUT" 2> "$OUT/wav-test.log" || { echo "FAIL the menu's WAV reader: $(grep FAIL "$OUT/wav-test.log" | head -3)"; fail=1; }
 # a failed atomic commit is logged and retried once with ALLOW_MODESET (kms.cpp's light-up)
 make -s -C "$HERE" tests/kms-retry-test >/dev/null && "$HERE/tests/kms-retry-test" 2> "$OUT/kms-retry-test.log" || { echo "FAIL the display's commit retry: $(grep FAIL "$OUT/kms-retry-test.log" | head -3)"; fail=1; }
+make -s -C "$HERE" tests/colors-test >/dev/null && "$HERE/tests/colors-test" "$OUT" 2> "$OUT/colors-test.log" || { echo "FAIL the screen colours' file: $(grep FAIL "$OUT/colors-test.log" | head -3)"; fail=1; }
 # settings.conf made whole at the start: Swap A/B and X/Y, two rows now (#343), as a card from before had it
 make -s -C "$HERE" tests/settings-test >/dev/null && "$HERE/tests/settings-test" 2> "$OUT/settings-test.log" || { echo "FAIL settings.conf at the start: $(grep FAIL "$OUT/settings-test.log" | head -3)"; fail=1; }
 # the entries Settings > System > Apps in play time leaves out (#348): apps, not games or ports
@@ -114,6 +118,7 @@ make -s -C "$HERE" tests/lang-test >/dev/null && "$HERE/tests/lang-test" "$HERE/
 make -s -C "$HERE" tests/sd2-race-test >/dev/null && "$HERE/tests/sd2-race-test" "$OUT" 2> "$OUT/sd2-race-test.log" || { echo "FAIL the second card boot race: $(grep FAIL "$OUT/sd2-race-test.log" | head -3)"; fail=1; }
 make -s -C "$HERE" tests/pico8-art-test >/dev/null && "$HERE/tests/pico8-art-test" "$OUT" 2> "$OUT/pico8-art-test.log" || { echo "FAIL PICO-8 cart artwork: $(grep FAIL "$OUT/pico8-art-test.log" | head -3)"; fail=1; }
 make -s -C "$HERE" tests/portmaster-art-test >/dev/null && "$HERE/tests/portmaster-art-test" 2> "$OUT/portmaster-art-test.log" || { echo "FAIL PortMaster artwork: $(grep FAIL "$OUT/portmaster-art-test.log" | head -3)"; fail=1; }
+make -s -C "$HERE" tests/arcade-tile-test >/dev/null && "$HERE/tests/arcade-tile-test" "$OUT" 2> "$OUT/arcade-tile-test.log" || { echo "FAIL the Arcade tile: $(grep FAIL "$OUT/arcade-tile-test.log" | head -3)"; fail=1; }
 # the save sync's blank saves, vault and journal
 make -s -C "$HERE" tests/vault-test >/dev/null && rm -rf "$OUT/vault-card" && "$HERE/tests/vault-test" "$OUT/vault-card" 2> "$OUT/vault-test.log" || { echo "FAIL the save sync's vault: $(grep FAIL "$OUT/vault-test.log" | head -3)"; fail=1; }
 make -s -C "$HERE" tests/gamesync-test >/dev/null && "$HERE/tests/gamesync-test" "$OUT/gamesync" 2> "$OUT/gamesync-test.log" || { echo "FAIL the sync around a game: $(grep FAIL "$OUT/gamesync-test.log" | head -3)"; fail=1; }
@@ -360,8 +365,8 @@ EOF
         echo "FAIL $size: ROMs with the same title are indistinguishable in game options"
         fail=1
     fi
-    # #228: an app started from its tile on the home row (Activity: systems.conf's [activity], "[app]" in systems.cfg)
-    # comes back to the home row on its tile when it quits, not to its one-entry list; a game still comes back to its
+    # #228: an app started from the Apps tile (Activity: systems.conf's [activity], "[app]" in systems.cfg)
+    # comes back to the Apps tile's list on it when it quits; a game still comes back to its
     # system's list on the game (Activity's folder is the image's /usr/share/banana/apps/activity: one in $OUT here)
     alog=$OUT/$size-app-end.log; AC=$OUT/app-end
     mkdir -p "$AC/activity"; : > "$AC/activity/Activity.app"
@@ -436,31 +441,51 @@ EOF
     grep -q "resume after power-off: /run/sd2/roms/gba/Later.gba is on the second SD card, waiting" "$rlog" || { echo "FAIL $size: second card game: $(tail -n 3 "$rlog")"; fail=1; }
     [ -e "$FX/data/resume-boot" ] && { echo "FAIL $size: resume-boot (second card) not consumed"; fail=1; }
     rm -f "$FX/data/resume-boot"
-    # Screen colours (N3): Look & sound > Screen colours, Red down 10 steps, A: the bottom screen corrected, red 0.90
-    # in screen-colors.conf; then X (no correction) and A: "none"
-    clog=$OUT/$size-colors.log; CF="$FX/data/screen-colors.conf"; rm -f "$CF"
+    # Screen colours (N3, #74): Look & sound > Screen colours. Each screen keeps its own values; the Screen row picks
+    # what the values change (Top, Bottom, Both) and moves neither screen's values. A new process for each run, so what
+    # is read back is what a reboot reads.
+    clog=$OUT/$size-colors.log; CF="$FX/data/screen-colors.conf"; rm -f "$CF"; : > "$clog"
     L10="press left; press left; press left; press left; press left; press left; press left; press left; press left; press left;"
-    "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "home nds; press start; row Look & sound colors; press a; press down; $L10 shot colors; press a" 2> "$clog" \
-        || { echo "FAIL $size: banana-ui (screen colours) exited $?"; fail=1; }
-    grep -qx 'screen = bottom' "$CF" && grep -qx 'red = 0.90' "$CF" || { echo "FAIL $size: screen-colors.conf: $(tr '\n' ' ' < "$CF" 2>/dev/null)"; fail=1; }
-    # X is no correction on the Screen row too: from the bottom kept, X then Right is None -> the bottom again (it
-    # stayed "Correct the bottom" and Right went to the top); Red one step (0.99) and A keep that
-    "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "home nds; press start; row Look & sound colors; press a; press x; press right; press down; press left; press a" 2>> "$clog" \
-        || { echo "FAIL $size: banana-ui (screen colours X) exited $?"; fail=1; }
-    grep -qx 'screen = bottom' "$CF" && grep -qx 'red = 0.99' "$CF" || { echo "FAIL $size: X didn't set the Screen row to None: $(grep -v '^#' "$CF" | tr '\n' ' ')"; fail=1; }
-    "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "home nds; press start; row Look & sound colors; press a; press x; press a" 2>> "$clog" \
-        || { echo "FAIL $size: banana-ui (screen colours 2) exited $?"; fail=1; }
-    grep -qx 'screen = none' "$CF" && grep -qx 'red = 1.00' "$CF" || { echo "FAIL $size: X then A didn't take the correction away: $(tr '\n' ' ' < "$CF")"; fail=1; }
-    # a file edited by hand (review M1/L1): a capital, an empty value, a letter O for a zero, an indented key: the page
-    # opens on them read as meant (empty and wrong: the default, not the bottom of the range), and A keeps that
+    colrun() { "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
+        --roms "$FX/roms" --data "$FX/data" --script "home nds; press start; row Look & sound colors; press a; $1" 2>> "$clog" \
+        || { echo "FAIL $size: banana-ui (screen colours: $2) exited $?"; fail=1; }; }
+    colhas() { for l in "$@"; do grep -qx "$l" "$CF" || return 1; done; }
+    colfile() { grep -v '^#' "$CF" 2>/dev/null | tr '\n' ' '; }
+    # no file: the page on the bottom; Red down 10 steps and A: the bottom's red 0.90, the top untouched
+    colrun "press down; $L10 shot colors; press a" "the bottom"
+    colhas 'target = bottom' 'bottom.red = 0.90' 'top.red = 1.00' 'screen = bottom' 'red = 0.90' \
+        || { echo "FAIL $size: screen-colors.conf (the bottom): $(colfile)"; fail=1; }
+    # Left to the top, Red down 5 and A: the top's own 0.95, and the bottom's 0.90 kept (before #74 the top took the
+    # bottom's values and the bottom lost them); both corrected, the table on the top for an older BananaOS
+    colrun "press left; press down; press left; press left; press left; press left; press left; press a" "the top"
+    colhas 'target = top' 'top.red = 0.95' 'bottom.red = 0.90' 'screen = top' 'red = 0.95' \
+        || { echo "FAIL $size: switching to the top reset a screen: $(colfile)"; fail=1; }
+    # the Screen row round all three and A: neither screen's values moved
+    colrun "press right; press right; press right; press a" "targets only"
+    colhas 'target = top' 'top.red = 0.95' 'bottom.red = 0.90' || { echo "FAIL $size: switching targets changed the values: $(colfile)"; fail=1; }
+    # Both: Red down 3 moves each screen's own value (0.95 -> 0.92, 0.90 -> 0.87), seen on both screens at once
+    colrun "press left; press down; press left; press left; press left; shot colors-both; press a" "both"
+    colhas 'target = both' 'top.red = 0.92' 'bottom.red = 0.87' || { echo "FAIL $size: Both didn't move both screens' own values: $(colfile)"; fail=1; }
+    # B after a change: what was kept stays, the file unchanged
+    before=$(cat "$CF")
+    colrun "press down; press left; press b" "cancel"
+    [ "$(cat "$CF")" = "$before" ] || { echo "FAIL $size: B changed the file: $(colfile)"; fail=1; }
+    # X on the bottom: the bottom uncorrected, the top's 0.92 kept
+    colrun "press left; press x; press a" "X on the bottom"
+    colhas 'target = bottom' 'bottom.red = 1.00' 'top.red = 0.92' 'screen = top' || { echo "FAIL $size: X on the bottom touched the top: $(colfile)"; fail=1; }
+    # Both at the end of the range: the top's red at 100% and the bottom's at 90%: Right moves neither (the difference
+    # kept), Left moves both
+    printf 'target = both\ntop.red = 1.00\nbottom.red = 0.90\n' > "$CF"
+    colrun "press down; press right; press a" "both at the end"
+    colhas 'top.red = 1.00' 'bottom.red = 0.90' || { echo "FAIL $size: Both past the end changed one screen: $(colfile)"; fail=1; }
+    colrun "press down; press left; press a" "both from the end"
+    colhas 'top.red = 0.99' 'bottom.red = 0.89' || { echo "FAIL $size: Both from the end: $(colfile)"; fail=1; }
+    # a file edited by hand, from before #74 (review M1/L1): a capital, an empty value, a letter O for a zero, an
+    # indented key: read as the bottom's (empty and wrong: the default, not the bottom of the range), and A keeps that
     printf 'screen = Bottom\nred =\ngreen = O.9\n  blue = 0.8\n' > "$CF"
-    "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "home nds; press start; row Look & sound colors; press a; press a" 2>> "$clog" \
-        || { echo "FAIL $size: banana-ui (screen colours 3) exited $?"; fail=1; }
-    [ "$(grep -E '^(screen|red|green|blue) ' "$CF" | tr '\n' ' ')" = "screen = bottom red = 1.00 green = 1.00 blue = 0.80 " ] || { echo "FAIL $size: a hand-edited file: $(grep -v '^#' "$CF" | tr '\n' ' ')"; fail=1; }
+    colrun "press a" "an older file"
+    colhas 'target = bottom' 'bottom.red = 1.00' 'bottom.green = 1.00' 'bottom.blue = 0.80' 'top.blue = 1.00' \
+        || { echo "FAIL $size: a hand-edited older file: $(colfile)"; fail=1; }
     rm -f "$CF"
     # Speaker EQ: Look & sound > Speaker EQ. The page writes what the speakers' ALSA plugin plays
     # (BANANA_SPEAKER_EQ stands in for /run/banana/speaker-eq): the RG DS Plus's tuned profile from the start; 8 kHz
@@ -533,7 +558,8 @@ EOF
     grep -q 'press left: settings result 2' "$OUT/$size-res-order.log" || { echo "FAIL $size: Left from 2x on BananaDS's 3D resolution: $(grep 'press left' "$OUT/$size-res-order.log")"; fail=1; }
     # Settings > Other systems > Picture & sound > Game Boy colours and GBC colour correction (#314): Gambatte's own
     # core options, written into its file as RetroArch writes them (quoted; the folder made), each a change at once;
-    # a value RetroArch's menu left that isn't a choice here stays in the file until the row is changed
+    # a value RetroArch's menu left that isn't a choice here stays in the file until the row is changed. The rows are
+    # reached by their keys: counted presses from the top stopped on another row once Frontend and Screen came first
     if [ -n "$BANANA_TEST_OWN_DATA" ]; then
         GO=/data/retroarch/config/Gambatte/Gambatte.opt; rm -rf /data/retroarch/config/Gambatte
         "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
@@ -564,11 +590,11 @@ EOF
     # Timing, right to 67 MHz, right to 133: kept at once; left twice back to "As in Settings": no file left
     FC="$FX/data/nds-per-game-cpu.conf"; rm -f "$FC"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "lib 0 0; press x; press down; press down; press down; press down; press down; press down; press right; press right; shot pergame-cpu; press b" 2>> "$plog3" \
+        --roms "$FX/roms" --data "$FX/data" --script "lib nds 0; press x; press down; press down; press down; press down; press down; press down; press right; press right; shot pergame-cpu; press b" 2>> "$plog3" \
         || { echo "FAIL $size: banana-ui (game CPU speed) exited $?"; fail=1; }
     [ "$(cat "$FC" 2>/dev/null)" = "Banana Kart DS.nds = 133" ] || { echo "FAIL $size: game CPU speed: $(cat "$FC" 2>&1)"; fail=1; }
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "lib 0 0; press x; press down; press down; press down; press down; press down; press down; press left; press left; press a" 2>> "$plog3" \
+        --roms "$FX/roms" --data "$FX/data" --script "lib nds 0; press x; press down; press down; press down; press down; press down; press down; press left; press left; press a" 2>> "$plog3" \
         || { echo "FAIL $size: banana-ui (game CPU speed 2) exited $?"; fail=1; }
     [ -e "$FC" ] && { echo "FAIL $size: CPU speed back to As in Settings left $(cat "$FC")"; fail=1; }
     # review fixes on the game page and the keyboard: m7 a pre-filled "Café" loses its whole é to one B (not half of it);
@@ -682,6 +708,14 @@ PY
     for s in reset-system reset-emulator; do
         [ -s "$OUT/$size-$s-top.png" ] && [ -s "$OUT/$size-$s-bot.png" ] || { echo "FAIL $size: no $s shot"; fail=1; }
     done
+    # Reset options keeps its rows off the scroll edge through arming, cancelling and applying, and B puts back the
+    # parent list's row and scroll position
+    run_reset "home nds; press start; row System sys_reset; shot reset-parent; press a; press down; shot reset-before; press a; shot reset-armed; press left; shot reset-disarmed; press a; press a; wait 300; shot reset-applied; press b; shot reset-returned"
+    for pair in "reset-before reset-applied" "reset-parent reset-returned"; do
+        set -- $pair
+        d=$(compare -metric AE "$OUT/$size-$1-bot.png" "$OUT/$size-$2-bot.png" null: 2>&1) || true; d=${d%% *}
+        [ "$d" = 0 ] || { echo "FAIL $size: Reset options moved its rows or lost the parent scroll ($1 to $2: $d pixels)"; fail=1; }
+    done
     # an action is A's alone: on Shut down (Power, Y on the groups: up from Sleep, its first row), RIGHT twice (as a held
     # RIGHT repeats) isn't the second press; A twice then is (result 6: POWEROFF)
     alog=$OUT/$size-action.log
@@ -783,7 +817,7 @@ EOF
     EM=$(ls "${GBA_ROMS:-$HOME/gba-companion/roms}"/*Emerald*.gba 2>/dev/null | head -n 1)
     if [ -n "$EM" ]; then
         GL=$OUT/$size-gba-pages.log
-        gs="home 0; gamepanel 1 $EM; pokefeed $OUT/poke-party.txt; gbahost; gshot gba-pages"
+        gs="home nds; gamepanel 1 $EM; pokefeed $OUT/poke-party.txt; gbahost; gshot gba-pages"
         # Menu (the pages' corner) shows the menu, the icon in the same corner the pages again; then each page by the
         # pages' own tabs (eight across the dock, x 12..628)
         gs="$gs; gtouch 600 28; gshot gba-game; gtouch 600 28; gshot gba-again"
@@ -803,7 +837,7 @@ EOF
         ES=$OUT/esmeralda.gba; cp "$EM" "$ES"; printf 'BPES' | dd of="$ES" bs=1 seek=172 conv=notrunc 2>/dev/null
         EL=$OUT/$size-gba-es.log
         "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-            --roms "$FX/roms" --data "$FX/data" --script "home 0; gamepanel 1 $ES; pokefeed $OUT/poke-party.txt; gbahost; gshot gba-es" 2> "$EL" ||
+            --roms "$FX/roms" --data "$FX/data" --script "home nds; gamepanel 1 $ES; pokefeed $OUT/poke-party.txt; gbahost; gshot gba-es" 2> "$EL" ||
             { echo "FAIL $size: banana-ui (Esmeralda) exited $?"; fail=1; }
         grep -q "gbahost: ready Esmeralda view pages:" "$EL" || { echo "FAIL $size: the Spanish Emerald: $(grep gbahost "$EL")"; fail=1; }
         rm -f "$ES"
@@ -827,7 +861,7 @@ EOF
     if [ -n "$UB" ]; then
         UL=$OUT/$size-gba-unbound.log
         "$HERE/banana-ui" --headless "$OUT/$size-ub-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-            --roms "$FX/roms" --data "$FX/data" --script "home 0; gamepanel 1 $UB; gbahost; gshot ub-pages; gtouch 600 28; gshot ub-game; gtouch 600 28; gshot ub-again" 2> "$UL" ||
+            --roms "$FX/roms" --data "$FX/data" --script "home nds; gamepanel 1 $UB; gbahost; gshot ub-pages; gtouch 600 28; gshot ub-game; gtouch 600 28; gshot ub-again" 2> "$UL" ||
             { echo "FAIL $size: banana-ui (Unbound's pages) exited $?"; fail=1; }
         grep -q "gbahost: ready Unbound view pages:" "$UL" || { echo "FAIL $size: Unbound's pages: $(grep -E 'gbahost|gba companion' "$UL" | head -n 3 | tr '\n' ' ')"; fail=1; }
         # (no save fed: the pages wait for it, their tabs not yet usable - the switch both ways)
@@ -841,13 +875,29 @@ EOF
     KK=$OUT/$size-keys.log
     BANANA_TEST_VKBD=1 "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" \
         --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
-        --script "home 0; gamepanel 1 /nonexistent.gba; gshot keys-tile; gtouch 576 360; gshot keys-page; gtouch 43 92; gshot keys-typed; gtouch 590 350; gshot keys-back" 2> "$KK" ||
+        --script "home nds; gamepanel 1 /nonexistent.gba; gshot keys-tile; gtouch 576 360; gshot keys-page; gtouch 43 92; gshot keys-typed; gtouch 590 350; gshot keys-back" 2> "$KK" ||
         { echo "FAIL $size: banana-ui (panel keyboard) exited $?"; fail=1; }
     for s in keys-tile keys-page keys-typed keys-back; do
         [ -s "$OUT/$size-$s-bot.png" ] || { echo "FAIL $size: no $s picture"; fail=1; }
     done
     grep -q "gtouch 576 360: action 0 keys 1" "$KK" || { echo "FAIL $size: the Keys tile didn't open the keyboard"; fail=1; }
     grep -q "gtouch 590 350: action 0 keys 0" "$KK" || { echo "FAIL $size: Done didn't close the keyboard"; fail=1; }
+    # a PSP game's panel (#291: PPSSPP, run-psp): its own panel (R2 fast-forwards, no States view: BANANA_TEST_PSP)
+    # that still takes its tiles' taps, and it is not the plain panel's picture
+    PL=$OUT/$size-psp.log; PN=$OUT/$size-plain.log
+    BANANA_TEST_PSP=1 BANANA_TEST_VKBD=1 "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" \
+        --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
+        --script "home 0; gamepanel 1 /nonexistent.gba; gshot psp-panel; gtouch 66 360; gtouch 372 360; gtouch 474 360" 2> "$PL" ||
+        { echo "FAIL $size: banana-ui (PSP panel) exited $?"; fail=1; }
+    BANANA_TEST_VKBD=1 "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" \
+        --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
+        --script "home 0; gamepanel 1 /nonexistent.gba; gshot plain-panel" 2> "$PN" ||
+        { echo "FAIL $size: banana-ui (plain panel) exited $?"; fail=1; }
+    [ -s "$OUT/$size-psp-panel-bot.png" ] || { echo "FAIL $size: no psp-panel picture"; fail=1; }
+    cmp -s "$OUT/$size-psp-panel-bot.png" "$OUT/$size-plain-panel-bot.png" && { echo "FAIL $size: the PSP panel is the plain panel's picture"; fail=1; }
+    grep -q "gtouch 66 360: action 1 " "$PL" || { echo "FAIL $size: the PSP Save tile: $(grep 'gtouch 66' "$PL")"; fail=1; }
+    grep -q "gtouch 372 360: action 4 " "$PL" || { echo "FAIL $size: the PSP Fast tile: $(grep 'gtouch 372' "$PL")"; fail=1; }
+    grep -q "gtouch 474 360: action 5 " "$PL" || { echo "FAIL $size: the PSP Quit tile: $(grep 'gtouch 474' "$PL")"; fail=1; }
     # Second screen > Game panel theme > Dark (#75): under the light theme the game panel is the dark theme's own, pixel
     # for pixel; with the row as it comes ("As the menu") it is light; and Settings after the game is light again
     PT=$OUT/fixture-panel-theme
@@ -1092,7 +1142,7 @@ PY
             "$NAS" "$NAS" > "$SV/data/nas.conf"
         SV_SD2=""  # (the second card: set only where a scenario wants it)
         # (box art fetched by itself after a download: a stand-in that notes it ran)
-        printf '#!/bin/sh\necho ran >> "%s"\n' "$OUT/$size-scrape-ran.txt" > "$OUT/scrape-stub.sh"; chmod +x "$OUT/scrape-stub.sh"
+        printf '#!/bin/sh\necho ran >> "%s"\necho "done 1 1" > "%s"\n' "$OUT/$size-scrape-ran.txt" "$SRUN/scrape.status" > "$OUT/scrape-stub.sh"; chmod +x "$OUT/scrape-stub.sh"
         run_sv() { BANANA_SCRAPE="$OUT/scrape-stub.sh" BANANA_SD2="$SV_SD2" BANANA_FETCH="$HERE/banana-fetch" BANANA_FETCH_TEST=1 BANANA_FETCH_TEST_FAST=1 BANANA_FETCH_TEST_PASSWORD=qwe BANANA_RUN="$SRUN" \
             "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --banana "$HERE/assets/banana" \
             --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$SV/roms" --data "$SV/data" --script "$1" 2>> "$slog" ||
@@ -1143,7 +1193,7 @@ PY
         SV_SD2=$OUT/svsd2-$size; rm -rf "$SV_SD2"; mkdir -p "$SV_SD2"
         n=$(wc -l < "$slog")
         run_sv "homeid files; press a; press down; press down; press down; press down; press a; wait 1; press a; wait 1; press x; press a; \
-            press a; press a; press down; press right; shot sv-card; press start; wait 1; wait 300; press start; shot sv-closed; fetchdone; shot sv-banner"
+            press a; press a; press down; press right; shot sv-card; press start; wait 1; wait 300; press start; shot sv-closed; fetchdone; shot sv-banner; wait 600; followart"
         scheck "1 files from Test NAS into $SV_SD2/roms/gba/Hacks$"
         tail -n +$((n + 1)) "$slog" | grep -q "files: folder chosen: $SV/roms/gba/Hacks$" ||
             { echo "FAIL $size: servers: A on a file didn't choose the folder shown"; fail=1; }
@@ -1154,6 +1204,11 @@ PY
         # a game downloaded: box art for it fetched by itself (covers and logos for games added later)
         tail -n +$((n + 1)) "$slog" | grep -q "box art: fetching for the new games" ||
             { echo "FAIL $size: servers: no box art fetched after a download"; fail=1; }
+        # and the fetch started by itself is followed with Settings closed: its done line (the stub's), read once the
+        # 500 ms between looks has passed (the wait), and the library read again - an empty scrape line after the start
+        # left it unfollowed and the covers missing (#289)
+        tail -n +$((n + 1)) "$slog" | grep -q "box art: done, the library again" ||
+            { echo "FAIL $size: servers: the box art fetched by itself wasn't followed"; fail=1; }
         printf 'target = /Games/gba\tsd2:roms/gba/Hacks\n' | grep -qxFf - "$SV/data/nas.conf" || { echo "FAIL $size: servers: the second card's folder wasn't remembered"; fail=1; }
         SV_SD2=""
         # Alpha Quest.nds copied (X, Copy) on the server; up and out to This card: Paste here in its banana folder (here
@@ -1420,7 +1475,7 @@ printf '<gameList><game><path>./Super Smoothie World.sfc</path><name>Super Smoot
 for qn in "rpg:2" "mario rpg:1" "smoothie rpg:1" "shmup:0" "nosuchgame rpg:0"; do
     q=${qn%:*}
     "$HERE/banana-ui" --headless "$OUT/search-" --size 640x480 --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$SX/roms" --data "$SX/data" --script "home 0; search $q; press start" 2> "$OUT/search.log" || { echo "FAIL: banana-ui (search $q) exited $?"; fail=1; }
+        --roms "$SX/roms" --data "$SX/data" --script "home nds; search $q; press start" 2> "$OUT/search.log" || { echo "FAIL: banana-ui (search $q) exited $?"; fail=1; }
     grep -q "search \"$q\": shelf 0, ${qn##*:} games" "$OUT/search.log" || { echo "FAIL: search \"$q\" (wanted ${qn##*:}): $(grep 'search "' "$OUT/search.log")"; fail=1; }
 done
 # ...and a Chinese name by the first letters of its pinyin (#212): "sed" is 塞尔达 (Sai Er Da), the name's Latin part as
@@ -1464,13 +1519,13 @@ sed -e 's/"text": "{sys.played}", "font": "inter-bold", "size": 20/"text": "{sys
 [ "$(grep -c '1e6\|1e300' "$BT2")" -ge 3 ] || { echo "FAIL: bad theme: the sed didn't apply"; fail=1; }
 "$HERE/banana-ui" --headless "$OUT/badtheme-" --size 640x480 --assets "$HERE/assets/rnds" --banana "$HERE/assets/banana" \
     --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" --theme "$BT2" \
-    --script "home 0; wait 300; shot home; press a; wait 300; shot lib; wait 1" 2> "$OUT/badtheme.log" ||
+    --script "home nds; wait 300; shot home; press a; wait 300; shot lib; wait 1" 2> "$OUT/badtheme.log" ||
     { echo "FAIL: a theme's absurd numbers took the menu down (exit $?): $(grep -m1 -i 'terminate\|error' "$OUT/badtheme.log")"; fail=1; }
 BT3=$OUT/bad-range.json
 sed -e 's/"count": 12,/"count": 1e300, "loop": true,/' -e 's/"range": 64/"range": 1e9/' "$HERE/../system/rootfs/usr/share/banana/themes/swiss-poster.json" > "$BT3"
 timeout 60 "$HERE/banana-ui" --headless "$OUT/badrange-" --size 640x480 --assets "$HERE/assets/rnds" --banana "$HERE/assets/banana" \
     --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" --theme "$BT3" \
-    --script "home 0; wait 300; shot home; wait 1" 2> "$OUT/badrange.log" || { echo "FAIL: a theme's list of 1e300 items took the menu down (exit $?)"; fail=1; }
+    --script "home nds; wait 300; shot home; wait 1" 2> "$OUT/badrange.log" || { echo "FAIL: a theme's list of 1e300 items took the menu down (exit $?)"; fail=1; }
 # what the player named is drawn as it is: a language whose lines match the fixture's game titles, file names, a
 # network's and a Bluetooth device's names ("Peel %s", "Split %s", "Office", "Cafe Free", "Wireless Controller") must
 # draw every one of these screens exactly as English does (the translator once made "Keep Calm" "Säilytä Calm")
@@ -1486,8 +1541,8 @@ for l in en xx; do
     vrun --script "homeid nds; press a; wait 2400; press right; press right; wait 2400; shot lib; press right; wait 2400; shot lib2; press x; shot page"
     vrun --theme "$HERE/../system/rootfs/usr/share/banana/themes/canvas.json" --script "homeid nds; press a; wait 1000; press down; press down; wait 1000; shot llib"
     vrun --script "homeid files; press a; press a; press down; press a; press down; press down; press a; shot folder"
-    vrun --script "home 0; press start; press r; press r; press r; press a; press down; press a; wait 2500; shot wifi"
-    vrun --script "home 0; press start; press r; press r; press r; press a; press down; press down; press a; press right; wait 300; press down; press a; shot bt"
+    vrun --script "home nds; press start; press r; press r; press r; press a; press down; press a; wait 2500; shot wifi"
+    vrun --script "home nds; press start; press r; press r; press r; press a; press down; press down; press a; press right; wait 300; press down; press a; shot bt"
 done
 grep -q "language: Test (xx)" "$VX/xx.log" || { echo "FAIL: verbatim: the test language wasn't loaded"; fail=1; }
 for s in lib lib2 page llib folder wifi bt; do
@@ -1507,6 +1562,8 @@ for size in 640x480 1024x768; do
 done
 # systems.conf's pick (main.cpp pickRun) and its integration with gbaRunFor (#322)
 OUT="$OUT" FX="$FX" sh "$HERE/tests/pick-test.sh" || fail=1
+# ColecoVision & Game & Watch discovery, menu launch and systems.history upgrade
+OUT="$OUT" sh "$HERE/tests/coleco-gw-test.sh" || fail=1
 # RomM's slotted saves, which the save sync is built on: the stand-in checked against what a real RomM 5.4.1 does
 OUT="$OUT" "$HERE/tests/sync-slots.sh" || fail=1
 OUT="$OUT" "$HERE/tests/romm-interop.sh" || fail=1

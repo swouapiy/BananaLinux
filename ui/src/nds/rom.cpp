@@ -97,8 +97,14 @@ namespace banana::nds
 			auto biggest = [&](auto ok) { int best = -1; for (size_t i = 0; i < b.size(); i++) if (ok(i) && (best < 0 || b[i].size() > b[(size_t)best].size())) best = (int)i; return best; };
 			auto has = [&](size_t i, const char* w) { for (auto& x : b[i]) if (x == w) return true; return false; };
 			// (a description bank: as many lines as its names', the nearest to them, texts not names)
-			auto descOf = [&](int names) { int best = -1; for (int d = 1; names >= 0 && d <= 4 && best < 0; d++) for (int i : { names - d, names + d })
-				if (i >= 0 && (size_t)i < b.size() && b[(size_t)i].size() + 1 >= b[(size_t)names].size() && b[(size_t)i].size() <= b[(size_t)names].size() + 1 && at((size_t)i, 1).size() > 20) { best = i; break; } return best; };
+			auto descOf = [&](int names) {
+				int best = -1;
+				for (int d = 1; names >= 0 && d <= 4 && best < 0; d++)
+					for (int i : { names - d, names + d })
+						if (i >= 0 && (size_t)i < b.size() && b[(size_t)i].size() + 1 >= b[(size_t)names].size() && b[(size_t)i].size() <= b[(size_t)names].size() + 1 && at((size_t)i, 1).size() > 20)
+							{ best = i; break; }
+				return best;
+			};
 			f.bSpecies = biggest([&](size_t i) { return at(i, 1) == "Bulbasaur" && at(i, 4) == "Charmander"; });
 			f.bMoves = biggest([&](size_t i) { return at(i, 1) == "Pound" && at(i, 2) == "Karate Chop"; });
 			f.bAbilities = biggest([&](size_t i) { return at(i, 1) == "Stench" && at(i, 2) == "Drizzle"; });

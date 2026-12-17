@@ -27,9 +27,11 @@ else
 fi
 FILES=; for d in $DTBS; do FILES="$FILES\t\tfile a/$d.dtb { image = \"$d.dtb\" }\n"; done
 sed -e "s|^.*@DTBFILES@.*$|$FILES|" -e "s/@BOARD@/$BOARD/g" "$HERE/genimage.cfg.in" > genimage.cfg
-rm -rf "$BUILD_DIR/genimage.tmp"
-genimage --rootpath "$TARGET_DIR" --tmppath "$BUILD_DIR/genimage.tmp" --inputpath "$BINARIES_DIR" \
+rm -rf "$BUILD_DIR/genimage.tmp" "$BUILD_DIR/genimage.empty"
+mkdir -p "$BUILD_DIR/genimage.empty"
+genimage --rootpath "$BUILD_DIR/genimage.empty" --tmppath "$BUILD_DIR/genimage.tmp" --inputpath "$BINARIES_DIR" \
     --outputpath "$BINARIES_DIR" --config genimage.cfg
+rm -rf "$BUILD_DIR/genimage.empty"
 gzip -kf9 "banana-$BOARD.img"
 # the same system as an update package (Settings > System > Update reads it from banana/updates/ on the card)
 VERSION=$(cat "$HERE/../../../VERSION")

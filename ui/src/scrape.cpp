@@ -882,6 +882,7 @@ int main(int argc, char** argv)
 	// the games' details, per system: norm name -> value (the field's own metadat folder; a system it has none for: none)
 	static const std::vector<std::pair<const char*, const char*>> DETAILS = { { "genre", "genre" }, { "releaseyear", "releaseyear" },
 		{ "developer", "developer" }, { "publisher", "publisher" }, { "maxusers", "users" }, { "esrb", "esrb_rating" } };
+	std::map<std::string, std::map<std::string, std::string>> genres, years;	// per system: norm name -> value
 	std::map<std::string, std::map<std::string, std::map<std::string, std::string>>> details;	// system -> folder -> name -> value
 	int total = 0;
 	// the card's roms folder, and the second card's while it's in (the RG DS Plus: the folder bananad's sd2 script
@@ -928,6 +929,8 @@ int main(int argc, char** argv)
 		for (auto& n : titles) { byTitle[norm(n)].push_back(n); byTitleW[words(n)].push_back(n); }
 		for (auto& n : logos) { byLogo[norm(n)].push_back(n); byLogoW[words(n)].push_back(n); }
 		std::string meta = META_URL + "/";
+		genres[sys.id] = datField(get(meta + "genre/" + esc(lr->second) + ".dat"), "genre");
+		years[sys.id] = datField(get(meta + "releaseyear/" + esc(lr->second) + ".dat"), "releaseyear");
 		for (auto& [folder, field] : DETAILS) details[sys.id][folder] = datField(get(meta + folder + "/" + esc(lr->second) + ".dat"), field);
 		std::map<std::string, Set> sets;
 		if (ARCADE.count(sys.id)) sets = setNames(get(meta + "fbneo-split/" + esc(lr->second) + ".dat"));
@@ -1105,7 +1108,12 @@ int main(int argc, char** argv)
 		for (const Job* j : kv.second)
 		{
 			const std::string& key = j->name.empty() ? j->matchName : j->name;
-			std::string k = norm(key), kw = words(key);
+			std::string k = norm(key), kw = words(key), g, y;
+			auto& G = genres[j->sys.id];
+			auto& Y = years[j->sys.id];
+			auto gi = G.find(k); if (gi == G.end()) gi = G.find(kw); if (gi != G.end()) g = gi->second;
+			auto yi = Y.find(k); if (yi == Y.end()) yi = Y.find(kw); if (yi != Y.end()) y = yi->second;
+			if (!j->year.empty()) y = j->year;
 			auto& D = details[j->sys.id];
 			auto look = [&](const char* folder)
 			{
@@ -1113,13 +1121,13 @@ int main(int argc, char** argv)
 				auto i = m.find(k); if (i == m.end()) i = m.find(kw);
 				return i == m.end() ? std::string() : i->second;
 			};
-			std::string y = !j->year.empty() ? j->year : look("releaseyear");
-			if (y.empty()) y = j->ig.year;	// (IGDB's, for a game it was asked about, where libretro's DATs have none)
-			std::string genre = look("genre");
-			if (genre.empty()) genre = j->ig.genre;
+			if (g.empty()) g = look("genre");
+			if (g.empty()) g = j->ig.genre;	// (IGDB's, for a game it was asked about, where libretro's DATs have none)
+			if (y.empty()) y = look("releaseyear");
+			if (y.empty()) y = j->ig.year;
 			// the tags this game's entry gets, each with its value ("" none)
 			std::vector<std::pair<std::string, std::string>> tags = {
-				{ "genre", genre }, { "releasedate", y.size() == 4 ? y + "0101T000000" : "" },
+				{ "genre", g }, { "releasedate", y.size() == 4 ? y + "0101T000000" : "" },
 				{ "developer", look("developer") }, { "publisher", look("publisher") },
 				{ "players", look("maxusers") }, { "esrb", look("esrb") } };
 			size_t at = x.find("<path>./" + xmlEsc(j->rel) + "</path>");

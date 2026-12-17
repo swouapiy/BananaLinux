@@ -1,6 +1,7 @@
 // The speaker EQ's settings and the profile the ALSA plugin plays (speaker_eq.h).
 #include "speaker_eq.h"
 
+#include "board.h"
 #include "eq/eq.h"
 #include "settings.h"
 #include "settings_defaults.h"
@@ -23,12 +24,7 @@ namespace banana
 
 		static std::string board()
 		{
-			if (const char* b = getenv("BANANA_BOARD")) return b;
-			std::ifstream f("/etc/banana/board");
-			std::string s;
-			std::getline(f, s);
-			while (!s.empty() && (s.back() == ' ' || s.back() == '\r' || s.back() == '\t')) s.pop_back();
-			return s;
+			return banana::detectBoard();
 		}
 
 		// a card file's name as Profile can name it: no folders, no hidden files, .txt

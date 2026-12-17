@@ -1,3 +1,4 @@
+#include "board.h"
 #include "settings_storage.h"
 #include <ctime>
 #include "settings.h"
@@ -5,6 +6,7 @@
 
 #include "artsystems.h"
 #include "boxart_pick.h"
+#include "artsystems.h"
 #include "settings_draw.h"
 #include "settings_curl.h"
 #include "recorder.h"
@@ -168,11 +170,10 @@ namespace banana
 	static std::vector<std::string> readListFile(const std::string& path) { return bsync::readListLines(path); }
 	static bool writeListFile(const std::string& path, const std::string& header, const std::vector<std::string>& lines) { return bsync::writeListLines(path, header, lines); }
 
-	// the handheld (/etc/banana/board: rgds, rgds-plus); BANANA_BOARD stands in for it in the host tests
+	// the handheld (rgds, rgds-plus); BANANA_BOARD stands in for it in the host tests, universal resolves via DT/cmdline
 	static std::string board_()
 	{
-		if (const char* b = getenv("BANANA_BOARD")) return b;
-		return readLine("/etc/banana/board");
+		return banana::detectBoard();
 	}
 
 	// a program in the background, not waited for (Wi-Fi coming up takes seconds)
@@ -482,6 +483,7 @@ namespace banana
 		{ "gba", "Game Boy Advance", { { "gpsp", "gpSP" }, { "mgba", "mGBA" }, { "bananagba", "BananaGBA" }, { "vba_next", "VBA Next" }, { "vbam", "VBA-M" }, { "meteor", "Meteor" } } },
 		{ "gbc", "Game Boy Color", { { "gambatte", "Gambatte" }, { "mgba", "mGBA" }, { "gearboy", "Gearboy" }, { "tgbdual", "TGB Dual" } } },
 		{ "gb", "Game Boy", { { "gambatte", "Gambatte" }, { "mgba", "mGBA" }, { "gearboy", "Gearboy" }, { "tgbdual", "TGB Dual" } } },
+		{ "arduboy", "Arduboy", { { "ardens", "Ardens" }, { "arduous", "Arduous" } } },
 		{ "nes", "NES", { { "fceumm", "FCEUmm" }, { "banananes", "BananaNES" }, { "nestopia", "Nestopia UE" }, { "mesen", "Mesen" }, { "quicknes", "QuickNES" } } },
 		{ "snes", "Super Nintendo", { { "snes9x", "Snes9x" }, { "bananasnes", "BananaSNES" }, { "snes9x2010", "Snes9x 2010" }, { "snes9x2005_plus", "Snes9x 2005 Plus" },
 			{ "snes9x2005", "Snes9x 2005" }, { "snes9x2002", "Snes9x 2002" }, { "bsnes", "bsnes" }, { "bsnes_mercury_performance", "bsnes-mercury" }, { "mesen-s", "Mesen-S" } } },
@@ -508,30 +510,32 @@ namespace banana
 		{ "intellivision", "Intellivision", { { "freeintv", "FreeIntv" } } },
 		{ "vectrex", "Vectrex", { { "vecx", "vecx" } } },
 		{ "odyssey2", "Odyssey 2", { { "o2em", "O2EM" } } },
-		{ "arcade", "Arcade", { { "fbneo", "FinalBurn Neo" }, { "mame2003_plus", "MAME 2003-Plus" }, { "mame2010", "MAME 2010" }, { "fbalpha2012", "FB Alpha 2012" } } },
-		{ "neogeo", "Neo Geo", { { "fbneo", "FinalBurn Neo" }, { "mame2003_plus", "MAME 2003-Plus" }, { "fbalpha2012", "FB Alpha 2012" } } },
-		{ "cps1", "CPS-1", { { "fbneo", "FinalBurn Neo" }, { "mame2003_plus", "MAME 2003-Plus" }, { "fbalpha2012", "FB Alpha 2012" } } },
-		{ "cps2", "CPS-2", { { "fbneo", "FinalBurn Neo" }, { "mame2003_plus", "MAME 2003-Plus" }, { "fbalpha2012", "FB Alpha 2012" } } },
-		{ "cps3", "CPS-3", { { "fbneo", "FinalBurn Neo" }, { "fbalpha2012", "FB Alpha 2012" } } },
+		{ "tic-80", "TIC-80", { { "tic80", "TIC-80" } } },
 		{ "c64", "Commodore 64", { { "vice_x64sc", "VICE x64sc" }, { "vice_x64", "VICE x64" } } },
 		{ "zxspectrum", "ZX Spectrum", { { "fuse", "Fuse" } } },
+		{ "atari800", "Atari 800", { { "atari800", "Atari800" } } },
+		{ "atari5200", "Atari 5200", { { "atari800", "Atari800" }, { "a5200", "a5200" } } },
 		{ "psx", "PlayStation", { { "pcsx_rearmed", "PCSX ReARMed" }, { "swanstation", "SwanStation" }, { "mednafen_psx", "Beetle PSX" } } },
 		{ "n64", "Nintendo 64", { { "mupen64plus_next", "Mupen64Plus-Next" }, { "parallel_n64", "ParaLLEl N64" } } },
+		{ "amstradcpc", "Amstrad CPC", { { "cap32", "Caprice32" }, { "crocods", "CrocoDS" } } },
 		{ "arcade", "Arcade", { { "fbneo", "FinalBurn Neo" }, { "mame2003_plus", "MAME 2003-Plus" }, { "mame2010", "MAME 2010" }, { "fbalpha2012", "FB Alpha 2012" } } },
 		{ "neogeo", "Neo Geo", { { "fbneo", "FinalBurn Neo" }, { "mame2003_plus", "MAME 2003-Plus" }, { "fbalpha2012", "FB Alpha 2012" } } },
 		{ "cps1", "CPS-1", { { "fbneo", "FinalBurn Neo" }, { "mame2003_plus", "MAME 2003-Plus" }, { "fbalpha2012", "FB Alpha 2012" } } },
 		{ "cps2", "CPS-2", { { "fbneo", "FinalBurn Neo" }, { "mame2003_plus", "MAME 2003-Plus" }, { "fbalpha2012", "FB Alpha 2012" } } },
 		{ "cps3", "CPS-3", { { "fbneo", "FinalBurn Neo" }, { "fbalpha2012", "FB Alpha 2012" } } },
+		{ "dos", "DOS", { { "dosbox_pure", "DOSBox Pure" }, { "dosbox_core", "DOSBox-core" }, { "dosbox_svn", "DOSBox SVN" } } },
 	};
 	// Per system configurations' rows: "Manufacturer - System", listed by manufacturer then system (arcade boards with no
 	// one maker: the name alone)
 	static std::string systemRowLabel(const std::string& id)
 	{
 		static const std::map<std::string, std::pair<const char*, const char*>> MAKER = {
+			{ "amstradcpc", { "Amstrad", "CPC" } },
 			{ "atari2600", { "Atari", "2600" } }, { "atari7800", { "Atari", "7800" } }, { "atarilynx", { "Atari", "Lynx" } },
 			{ "wonderswan", { "Bandai", "WonderSwan" } }, { "wonderswancolor", { "Bandai", "WonderSwan Color" } },
 			{ "cps1", { "Capcom", "CPS-1" } }, { "cps2", { "Capcom", "CPS-2" } }, { "cps3", { "Capcom", "CPS-3" } },
 			{ "colecovision", { "Coleco", "ColecoVision" } }, { "vectrex", { "GCE", "Vectrex" } },
+			{ "atari800", { "Atari", "800, XL and XE" } }, { "atari5200", { "Atari", "5200" } },
 			{ "c64", { "Commodore", "64" } }, { "zxspectrum", { "Sinclair", "ZX Spectrum" } },
 			{ "odyssey2", { "Magnavox", "Odyssey 2" } }, { "intellivision", { "Mattel", "Intellivision" } },
 			{ "pcengine", { "NEC", "PC Engine" } }, { "pcenginecd", { "NEC", "PC Engine CD" } },
@@ -543,6 +547,7 @@ namespace banana
 			{ "megacd", { "Sega", "Mega CD" } }, { "megadrive", { "Sega", "Mega Drive" } }, { "sg-1000", { "Sega", "SG-1000" } },
 			{ "neogeo", { "SNK", "Neo Geo" } }, { "ngp", { "SNK", "Neo Geo Pocket" } }, { "ngpc", { "SNK", "Neo Geo Pocket Color" } },
 			{ "psx", { "Sony", "PlayStation" } }, { "psp", { "Sony", "PlayStation Portable" } },
+			{ "dos", { "PC", "DOS" } },
 		};
 		auto it = MAKER.find(id);
 		if (it == MAKER.end()) return "";
@@ -672,6 +677,9 @@ namespace banana
 		{
 			const char* HR = "Home row";
 			add(HR, "picture", "Shown systems", "Which systems are on the home row. A opens the list.", "", "shelves", {}, {}, Item::PAGE);
+			add(HR, "picture", "Arcade systems", "Where Arcade, Neo Geo and the CPS systems go on the home row.", menu, "arcade_tile",
+				{ "In an Arcade tile", "With the systems" }, { "on", "off" });
+			hint({ "With games in two or more of them, one Arcade tile holds them. A opens it, B goes back.", "Each has its own tile on the row, as before." });
 			add(HR, "picture", "Apps", "Where Files, Bshare, PortMaster and the Store's apps go on the home row.", menu, "apps_tile",
 				{ "In an Apps tile", "With the systems" }, { "on", "off" });
 			hint({ "One Apps tile at the end of the row holds every app.", "Each app has its own tile on the row, among the systems." });
@@ -1142,10 +1150,10 @@ namespace banana
 				"IGDB first, then libretro. Needs the IGDB login below." };
 			// each screen's cover: the one Artworks from picked, or one source's for every game (a system's own and a
 			// game's own over it: the pages below, the game's page). The scrape fetches what they name
-			add(BA, "picture", "Top screen", "The cover the top screen shows. Fetch artworks again after changing it.",
+			add(BA, "picture", "Top screen", "The cover the top screen shows. Run Fetch artworks again after changing it.",
 				menu, "boxart_top", { "As fetched", "libretro", "TwilightBoxart", "IGDB" }, { "auto", "libretro", "twilight", "igdb" });
 			items.back().hints = { "The cover Artworks from picked.", "libretro's cover.", "TwilightBoxart's cover.", "IGDB's cover. Needs the IGDB login below." };
-			add(BA, "picture", "Bottom screen", "The cover on the bottom screen's cartridges. Fetch artworks again after changing it.",
+			add(BA, "picture", "Bottom screen", "The cover on the bottom screen's cartridges. Run Fetch artworks again after changing it.",
 				menu, "boxart_bottom", { "As fetched", "libretro", "TwilightBoxart", "IGDB" }, { "auto", "libretro", "twilight", "igdb" });
 			items.back().hints = { "The cover Artworks from picked, or the game's icon, as Game pictures says.", "libretro's cover.", "TwilightBoxart's cover.", "IGDB's cover. Needs the IGDB login below." };
 			add(BA, "picture", "Top screen per system", "A system's own cover for the top screen, over the one above.", "", "boxart_top_sys", {}, {}, Item::PAGE);
@@ -1415,7 +1423,7 @@ namespace banana
 			{ "Other systems", { "Frontend", "Game screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward speed", "Fast-forward sound", "RetroAchievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
 			// (the menu's own look first, then the screens and the sound)
 			{ "Look & sound", { "Theme", "Theme options", "Home row", "Scrape artworks", "Screens", "Sound", "Clock", "Date", "Battery", "Boot animation" } },
-			{ "Home row", { "Shown systems", "Apps", "Endless row" } },
+			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Endless row" } },
 			{ "Theme options", { "Accent colour", "Text on accent", "Game pictures", "Motion", "Reset theme options" } },
 			{ "Screens", { "Top brightness", "Bottom brightness", "Screen colours" } },
 			{ "Sound", { "Volume", "Menu sounds", "Speaker EQ" } },
@@ -1786,6 +1794,7 @@ namespace banana
 
 	void Settings::open()
 	{
+		returnTo.clear();
 		// a core downloaded (or deleted) in RetroArch since the rows were made: a system's emulator row comes or goes
 		if (coreSignature() != coreSig) { items.clear(); groups.clear(); build(); sel = 0; top = 0; }
 		// (every way out sets mOpen false, not all of them through close(): the first tile again here too)
@@ -2020,7 +2029,13 @@ namespace banana
 			if (it.key == "ds_name") { startEntry(ENTRY_DS_NAME, "The DS's name", "10 characters at most", LIST, dsName()); return MOVED; }
 			if (it.key == "ra_account") { startEntry(ENTRY_RA_USER, "RetroAchievements", "Account name", LIST, account("ra_user")); return MOVED; }
 			if (it.key == "bt_devices") { openBluetooth(); return MOVED; }
-			if (const Subpage* s = subpageFrom(it.key)) { message.clear(); openSection(s->section); return MOVED; }
+			if (const Subpage* s = subpageFrom(it.key))
+			{
+				message.clear();
+				returnTo[it.key] = { sel, top };
+				openSection(s->section);
+				return MOVED;
+			}
 			if (it.key == "hs_server")
 			{
 				// (a pairing under way: its screen. Paired with RomM: its form on the paired address, for Check certificate
@@ -2205,6 +2220,7 @@ namespace banana
 		save(it);
 		if (it.key == "parental") return SHELVES;	// (the home row read again: only the allowed games, or all of them)
 		if (it.key == "language") return LANGUAGE;	// (saved above; the menu starts again in it)
+		if (it.key == "arcade_tile") return SHELVES;	// (the home row read again: the arcade systems in their tile, or not)
 		if (it.key.compare(0, 6, "shelf.") == 0) return SHELVES;	// (the home row read again)
 		if (it.key.compare(0, 10, "boxart_top") == 0 || it.key.compare(0, 13, "boxart_bottom") == 0) return SHELVES;	// (the covers again)
 		if (it.key == "apps_tile") return SHELVES;	// (the apps in their tile, or on the row)
@@ -2224,6 +2240,8 @@ namespace banana
 		const std::string menu = data + "/settings.conf";
 		std::string beforeTheme = getConfValue(menu, "theme", "dark");
 		std::string beforeAccent = getConfValue(menu, "accent", "yellow");
+		const int oldStart = groupStart(groupOf(sel));
+		const int oldOffset = std::max(0, top - oldStart);
 
 		resetSettings(data, emulator ? ResetScope::Emulator : ResetScope::System);
 		if (!emulator) speakereq::applySaved(data, eqShare());	// (its keys are back to theirs)
@@ -2267,7 +2285,10 @@ namespace banana
 		const std::string action = emulator ? "reset_emulator" : "reset_system";
 		sel = 0;
 		for (size_t i = 0; i < items.size(); i++) if (items[i].key == action) { sel = (int)i; break; }
-		top = std::max(0, std::min(sel, std::max(0, groupEnd(groupOf(sel)) - ROWS)));
+		int b = groupStart(groupOf(sel)), e = groupEnd(groupOf(sel));
+		top = std::max(b, std::min(b + oldOffset, std::max(b, e - ROWS)));
+		if (sel < top) top = sel;
+		if (sel >= top + ROWS) top = sel - ROWS + 1;
 		armed = -1;
 
 		toast(emulator ? "Emulator settings reset" : "System settings reset",
@@ -2359,8 +2380,14 @@ namespace banana
 			if (const Subpage* s = subpageOf(groups[g]))	// a subpage: back to the row that opened it
 			{
 				message.clear();
+				sel = groupStart(g);
 				for (size_t i = 0; i < items.size(); i++) if (items[i].key == s->key) sel = (int)i;
-				top = std::max(groupStart(groupOf(sel)), sel - ROWS + 1);
+				int b = groupStart(groupOf(sel)), e = groupEnd(groupOf(sel));
+				auto back = returnTo.find(s->key);
+				if (back != returnTo.end())
+					top = std::max(b, std::min(back->second.second, std::max(b, e - ROWS)));
+				else
+					top = std::max(b, sel - ROWS + 1);
 				armed = -1;
 				return MOVED;
 			}
@@ -2476,7 +2503,7 @@ namespace banana
 			items.push_back(it);
 			load(items.back());
 		}
-		// Box art's per-system pages: a row a system the scrape fetches covers for (banana-scrape's list), each screen
+		// the per-system cover pages: a row a system the scrape fetches covers for (artsystems.h), each screen
 		items.erase(std::remove_if(items.begin(), items.end(), [](const Item& it) { return it.section == "Top screen per system" || it.section == "Bottom screen per system"; }), items.end());
 		for (int bottom = 0; bottom < 2; bottom++)
 			for (auto& sy : shelfSystems)
@@ -2485,8 +2512,8 @@ namespace banana
 				Item it;
 				it.section = bottom ? "Bottom screen per system" : "Top screen per system"; it.icon = "picture"; it.label = sy.second;
 				it.file = data + "/settings.conf"; it.key = std::string(bottom ? "boxart_bottom." : "boxart_top.") + sy.first;
-				it.help = bottom ? "The cover on this system's cartridges on the bottom screen. A game's own page can pick another. Fetch artworks again after changing it."
-					: "The cover the top screen shows for this system's games. A game's own page can pick another. Fetch artworks again after changing it.";
+				it.help = bottom ? "The cover on this system's cartridges on the bottom screen. A game's own page can pick another. Run Fetch artworks again after changing it."
+					: "The cover the top screen shows for this system's games. A game's own page can pick another. Run Fetch artworks again after changing it.";
 				it.names = { "As for all games", "As fetched", "libretro", "TwilightBoxart", "IGDB" }; it.values = { "all", "auto", "libretro", "twilight", "igdb" };
 				items.push_back(it);
 				load(items.back());
@@ -3077,6 +3104,13 @@ namespace banana
 		for (size_t i = 0; i < lines.size(); i++) text(toUtf8(lines[i].text), false, size, x, top + i * lh, c);
 	}
 
+	// Logical icon box in device pixels: 32 px base for standard icons, 16 px base for Bshare's row icons,
+	// independent of the asset PNG's native pixel grid (32x32 legacy fallbacks or 64x64 isometric pixel art).
+	static int iconBaseSize(const std::string& name)
+	{
+		return name.rfind("bshare-", 0) == 0 ? 16 : 32;
+	}
+
 	// a theme's own picture for an icon (its "icons" by the icon's name, as the shelf's systems by id): smooth, fitted
 	// in the pixel icon's box (its size at that scale: 32 px, Bshare's rows' 16), at x (or centred on it). False: the
 	// theme has none
@@ -3084,14 +3118,7 @@ namespace banana
 	{
 		auto f = rnds::themeFiles.icons.find(name);
 		if (f == rnds::themeFiles.icons.end()) return false;
-		static std::map<std::string, int> pixelSize;
-		auto ps = pixelSize.find(name);
-		if (ps == pixelSize.end())
-		{
-			rnds::Bitmap b = rnds::decodeFile(assets + "/icons/" + name + ".png");
-			ps = pixelSize.emplace(name, b.empty() ? 32 : std::max(b.w, b.h)).first;
-		}
-		int box = (int)std::lround(ps->second * scale * s);
+		int box = (int)std::lround(iconBaseSize(name) * scale * s);
 		std::string key = "picon:" + name + ":" + std::to_string(box);
 		auto it = cache.find(key);
 		if (it == cache.end())
@@ -3113,16 +3140,17 @@ namespace banana
 		return true;
 	}
 
-	// an icon centred on cx (its own width: the icons aren't all the same size)
+	// an icon centred on cx, fitted into its logical box so 64x64 and 32x32 assets render at the same on-screen size
 	void Settings::iconCentred(const std::string& name, float cx, float y, int scale)
 	{
 		if (pictureIcon(name, cx, y, scale, true)) return;
 		icon(name, -10000, -10000, scale);	// (loads it into the cache; off screen)
 		auto it = cache.find("icon:" + name);
 		if (it == cache.end() || !it->second.tex) return;
-		int k = std::max(1, (int)std::lround(scale * s));
-		float w = (float)it->second.tex->w * k;	// device px
-		be->draw(it->second.tex, std::round(X(cx) - w / 2), std::round(X(y)), w, (float)it->second.tex->h * k, Color(1, 1, 1, 1));
+		float box = (float)std::max(1, (int)std::lround(iconBaseSize(name) * scale * s));
+		float fit = box / std::max(it->second.tex->w, it->second.tex->h);
+		float w = std::round(it->second.tex->w * fit), h = std::round(it->second.tex->h * fit);
+		be->draw(it->second.tex, std::round(X(cx) - w / 2), std::round(X(y) + (box - h) / 2), w, h, Color(1, 1, 1, 1));
 	}
 
 	void Settings::icon(const std::string& name, float x, float y, int scale)
@@ -3138,8 +3166,10 @@ namespace banana
 			it = put(key, c, b);
 		}
 		if (!keep(it).tex) return;
-		int k = std::max(1, (int)std::lround(scale * s));	// whole device px per icon pixel
-		be->draw(it->second.tex, std::round(X(x)), std::round(X(y)), (float)it->second.tex->w * k, (float)it->second.tex->h * k, Color(1, 1, 1, 1));
+		float box = (float)std::max(1, (int)std::lround(iconBaseSize(name) * scale * s));
+		float fit = box / std::max(it->second.tex->w, it->second.tex->h);
+		float w = std::round(it->second.tex->w * fit), h = std::round(it->second.tex->h * fit);
+		be->draw(it->second.tex, std::round(X(x) + (box - w) / 2), std::round(X(y) + (box - h) / 2), w, h, Color(1, 1, 1, 1));
 	}
 
 	// the engine's ◀ ▶: a stepped triangle on the look's pixel grid
@@ -3558,8 +3588,9 @@ namespace banana
 		if (cur.key == "colors")
 		{
 			ScreenColors c = ScreenColors::load(data + "/screen-colors.conf");
-			help = std::string("Makes the two screens' whites match: on a test pattern, one screen is adjusted to look like the other. Now: ") +
-				(c.neutral() ? "no correction." : c.screen == 0 ? "the top screen corrected." : "the bottom screen corrected.");
+			help = std::string("The two screens rarely show the same white. The same test pattern on both, and red, green, blue, gamma, brightness and black "
+				"for the top, the bottom or both; each screen keeps its own. A game that draws on both screens (the DS) shows only the top one corrected. Now: ") +
+				(c.neutral() ? "no correction." : c.corrected(0) && c.corrected(1) ? "both screens corrected." : c.corrected(0) ? "the top screen corrected." : "the bottom screen corrected.");
 		}
 		if (cur.key == "speaker_eq_page")
 		{
@@ -3725,6 +3756,18 @@ namespace banana
 		{
 			wrapped("Syncing with " + (homeServer().empty() ? std::string("the server") : homeServer()) + ". It carries on if you leave this screen; the library shows the new games when it's done.", 20, HELP_X, HELP_TOP, HELP_W, 4, p.muted);
 			syncBar(50, 330, 540);
+		}
+		else if (cur.key == "about" && !aboutFacts.empty())
+		{
+			// About's facts at a glance, a line each: the label, then its value aligned beside it
+			float lh = std::min(24.0f, (HELP_BOTTOM - HELP_TOP) / (float)aboutFacts.size());
+			float y = HELP_TOP;
+			for (const auto& f : aboutFacts)
+			{
+				text(f.first, false, 15, HELP_X, y, p.muted);
+				textFit(f.second, true, 15, HELP_X + 190, y, HELP_W - 190, p.ink, false);
+				y += lh;
+			}
 		}
 		else if (cur.kind == Item::CHOICE && cur.at < (int)cur.hints.size() && !cur.hints[cur.at].empty())
 		{
@@ -5447,10 +5490,12 @@ namespace banana
 			" status \"" + ustatus + "\" message \"" + message + "\" beta " + (betaOn() ? "on" : "off") + " repo " + (updateRepo().empty() ? "-" : updateRepo());
 	}
 
-	// ---- Screen colours (#N3) --------------------------------------------------------------------------------------
-	// The two panels rarely show the same white: one is corrected towards the other through the display's one colour
-	// table. The page shows the same test pattern on both; the screen being corrected draws it through the values
-	// tried (in software: the table off meanwhile, as changing it blanks the panel for a frame), A keeps them.
+	// ---- Screen colours (#N3, #74) ---------------------------------------------------------------------------------
+	// The two panels rarely show the same white: each has its own correction (colors.h: the display's one colour table
+	// on one, banana-ui's own frames corrected on the other when both are). The page shows the same test pattern on
+	// both, each screen through its own values as they are tried (in software: the table off meanwhile, as changing it
+	// blanks the panel for a frame). The Screen row picks what the values change: the top, the bottom, or both, where a
+	// step moves both screens' own values together (so the difference between them stays); A keeps them.
 	namespace
 	{
 		struct ColRow { const char* label; float lo, hi, step; };
@@ -5458,16 +5503,24 @@ namespace banana
 			{ "Gamma", 0.6f, 1.6f, 0.02f }, { "Brightness", 0.4f, 1, 0.01f }, { "Black", 0, 0.12f, 0.005f } };
 		const int COL_N = 7;
 		const char* const COL_PATTERNS[] = { "Grey steps", "Colour bars", "White", "Mid grey" };
-		float& colField(ScreenColors& c, int row)
+		float& colField(ScreenColors::Cal& c, int row)
 		{
 			switch (row) { case 1: return c.red; case 2: return c.green; case 3: return c.blue; case 4: return c.gamma; case 5: return c.bright; default: return c.black; }
+		}
+		// a row's value as it is shown
+		std::string colValue(int row, float v)
+		{
+			char b[32];
+			if (row == 4) snprintf(b, sizeof b, "%.2f", v);
+			else if (row == 6) snprintf(b, sizeof b, "%.1f%%", v * 100);
+			else snprintf(b, sizeof b, "%d%%", (int)std::lround(v * 100));
+			return b;
 		}
 	}
 
 	void Settings::openColors()
 	{
 		colSaved = colEdit = ScreenColors::load(data + "/screen-colors.conf");
-		if (colEdit.screen < 0) { colEdit = ScreenColors(); colEdit.screen = 1; }	// (none kept: neutral; the bottom one first)
 		colRow = 0; colPattern = 0;
 		if (setColors) setColors(ScreenColors());	// the table off: the page draws the values itself
 		message.clear();
@@ -5485,30 +5538,45 @@ namespace banana
 			int d = k == Key::LEFT ? -1 : 1;
 			if (colRow == 0)
 			{
-				static const int order[3] = { 1, 0, -1 };	// the bottom corrected, the top, none
-				int i = colEdit.screen == 1 ? 0 : colEdit.screen == 0 ? 1 : 2;
-				colEdit.screen = order[(i + d + 3) % 3];
+				// what the values change: the top, the bottom, both. Only that: neither screen's values move (#74)
+				colEdit.target = (colEdit.target + d + 3) % 3;
+				message.clear();
 			}
 			else
 			{
 				const ColRow& r = COL_ROWS[colRow];
-				float& v = colField(colEdit, colRow);
-				v = std::max(r.lo, std::min(r.hi, std::round((v + d * r.step) / r.step) * r.step));
+				auto step = [&](float v) { return std::max(r.lo, std::min(r.hi, std::round((v + d * r.step) / r.step) * r.step)); };
+				if (colEdit.target == ScreenColors::BOTH)
+				{
+					// both screens a step, each from its own value; at the end of the range for one of them neither moves,
+					// so the two keep the difference their own calibration made (#74)
+					float& a = colField(colEdit.cal[0], colRow);
+					float& b = colField(colEdit.cal[1], colRow);
+					auto room = [&](float v) { float n = v + d * r.step; return n <= r.hi + 1e-4f && n >= r.lo - 1e-4f; };
+					if (room(a) && room(b)) { a = step(a); b = step(b); }
+				}
+				else
+				{
+					float& v = colField(colEdit.cal[colEdit.target], colRow);
+					v = step(v);
+				}
 			}
 			return MOVED;
 		}
 		case Key::L: case Key::R: colPattern = (colPattern + (k == Key::L ? 3 : 1)) % 4; return MOVED;
 		case Key::X:
-			// no correction, the Screen row too (it said "Correct the top" over values that no longer correct anything)
-			colEdit = ScreenColors();
-			message = "Back to no correction: A keeps that, B goes back to what was kept.";
+			// no correction on the screen the values change (both: on both); the other screen's values stay as they are
+			if (colEdit.target != ScreenColors::BOTTOM) colEdit.cal[0] = ScreenColors::Cal();
+			if (colEdit.target != ScreenColors::TOP) colEdit.cal[1] = ScreenColors::Cal();
+			message = colEdit.target == ScreenColors::BOTH ? "Back to no correction on both: A keeps that, B goes back to what was kept." :
+				colEdit.target == ScreenColors::TOP ? "Back to no correction on the top: A keeps that, B goes back to what was kept." :
+				"Back to no correction on the bottom: A keeps that, B goes back to what was kept.";
 			return MOVED;
 		case Key::A:
 		{
-			// kept: the file, and the table on the screen it corrects
+			// kept: the file, and each screen corrected (the table on one, the other by the menu: colors.h)
 			ScreenColors keep = colEdit;
-			if (keep.neutral()) keep = ScreenColors();	// (None, or nothing to correct: no values kept either)
-			// the table first: one the display refuses isn't kept, and the page says why
+			// the display first: a table it refuses isn't kept, and the page says why
 			std::string e = setColors ? setColors(keep) : "";
 			if (!e.empty())
 			{
@@ -5519,7 +5587,8 @@ namespace banana
 			if (!keep.save(data + "/screen-colors.conf")) { message = "The card can't be written."; if (setColors) setColors(ScreenColors()); return MOVED; }
 			colSaved = keep;
 			page = LIST; message.clear();
-			toast("Screen colours", keep.screen < 0 ? "No correction" : keep.screen == 0 ? "The top screen corrected" : "The bottom screen corrected", 0x6ad07a, 1, 3000);
+			toast("Screen colours", keep.neutral() ? "No correction" : keep.corrected(0) && keep.corrected(1) ? "Both screens corrected" :
+				keep.corrected(0) ? "The top screen corrected" : "The bottom screen corrected", 0x6ad07a, 1, 3000);
 			return CHANGED;
 		}
 		case Key::B: case Key::START:
@@ -5549,10 +5618,11 @@ namespace banana
 	// the pattern on a screen, from y0 for h (640 x 480 units), through the values tried on the screen they correct
 	void Settings::colorsPattern(int screen, float y0, float h)
 	{
-		const bool through = colEdit.screen == screen && !colEdit.neutral();
+		const ScreenColors::Cal& cal = colEdit.cal[screen];
+		const bool through = !cal.neutral();	// (each screen through its own values, whatever the page changes: #74)
 		auto fillc = [&](float x, float y, float w, float hh, uint32_t rgb)
 		{
-			uint32_t c = through ? colEdit.apply(0xff000000 | rgb) : (0xff000000 | rgb);
+			uint32_t c = through ? cal.apply(0xff000000 | rgb) : (0xff000000 | rgb);
 			be->fill(X(x), X(y), X(x + w) - X(x), X(y + hh) - X(y), Color::hex(c & 0xffffff));
 		};
 		switch (colPattern)
@@ -5581,7 +5651,8 @@ namespace banana
 		be->fill(0, 0, X(640), X(30), Color::hex(0x101014));
 		text(std::string("Screen colours  ·  ") + COL_PATTERNS[colPattern] + "  ·  L / R: another pattern", true, 15, 12, 7, Color::hex(0xd0d0d0));
 		be->fill(0, X(450), X(640), X(30), Color::hex(0x101014));
-		std::string hint = !message.empty() ? message : "Make the screen you correct look like the other one. X: no correction.";
+		std::string hint = !message.empty() ? message : colEdit.target == ScreenColors::BOTH ? "Both: a step moves each screen's own value. X: no correction on both." :
+			"Make one screen look like the other. X: no correction on it.";
 		text(fit(hint, true, 14, 616), true, 14, 12, 457, Color::hex(0xd0d0d0));
 		be->endScreen();
 		// the bottom screen: the same pattern above, the values below
@@ -5596,11 +5667,15 @@ namespace banana
 			if (on) box("pick", true, 18, y, 604, 28);
 			Color c = on ? p.onPick : p.ink;
 			text(COL_ROWS[r].label, true, 17, 38, y + 5, c);
-			char v[32];
-			if (r == 0) snprintf(v, sizeof v, "%s", colEdit.screen == 0 ? "Correct the top" : colEdit.screen == 1 ? "Correct the bottom" : "None");
-			else if (r == 4) snprintf(v, sizeof v, "%.2f", colField(colEdit, r));
-			else if (r == 6) snprintf(v, sizeof v, "%.1f%%", colField(colEdit, r) * 100);
-			else snprintf(v, sizeof v, "%d%%", (int)std::lround(colField(colEdit, r) * 100));
+			std::string v;
+			if (r == 0) v = colEdit.target == ScreenColors::TOP ? "Top" : colEdit.target == ScreenColors::BOTTOM ? "Bottom" : "Both";
+			else if (colEdit.target != ScreenColors::BOTH) v = colValue(r, colField(colEdit.cal[colEdit.target], r));
+			else
+			{
+				// both: one value when the screens agree, else the top's and the bottom's
+				std::string a = colValue(r, colField(colEdit.cal[0], r)), b = colValue(r, colField(colEdit.cal[1], r));
+				v = a == b ? a : a + " / " + b;
+			}
 			float vw = text(v, true, 17, 0, 0, c, false, 0, true);
 			arrow(true, 576, y + 9, c);
 			text(v, true, 17, 566 - vw, y + 5, c);
@@ -6029,7 +6104,8 @@ namespace banana
 		if (installView) { renderInstall(); return; }
 		SPal p = pal(light);
 		const std::string& bd = board.empty() ? online.board : board;	// (/etc/banana/board, or the check's)
-		const std::string handheld = bd == "rgds-plus" ? "RG DS Plus" : bd == "rgds" ? "RG DS" : "handheld";
+		const std::string hw = bd == "universal" ? board_() : bd;
+		const std::string handheld = hw == "rgds-plus" ? "RG DS Plus" : hw == "rgds" ? "RG DS" : "handheld";
 		auto mb = [](long long b) { return std::to_string((b + 524288) / 1048576); };
 		beginScreen(0);
 		box("screen", false, 0, 0, 640, 480);
@@ -7055,7 +7131,7 @@ namespace banana
 			std::string id = bot.substr(dir.size() + 1, bot.size() - dir.size() - 1 - 17);	// (less "-<8 hex>-bot.png")
 			cmd += "mkdir -p \"$D/x\" && printf 'theme = %s\\n' " + q(v) + " > \"$D/x/settings.conf\" && timeout 40 " + q(exe) +
 				" --headless \"$D/x/\" --size 640x480 " + thumbArgs + " --data \"$D/x\" --script 'home 0; wait 1500; shot s' >/dev/null 2>&1 && " +
-				"mkdir -p " + q(dir) + " && rm -f " + q(dir + "/" + id) + "-????????-???.png; " +
+				"mkdir -p " + q(dir) + " && rm -f " + q(dir + "/" + id) + "-???????\?-???.png; " +
 				(ownTop ? std::string() : "mv \"$D/x/s-top.png\" " + q(top) + "; ") + "mv \"$D/x/s-bot.png\" " + q(bot) + "; rm -rf \"$D/x\"; ";
 		}
 		if (cmd.empty()) return;
@@ -9255,19 +9331,21 @@ namespace banana
 	{
 		if (t < scrapeNext) return false;
 		scrapeNext = t + 500;
-		std::string ln = readLine("/run/banana/scrape.status");
+		// (the run folder: /run/banana, or the tests' BANANA_RUN, where banana-scrape writes it too)
+		const std::string status = runDir + "/scrape.status";
+		std::string ln = readLine(status);
 		// a run that is gone (banana-scrape crashed, was killed, or never started): "running" with no word for 90 s
 		// and no scraper alive (its pid in awake.pid) is over, so the row can be started again (it said Running until
 		// a restart)
 		struct stat st;
-		if (ln.compare(0, 8, "running ") == 0 && stat("/run/banana/scrape.status", &st) == 0 && time(nullptr) - st.st_mtime > 90)
+		if (ln.compare(0, 8, "running ") == 0 && stat(status.c_str(), &st) == 0 && time(nullptr) - st.st_mtime > 90)
 		{
 			int pid = 0;
-			std::ifstream("/run/banana/awake.pid") >> pid;
+			std::ifstream(runDir + "/awake.pid") >> pid;
 			if (pid <= 0 || kill(pid, 0) != 0)
 			{
 				ln = "error stopped";
-				std::ofstream("/run/banana/scrape.status") << ln << "\n";
+				std::ofstream(status) << ln << "\n";
 			}
 		}
 		if (ln == scrapeLine) return false;
@@ -9281,8 +9359,10 @@ namespace banana
 	{
 		if (scraping()) return;
 		if (!wifiOn()) { message = "Wi-Fi is off: switch it on in Network first."; return; }
-		std::ofstream("/run/banana/scrape.status") << "running 0 0 |starting\n";
-		scrapeLine.clear();
+		std::ofstream(runDir + "/scrape.status") << "running 0 0 |starting\n";
+		// the line just written, not empty: scraping() is true at once, so a second start is refused and followArt
+		// (Settings closed) polls it - an empty line would leave an auto-started fetch unfollowed (#289)
+		scrapeLine = "running 0 0 |starting";
 		scrapeNext = 0;
 		const char* prog = getenv("BANANA_SCRAPE");	// (another build of it, for testing)
 		spawn(prog && *prog ? prog : "/usr/bin/banana-scrape", nullptr);

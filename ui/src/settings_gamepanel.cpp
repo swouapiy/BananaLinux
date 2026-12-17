@@ -609,6 +609,7 @@ namespace banana
 		raw.reset();
 		gPsp = false;
 		gAchOpen = false; gAchCache = ach::List(); gRomPath.clear(); gSysId.clear();
+		gPsp = false;
 		gStates = false; gSlotSel = gSlotPick = -1;
 		for (auto& f : gStateFiles) f = StateFile();
 		gStateBase.clear();

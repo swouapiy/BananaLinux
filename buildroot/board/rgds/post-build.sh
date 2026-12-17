@@ -35,3 +35,8 @@ if [ -x "$T/usr/libexec/bluetooth/bluetoothd" ]; then
     # (and bluez-alsa's volume per device, kept with them)
     ln -sfn /run/banana/bluealsa "$T/var/lib/bluealsa"
 fi
+# Every program the image ships under /usr/libexec/banana can be started: the menu runs a system's run line as it
+# is (sh -c), so a launcher without its executable bit ends every game of that system at once, with status 126 and
+# nothing on screen (0.8.0 Beta: run-easy, so every PSP and Dreamcast game). A merge, a copy or a packaging step
+# that drops the bit is caught here, before the image and the update package are made from this tree.
+sh "$(dirname "$0")/../../../tools/check-launcher-exec.sh" "$T"

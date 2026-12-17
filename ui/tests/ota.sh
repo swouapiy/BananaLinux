@@ -82,6 +82,22 @@ has repo-fork state=newer; has repo-fork latest=0.5.1; has repo-fork file=banana
 REUSE=300 ur repo-switch "" check; has repo-switch latest=0.5.0
 REUSE=300 ur repo-switch Some-One/BananaLinux.fork check; has repo-switch latest=0.5.1
 REUSE=300 ur repo-switch "" check; has repo-switch latest=0.5.0
+# a check made on one repository is not downloaded after update_repo changes: the list, package and checksums
+# must all come from the configured repository, so Check for updates again is needed
+udl() {   # udl <case>: download in a case's own card, with the repository settings it has now
+    c=$1
+    env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY -u BANANA_UPDATE_FEED PATH="$HPATH" \
+        BANANA_DATA="$OUT/$c/data" BANANA_RUN="$OUT/$c/run" BANANA_BOARD=rgds-plus BANANA_VERSION=0.4.2 BANANA_UPDATE_REPOS="$WEB/repos" \
+        BANANA_UPDATE_BETA_FEED="$WEB/auth/beta/feed.json" BANANA_UPDATE_REUSE=0 $SH "$UPD" download > "$OUT/$c.out" 2> "$OUT/$c.err"
+}
+ur repo-change "" check; has repo-change state=newer; has repo-change latest=0.5.0
+printf 'update_repo = Some-One/BananaLinux.fork\n' > "$OUT/repo-change/data/settings.conf"
+udl repo-change && bad "repo-change: download accepted a check from another repository"
+case $(st repo-change) in "failed: the update repository changed since the check"*) ;; *) bad "repo-change: status '$(st repo-change)'" ;; esac
+ur repo-change2 Some-One/BananaLinux.fork check; has repo-change2 latest=0.5.1
+rm -f "$OUT/repo-change2/data/settings.conf"
+udl repo-change2 && bad "repo-change2: download accepted a fork check after update_repo was removed"
+case $(st repo-change2) in "failed: the update repository changed since the check"*) ;; *) bad "repo-change2: status '$(st repo-change2)'" ;; esac
 for v in ../../etc a/b/c "Some One/x" noslash /x x/ Some-One/.hidden; do
     ur repo-bad "$v" check; has repo-bad latest=0.5.0; has repo-bad repo=
 done
