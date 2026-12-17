@@ -63,6 +63,11 @@
 #include <time.h>
 #include <unistd.h>
 
+/* (the image's toolchain has kernel headers from before Linux 5.10, where it came; the handheld's kernel has it) */
+#ifndef DRM_IOCTL_MODE_GETFB2
+#define DRM_IOCTL_MODE_GETFB2 DRM_IOWR(0xCE, struct drm_mode_fb_cmd2)
+#endif
+
 #define MAXDEV 32
 
 static struct {
