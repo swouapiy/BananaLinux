@@ -1083,13 +1083,28 @@ static int ra_command(const char *c)
 
 /* L2, R2, L3 or R3 pressed alone in a RetroArch game: its job's command (Settings > Other systems > the system;
  * run-retroarch's /run/banana/ra-buttons, "<button> <command>" lines, there only while a game it applies to runs) */
-static void ra_button(const char *name)	/* (c: a command of up to 38, the newline and its end fit) */
+/* Fast-forward on one of them is held, not toggled: RetroArch's FAST_FORWARD (a toggle) sent on the press and again
+ * on the release (ff_held: the buttons, l2 l3 r2 r3's bits, whose press turned it on) */
+static unsigned ff_held;
+static pid_t ff_game;	/* (the game they were pressed in: a release after it ended doesn't reach the next one) */
+static void ra_button(const char *name, int down)	/* (c: a command of up to 38, the newline and its end fit) */
 {
+	const unsigned bit = 1u << (name[0] == 'r') << (name[1] == '3' ? 2 : 0);
+	const pid_t g = pid_of("/run/banana/game.pid");
+	if (g != ff_game) { ff_held = 0; ff_game = g; }
+	if (!down) {
+		if (ff_held & bit) { ff_held &= ~bit; ra_command("FAST_FORWARD\n"); }
+		return;
+	}
 	FILE *f = fopen("/run/banana/ra-buttons", "r");
 	if (!f) return;
 	char line[64], b[8], c[40];
 	while (fgets(line, sizeof line, f))
 		if (sscanf(line, "%7s %38s", b, c) == 2 && !strcmp(b, name)) {
+			if (!strcmp(c, "FAST_FORWARD")) {
+				if (ff_held & bit) break;	/* (already on: no second toggle) */
+				ff_held |= bit;
+			}
 			if (strcmp(c, "-")) { strcat(c, "\n"); ra_command(c); }
 			break;
 		}
@@ -3049,10 +3064,11 @@ static void handle(const struct input_event *e)
 		fn_held = e->value != 0;
 		break;
 	/* (with F held they are RetroArch's own hotkeys: F + L2 rewinds) */
-	case BTN_TL2: if (e->value == 1 && !fn_held) ra_button("l2"); break;
-	case BTN_TR2: if (e->value == 1 && !fn_held) ra_button("r2"); break;
-	case BTN_THUMBL: if (e->value == 1 && !fn_held) ra_button("l3"); break;
-	case BTN_THUMBR: if (e->value == 1 && !fn_held) ra_button("r3"); break;
+	/* (a release always: a fast-forward its press began ends, F held by then or not) */
+	case BTN_TL2: if ((e->value == 1 && !fn_held) || e->value == 0) ra_button("l2", e->value); break;
+	case BTN_TR2: if ((e->value == 1 && !fn_held) || e->value == 0) ra_button("r2", e->value); break;
+	case BTN_THUMBL: if ((e->value == 1 && !fn_held) || e->value == 0) ra_button("l3", e->value); break;
+	case BTN_THUMBR: if ((e->value == 1 && !fn_held) || e->value == 0) ra_button("r3", e->value); break;
 	case BTN_Z:
 		/* Back held for BACK_HOLD in any game or app the menu started: it saves and quits, as a power-off does it
 		 * (game_save_quit: the resume state where the emulator has one), the same everywhere (the main loop's

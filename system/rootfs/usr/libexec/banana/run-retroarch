@@ -174,6 +174,13 @@ if [ ! -f $M ]; then
     set_cfg audio_fastforward_speedup true
     touch $M
 fi
+# F + R2 fast-forwards while held (the pad profile's hold_fast_forward since 2026-12; it was a toggle): a card whose
+# retroarch.cfg kept the toggle on R2 itself (RetroArch saves its binds) has it taken off, once
+M=/data/retroarch/.banana-ff-hold-1
+if [ ! -f $M ]; then
+    grep -q '^input_toggle_fast_forward_btn = "7"$' $CFG 2>/dev/null && set_cfg input_toggle_fast_forward_btn nul
+    touch $M
+fi
 # (and once more for a card from before BananaFront read them: run-bananafront's .banana-defaults-ff-2, whichever
 # launcher runs first)
 M=/data/retroarch/.banana-defaults-ff-2
