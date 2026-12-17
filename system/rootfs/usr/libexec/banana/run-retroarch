@@ -79,7 +79,6 @@ n64|psx|gameandwatch|"") ;;
     esac
     # (the program in /usr/bin; beside the launchers in a test deploy, which can only replace whole folders)
     bfbin=/usr/bin/bananafront; [ -x $bfbin ] || bfbin=/usr/libexec/banana/bananafront
-    [ -n "$BANANA_NETPLAY" ] && bf=0    # (Play together's two players: netplay is RetroArch's)
     [ $bf = 1 ] && [ -x $bfbin ] && [ -x /usr/libexec/banana/run-bananafront ] &&
         BANANAFRONT_BIN=$bfbin exec /usr/libexec/banana/run-bananafront "$@" ;;
 esac
@@ -92,12 +91,6 @@ if [ -n "$BANANA_SYSTEM" ]; then
     # (the image's cores, then the ones RetroArch's Core Downloader put on the card)
     for d in /usr/lib/libretro /data/retroarch/cores; do
         [ -n "$c" ] && [ -f $d/${c}_libretro.so ] && { CORE=$d/${c}_libretro.so; break; }
-    done
-fi
-# Play together, joining: the core the friend's handheld runs (netplay needs the same one on both), when it's here
-if [ -n "$BANANA_NETPLAY_CORE" ]; then
-    for d in /usr/lib/libretro /data/retroarch/cores; do
-        [ -f $d/${BANANA_NETPLAY_CORE}_libretro.so ] && { CORE=$d/${BANANA_NETPLAY_CORE}_libretro.so; break; }
     done
 fi
 if [ $MENU = 1 ]; then
@@ -531,15 +524,6 @@ fi
 # anything RetroArch keeps that retroarch.cfg doesn't place (remaps, core options, playlists...) under the card's
 # retroarch folder, not ~/.config on the read-only root
 export HOME=/data/retroarch XDG_CONFIG_HOME=/data/retroarch
-# Play together (banana-ui's settings_together.cpp): the game with the linked handheld, by RetroArch's netplay: its
-# host, player 1 (BANANA_NETPLAY=host), or connected to the friend's, player 2 (connect, BANANA_NETPLAY_ADDR), each
-# by its player name (the DS name)
-NP1= NP2=
-case $BANANA_NETPLAY in
-host) NP1=--host ;;
-connect) NP1=--connect=$BANANA_NETPLAY_ADDR ;;
-esac
-[ -n "$NP1" ] && NP2=--nick=${BANANA_NETPLAY_NICK:-Banana} && echo "run-retroarch: netplay $NP1 $NP2" >&2
 # RetroArch with what it opens: the game with its core, or (--menu) its menu. Run in the background (&): exec, so $!
 # is RetroArch itself (PRE: a library it starts with, the lease's shim)
 PRE=
@@ -569,7 +553,7 @@ if [ -n "$BANANA_DRM_LEASE_FD" ]; then
     if [ -n "$BANANA_RA_OUT" ] && [ -p "$BANANA_RA_OUT" ]; then exec 4>"$BANANA_RA_OUT"; else exec 4>&1; fi
     PRE=/usr/lib/banana/banana-leaseshim.so
     ra --config $CFG --appendconfig "$L|$RA$BA$SA$RBA" --verbose \
-        --log-file /run/banana/retroarch.log $NP1 ${NP2:+"$NP2"} < "${BANANA_RA_CMD:-/dev/null}" >&4 &
+        --log-file /run/banana/retroarch.log < "${BANANA_RA_CMD:-/dev/null}" >&4 &
     P=$!
     exec 4>&-
 else
@@ -588,25 +572,8 @@ else
     [ $FRESH = 1 ] && echo 'savestate_auto_load = "false"' >> $L
     [ -n "$GBASAVE" ] && printf 'savefile_directory = "%s"\nsort_savefiles_enable = "false"\n' $GBASAVE >> $L
     ra --config $CFG --appendconfig "$L|$RA$BA$SA$RBA" --verbose \
-        --log-file /run/banana/retroarch.log $NP1 ${NP2:+"$NP2"} < $FIFO &
+        --log-file /run/banana/retroarch.log < $FIFO &
     P=$!
-fi
-# a game of netplay: bananad keeps the handheld awake, its screens lit, while the friend's is connected (its
-# netplay_connected); gone with the game below
-NPID=
-[ -n "$NP1" ] && NPID=/run/banana/netplay.pid && echo $P > $NPID 2>/dev/null
-# Play together's host: the friend told its game takes players (the HELLOs' "hosting", together-state's first word)
-# once RetroArch listens on its port, 55435 (D88B), and not before: a join tried earlier is refused, and RetroArch
-# doesn't try again
-if [ "$BANANA_NETPLAY" = host ]; then
-    TS=${TOGETHER_RUN:-/run/banana}/together-state; T=$(printf '\t')
-    ( i=0
-      while [ $i -lt 60 ] && kill -0 $P 2>/dev/null; do
-          if grep -qi ':D88B [0-9A-F]*:0000 0A' /proc/net/tcp /proc/net/tcp6 2>/dev/null; then
-              sed -i "1s/^game$T/hosting$T/" $TS; echo "run-retroarch: netplay: taking players after $i s" >&2; break
-          fi
-          sleep 1; i=$((i + 1))
-      done ) &
 fi
 trap 'kill -TERM $P 2>/dev/null' TERM INT HUP
 wait $P; S=$?
@@ -623,7 +590,7 @@ if [ "$S" -ne 0 ] && [ -s /run/banana/retroarch.log ]; then
     ' /run/banana/retroarch.log)
     [ -n "$err" ] && echo "run-retroarch: error: $err" >&2
 fi
-/usr/libexec/banana/ra-secrets scrub; rm -f $RA ${NPID:+$NPID}
+/usr/libexec/banana/ra-secrets scrub; rm -f $RA
 # the lines put back after the game, all in one rewrite of retroarch.cfg (RetroArch has just rewritten it on its exit
 # anyway): each set_cfg was a read and a rewrite of the ~110 KB file, ~10 ms each, while the menu waited
 fix_d=; fix_l=

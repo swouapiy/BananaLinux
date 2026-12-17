@@ -56,7 +56,6 @@ $(foreach b,$(BOARDS),$(eval $(call board,$(b))))
 
 ui:
 	$(MAKE) $(UI_MAKE_JOBS) -C ui host
-	$(MAKE) $(UI_MAKE_JOBS) -C ui banana-together
 	@if pkg-config --exists libcurl libcrypto; then $(MAKE) $(UI_MAKE_JOBS) -C ui banana-bshare; \
 	else echo "banana-bshare not built (libcurl's and OpenSSL's dev packages): Bshare's tests are skipped"; fi
 	@if pkg-config --exists libcurl libssh2 libssl libcrypto zlib; then \
@@ -68,7 +67,6 @@ test: ui
 	@sh store/apps/randomizer/tests/run.sh
 	@if [ -x ui/banana-bshare ]; then sh ui/tests/bshare-test.sh; fi
 	@sh system/tests/wifi-busy-test.sh
-	sh ui/tests/together-test.sh
 	$(MAKE) -C store/apps/bistro test
 	@if [ -x ui/banana-fetch ]; then sh ui/tests/fetch-test.sh; fi
 	sh store/apps/activity/tests/sync-test.sh

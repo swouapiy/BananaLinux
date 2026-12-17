@@ -537,26 +537,7 @@ wake
 stop
 kill -CONT -$GAME 2>/dev/null || true
 
-echo "21b. netplay: the friend's handheld connected is use (no dim, no sleep); waiting for one that never came isn't"
-echo $GAME > /run/banana/netplay.pid
-echo 200 > /sys/class/backlight/backlight1/brightness
-# (RetroArch's netplay port, 55435, connected on the loopback: the host's end and the friend's)
-python3 -c "
-import socket, time
-s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(('127.0.0.1', 55435)); s.listen(1)
-c = socket.create_connection(('127.0.0.1', 55435)); a, _ = s.accept(); time.sleep(6)" & NP=$!
-sleep 0.3
-start "dim_minutes = 0.03" "autosleep_minutes = 0.05"     # 1.8 s, 3 s
-sleep 4.5
-[ "$(cat /sys/class/backlight/backlight1/brightness)" = 200 ] && ok "connected: not dimmed (4.5 s)" || bad "dimmed during netplay: $(cat /sys/class/backlight/backlight1/brightness)"
-[ -e /run/test/wake.asleep ] && bad "asleep during netplay" || ok "connected: not asleep"
-wait $NP 2>/dev/null || true     # (the friend gone)
-for i in $(seq 80); do [ -e /run/test/wake.asleep ] && break; sleep 0.1; done
-[ -e /run/test/wake.asleep ] && ok "the friend gone: asleep once idle" || bad "no sleep after the netplay ended"
-wake
-stop
-kill -CONT -$GAME 2>/dev/null || true
-rm -f /run/banana/netplay.pid /run/banana/game.pid
+rm -f /run/banana/game.pid
 
 echo "22. the upper LED lit while asleep (led_sleep on: full, the kernel keeps it), back at its level after; off: dark"
 G=/sys/class/leds/green:power/brightness

@@ -3005,30 +3005,6 @@ static void handle(const struct input_event *e)
 }
 
 /* percent, or -1 when there is no battery or it is charging */
-/* a game of netplay (Play together, run-retroarch's netplay.pid: RetroArch's pid) with the other handheld connected:
- * a TCP connection on RetroArch's netplay port, 55435 (D88B), established (01), from either end (the host's local
- * port, the joiner's remote one). Waiting for a friend who never came is idle as any game */
-static int netplay_connected(void)
-{
-	if (!pid_of("/run/banana/netplay.pid")) return 0;
-	static const char *tabs[] = { "/proc/net/tcp", "/proc/net/tcp6" };
-	for (int t = 0; t < 2; t++) {
-		FILE *f = fopen(tabs[t], "r");
-		if (!f) continue;
-		char line[256], loc[64], rem[64];
-		unsigned st;
-		int hit = 0;
-		while (!hit && fgets(line, sizeof line, f))
-			if (sscanf(line, " %*s %63s %63s %x", loc, rem, &st) == 3 && st == 1) {
-				const char *lp = strrchr(loc, ':'), *rp = strrchr(rem, ':');
-				hit = (lp && !strcmp(lp, ":D88B")) || (rp && !strcmp(rp, ":D88B"));
-			}
-		fclose(f);
-		if (hit) return 1;
-	}
-	return 0;
-}
-
 /* charge cycles (Settings > Sleep & power > Battery): the gauge has no count of its own, so the percent used on the
  * battery is added up here, from the minute's look (pct: discharging, else -1), 100 of it a cycle, as a phone counts
  * them. banana/battery-cycles: "<percent used> <since, epoch seconds>", written each 5% (a few lost at a power cut) */
@@ -3302,8 +3278,6 @@ int main(int argc, char **argv)
 		 * so the idle sleep, or the lid's, comes once it is over */
 		int awake = pid_of("/run/banana/awake.pid") != 0 || pid_of("/run/banana/files.pid") != 0 || transfer_hold();
 		if (awake && wait > 5) wait = 5;
-		/* a game of netplay (Play together): looked at every 5 s, connected counting as input (netplay_connected) */
-		if (pid_of("/run/banana/netplay.pid") && wait > 5) wait = 5;
 		/* (only deadlines still ahead: one already passed was acted on after the last poll, or is held back by what
 		 * the action checks (the charger, the lid, no backlight) and a uevent or an input event brings it back; counted
 		 * here it spun this loop every 20 ms, on the charger for as long as the menu sat idle) */
@@ -3402,10 +3376,8 @@ int main(int argc, char **argv)
 		if (recst.on && sel_down && !sel_marked && now - sel_since >= 2.0) { sel_marked = 1; rec_mark(); }
 
 		/* idle, in the menu and in games: the panels dim, then it sleeps, then it turns off (suspend_now counts the
-		 * time asleep). A touch or a stick since the last look counts as input, and so does a game of netplay while
-		 * the other handheld is connected: the friend playing on keeps this one awake, its screens lit */
+		 * time asleep). A touch or a stick since the last look counts as input */
 		if (quiet_scan()) undim();
-		if (netplay_connected()) { last_input = now; undim(); }
 		if (recst.on && now >= recst.flush_at) { rec_flush(); recst.flush_at = now + 30; }
 		if (cfg.dim_min > 0 && !dimmed && !lid_closed && now - last_input >= cfg.dim_min * 60.0) dim();
 		/* on the charger too, as a phone sleeps on it (the charging light stays on); only turning off waits for the

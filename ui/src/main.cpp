@@ -511,7 +511,6 @@ static bool openPage(Settings& st, const std::string& page)
 {
 	if (page == "files") { st.openFiles(); return true; }
 	if (page == "bshare") { st.openBshare(); return true; }
-	if (page == "together") { st.openTogether(); return true; }
 	return false;
 }
 
@@ -797,7 +796,6 @@ struct EventNotice
 	double until = 0, lookedAt = -1e9, wifiDownAt = -1e9;
 	int recording = -1, wifi = -1, bt = -1;	// (-1: not looked at yet)
 	std::string bsReq, bsRecv = "?", bsSend = "?";	// Bshare's request, receive and send, as last read ("?": not yet)
-	std::string tgInvite = "?", tgNews = "?";	// Play together's invitation and news, as last read ("?": not yet)
 	std::string ptSeen = "?";	// Parental controls' play time notice (bananad's), as last read ("?": not yet)
 	std::string shSftp = "?";	// File sharing's last SFTP login (sftp-session's line), as last read ("?": not yet)
 	std::set<std::string> smbOn;	// the addresses on the share's SMB at the last look
@@ -899,29 +897,6 @@ struct EventNotice
 			while (std::getline(in, l)) { auto c = cols(l); if (c.size() >= 2 && c[0] == "from") from = c[1]; if (c.size() >= 2 && c[0] == "files") n = c[1]; }
 			if (!req.empty()) { show(from + " wants to send " + n + (n == "1" ? " file" : " files"), "Open Bshare to accept.", 3, 0x4a9bff, now); came = true; }
 			bsReq = req;
-		}
-		// Play together: an invitation, and what became of one (banana-together's files, settings_together.cpp)
-		std::string iv = read("together-invite");
-		if (iv != tgInvite)
-		{
-			auto c = cols(iv.substr(0, iv.find('\n')));
-			if (tgInvite != "?" && c.size() >= 2) { show(c[1] + " wants to play together", "Open Play together in Apps to answer.", 3, 0x9b6cff, now); came = true; }
-			tgInvite = iv;
-		}
-		std::string nw = read("together-news");
-		if (nw != tgNews)
-		{
-			auto c = cols(nw.substr(0, nw.find('\n')));
-			if (tgNews != "?" && c.size() >= 3)
-			{
-				const std::string &what = c[1], &who = c[2];
-				if (what == "accepted") show("Playing together with " + who, "When one of you starts a game, the other is asked to join.", 1, 0x6fdc87, now);
-				else if (what == "declined") show(who + " said no", "Play together: invite someone else, or ask again later.", 2, 0xffb340, now);
-				else if (what == "noanswer") show(who + " didn't answer", "The invitation to play together ran out.", 2, 0xffb340, now);
-				else show(who + " left Play together", "You play on your own again.", 2, 0xffb340, now);
-				came = true;
-			}
-			tgNews = nw;
 		}
 		std::string rc = read("bshare-receive");
 		if (rc != bsRecv)
@@ -1188,47 +1163,6 @@ static int shutdownPercent(const std::string& data)
 }
 
 // a game in the library by its path, launched as A on it in its own system's shelf would (false: not in the library)
-// Play together: the game here for the friend's (its system, its file under the system's folder, its size): the same
-// file (by name, a second card's too), else one of the same size whose name is the same but for its tags ("Contra
-// (USA).nes", "Contra.nes"); "" without one. In Parental controls' library only the allowed games are there
-static std::string findForFriend(Host& lib, const std::string& sys, const std::string& rel, long long size)
-{
-	auto base = [](std::string r)
-	{
-		if (r.compare(0, 5, "@sd2/") == 0) r = r.substr(5);
-		return r.substr(r.rfind('/') == std::string::npos ? 0 : r.rfind('/') + 1);
-	};
-	auto stem = [&](const std::string& r)
-	{
-		std::string b = base(r), o;
-		int depth = 0;
-		for (char c : b.substr(0, b.rfind('.')))
-		{
-			if (c == '(' || c == '[') depth++;
-			else if (c == ')' || c == ']') { if (depth) depth--; }
-			else if (!depth && isalnum((unsigned char)c)) o += (char)tolower((unsigned char)c);
-		}
-		return o;
-	};
-	auto sizeOf = [](const std::string& p) { struct stat st; return stat(p.c_str(), &st) == 0 ? (long long)st.st_size : -1LL; };
-	std::string want = base(rel), wantStem = stem(rel), byStem;
-	for (int s = 0; s < lib.systemCount(); s++)
-	{
-		const auto& sh = lib.shelf(s);
-		if (sh.favorites || sh.apps || sh.def.id != sys) continue;
-		for (auto& g : sh.games)
-		{
-			if (base(g.rel) == want && sizeOf(g.path) == size) return g.path;
-			if (byStem.empty() && stem(g.rel) == wantStem && sizeOf(g.path) == size) byStem = g.path;
-		}
-	}
-	return byStem;
-}
-
-// Play together's game with the linked handheld (RetroArch's netplay): "host" (this one started it: player 1) or
-// "connect" (joining the friend's: player 2, its address and core); runGame takes it
-struct Netplay { std::string mode, addr, core; };
-
 // the game's cgroup (rcS mounts it): the game or app the menu starts, and everything it starts, however (setsid, a
 // daemon's double fork); bananad's Back held ends what's left in it, and so does the game's end here. None (a computer,
 // an older rcS): nothing happens
@@ -1541,7 +1475,6 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 	settings.searchCount = [&](const std::string& q) { return lib.countMatches(q); };
 	settings.allGames = [&]() { return lib.allGames(); };
 	settings.artCount = [&] { return artCount(lib); };
-	settings.findGame = [&](const std::string& sys, const std::string& rel, long long size) { return findForFriend(lib, sys, rel, size); };
 	LowBattery low;
 	HealthNotice health;
 	FetchNotice fetchNotice;
@@ -1658,22 +1591,11 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		// after this command tells its outcome
 		else if (op == "filesdone") { for (int i = 0; i < 3000 && settings.filesWorking(); i++) usleep(10000); }
 		// fetchdone: banana-fetch's runner said a job finished (fetch.finished), as the device's loop hears of it
-		// togethercheck: Play together's together-start looked at, as the menu's loop does (its age not: a test's)
 		// noticecheck: the other notifications looked at, as the menu's loop does once a second (what came, logged as there)
 		else if (op == "noticecheck")
 		{
 			static EventNotice ev;
 			if (ev.check(now)) logf("notice: %s: %s", ev.title.c_str(), ev.body.c_str());
-		}
-		else if (op == "togethercheck")
-		{
-			std::string st = Settings::togetherFile("together-start");
-			std::vector<std::string> f;
-			std::stringstream in(st.substr(0, st.find('\n')));
-			for (std::string x; std::getline(in, x, '\t');) f.push_back(x);
-			// (a number, the friend's name, its address, the system, the file, its size, the core, the title)
-			if (f.size() >= 8) { settings.togetherAsk(std::vector<std::string>(f.begin() + 1, f.end())); logf("play together: %s started %s: asked", f[1].c_str(), f[7].c_str()); }
-			else logf("play together: nothing started");
 		}
 		else if (op == "fetchdone")
 		{
@@ -1856,8 +1778,6 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				if (r == Settings::DELETED) afterDelete(lib, ui, settings.deletedFiles);
 				if (r == Settings::CHANGED || r == Settings::THEME) rnds::endlessHome = readSettings(o.data)["home_endless"] != "off";
 				if (r == Settings::SHELVES) { lib.appsTile = readSettings(o.data)["apps_tile"] != "off"; afterShelves(lib, ui); }
-				// (Play together's Join: the game the menu would start, and how)
-				if (r == Settings::JOIN) logf("join: %s, connected to %s, core %s", settings.joinPath.c_str(), settings.joinAddr.c_str(), settings.joinCore.c_str());
 				// (Other systems > Open RetroArch: the entry the menu would start)
 				if (r == Settings::LAUNCH) logf("launch: %s", settings.launchPath.c_str());
 				if (r == Settings::SEARCH)
@@ -3293,7 +3213,6 @@ int main(int argc, char** argv)
 	settingsView.searchCount = [&](const std::string& q) { return lib.countMatches(q); };
 	settingsView.allGames = [&]() { return lib.allGames(); };
 	settingsView.artCount = [&] { return artCount(lib); };
-	settingsView.findGame = [&](const std::string& sys, const std::string& rel, long long size) { return findForFriend(lib, sys, rel, size); };
 	settingsView.setVariant(settings["theme"]);	// (Carts: Inter)
 	if (setupNow)
 	{
@@ -3350,7 +3269,6 @@ int main(int argc, char** argv)
 	nds::Overlay ndsOverlay;	// the DS companion's picture for BananaDS's bottom screen (nds/overlay.h)
 	gcomp::Engine gameComp;		// or its game companion (gamecomp.h), for another GBA game with a definition
 	if (settingsView.bshareReceiving()) Settings::bshareServe(true);	// (Bshare's Receive on: seen from the start)
-	if (settingsView.togetherAlways()) Settings::togetherServe(true);	// (Play together's Seen by others: Always)
 	LowBattery low;
 	HealthNotice health;	// (the early check's notice is there before the menu: the loop's first pass shows it)
 	FetchNotice fetchNotice;
@@ -3432,18 +3350,10 @@ int main(int argc, char** argv)
 	};
 
 	// what a change on the settings screen means for the menu (called with uiLock held)
-	Netplay netplay;	// (Play together: the next game's, Join's; runGame takes it)
 	auto applySettings = [&](Settings::Result r)
 	{
 		switch (r)
 		{
-		case Settings::JOIN:
-			// Play together: the friend's game, here, as player 2 (the main loop starts it: runGame)
-			netplay = Netplay{ "connect", settingsView.joinAddr, settingsView.joinCore };
-			logf("play together: joining %s's game at %s (core %s)", settingsView.joinPath.c_str(), netplay.addr.c_str(), netplay.core.c_str());
-			recordEvent("together", "join %s", settingsView.joinPath.c_str());
-			if (!launchPath(lib, settingsView.joinPath)) { logf("play together: %s isn't in the library", settingsView.joinPath.c_str()); netplay = Netplay(); }
-			break;
 		case Settings::LAUNCH:
 			// Other systems > Open RetroArch: its entry on the Apps shelf, started as a game (the main loop: runGame)
 			sound.play("select");
@@ -4020,34 +3930,6 @@ int main(int argc, char** argv)
 				return;
 			}
 		}
-		// Play together: a RetroArch game with a linked handheld is played as two (netplay): joined (Join, applySettings),
-		// or started here, the friend asked to join (START: the system, the file, its size, the core, the title)
-		Netplay np = netplay;
-		netplay = Netplay();
-		const bool viaRetroArch = sd.run.find("run-retroarch") != std::string::npos;
-		if (!viaRetroArch) np = Netplay();
-		else if (np.mode.empty() && Settings::togetherFile("together-link").compare(0, 6, "linked") == 0)
-		{
-			std::string core = getConfValue(o.data + "/settings.conf", "core." + sd.id, "");
-			if (core.empty())
-			{
-				std::istringstream w(sd.run);
-				std::string launcher;
-				w >> launcher >> core;	// (systems.conf's: run-retroarch <core> %ROM%)
-			}
-			struct stat st;
-			long long size = stat(rom.c_str(), &st) == 0 ? (long long)st.st_size : 0;
-			std::string rel = lib.gameAt(game).rel;
-			Settings::togetherSay("start " + sd.id + "\t" + rel + "\t" + std::to_string(size) + "\t" + core + "\t" + lib.gameAt(game).title);
-			np.mode = "host";
-			logf("play together: hosting %s (core %s)", lib.gameAt(game).title.c_str(), core.c_str());
-		}
-		{
-			// what the others on the Wi-Fi see this one doing (banana-together's HELLOs), while the game runs
-			std::string p = getenv("TOGETHER_RUN") ? std::string(getenv("TOGETHER_RUN")) : "/run/banana";
-			// (a Play together game: run-retroarch makes it "hosting" once RetroArch takes players)
-			std::ofstream(p + "/together-state") << "game\t" << lib.gameAt(game).title << "\n";
-		}
 		const double letGo = nowMs();
 		logf("starting %s: %s", sd.id.c_str(), cmd.c_str());
 		{
@@ -4315,55 +4197,6 @@ int main(int argc, char** argv)
 			setenv("BANANA_ROM", rom.c_str(), 1);
 			setenv("BANANA_SYSTEM", sd.id.c_str(), 1);
 			setenv("BANANA_RA_PROGRESS", PROGRESS, 1);
-			if (!np.mode.empty())	// (run-retroarch: netplay, RetroArch always)
-			{
-				setenv("BANANA_NETPLAY", np.mode.c_str(), 1);
-				setenv("BANANA_NETPLAY_NICK", settingsView.playerName().c_str(), 1);
-				if (np.mode == "connect") { setenv("BANANA_NETPLAY_ADDR", np.addr.c_str(), 1); setenv("BANANA_NETPLAY_CORE", np.core.c_str(), 1); }
-				// RetroArch tries the friend's game once: until it takes players (its HELLOs say "hosting", run-retroarch's
-				// word once RetroArch listens), for up to 20 s, this one waits (here, the menu already let go). The friend's
-				// line read plainly, without stdio (the child of a threaded program)
-				if (np.mode == "connect")
-				{
-					std::string peersPath = (getenv("TOGETHER_RUN") ? std::string(getenv("TOGETHER_RUN")) : "/run/banana") + "/together-peers";
-					std::string want = "\t" + np.addr + "\t";
-					static char buf[8192];
-					for (int i = 0; i < 40; i++)
-					{
-						int fd = ::open(peersPath.c_str(), O_RDONLY);
-						ssize_t n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
-						if (fd >= 0) ::close(fd);
-						bool up = false;
-						if (n > 0)
-						{
-							buf[n] = 0;
-							// a line: id, address, name, version, state, game...: the friend's, with "hosting" for its state
-							for (char* l = buf; l && *l && !up; )
-							{
-								char* e = strchr(l, '\n');
-								if (e) *e = 0;
-								char* a = strstr(l, want.c_str());
-								if (a && a == strchr(l, '\t'))
-								{
-									int tabs = 0;
-									char* f = l;
-									while (f && tabs < 4) { f = strchr(f, '\t'); if (f) { f++; tabs++; } }
-									up = f && strncmp(f, "hosting\t", 8) == 0;
-								}
-								l = e ? e + 1 : nullptr;
-							}
-						}
-						if (up)
-						{
-							char m[96];
-							int k = snprintf(m, sizeof m, "play together: the friend's game takes players after %.1f s\n", i * 0.5);
-							if (write(2, m, k) < 0) {}
-							break;
-						}
-						usleep(500000);
-					}
-				}
-			}
 			if (panel)
 			{
 				setenv("BANANA_DRM_LEASE_FD", std::to_string(leaseFd).c_str(), 1);
@@ -4569,7 +4402,6 @@ int main(int argc, char** argv)
 		be.invalidate();
 		input.open(o.touch, disp.width(), disp.height());
 		bottomIdle.setOwned(false, nowMs());	// the game session is over: the menu keeps the bottom screen awake
-		unlink(((getenv("TOGETHER_RUN") ? std::string(getenv("TOGETHER_RUN")) : "/run/banana") + "/together-state").c_str());	// (in the menu again)
 		std::lock_guard<std::mutex> l(worker.uiLock);
 		{
 			int achA = -1, achB = 0;
@@ -4855,32 +4687,6 @@ int main(int argc, char** argv)
 		// watch wakes the loop when it's moved into place)
 		if (health.check(now)) { logf("health notice: %s", health.title.c_str()); recordEvent("notice", "%s", health.title.c_str()); dirty = true; sound.play("notify"); }
 		if (events.check(now)) { logf("notice: %s", events.title.c_str()); recordEvent("notice", "%s", events.title.c_str()); dirty = true; sound.play("notify"); }
-		{
-			// Play together: the linked friend started a game (banana-together's together-start): Play together opens
-			// here in the menu, asking whether to join (always asked). One older than a minute came during a game: let go
-			static std::string tgStartSeen = Settings::togetherFile("together-start");
-			std::string st = Settings::togetherFile("together-start");
-			if (st != tgStartSeen)
-			{
-				tgStartSeen = st;
-				std::vector<std::string> f;
-				{
-					std::stringstream in(st.substr(0, st.find('\n')));
-					for (std::string x; std::getline(in, x, '\t');) f.push_back(x);
-				}
-				struct stat sst;
-				std::string p = (getenv("TOGETHER_RUN") ? std::string(getenv("TOGETHER_RUN")) : "/run/banana") + "/together-start";
-				if (f.size() >= 8 && stat(p.c_str(), &sst) == 0 && time(nullptr) - sst.st_mtime < 60)
-				{
-					std::lock_guard<std::mutex> l(worker.uiLock);
-					settingsView.togetherAsk(std::vector<std::string>(f.begin() + 1, f.end()));
-					logf("play together: %s started %s: asked", f[1].c_str(), f[7].c_str());
-					recordEvent("together", "%s started %s", f[1].c_str(), f[7].c_str());
-					sound.play("notify");
-					dirty = true;
-				}
-			}
-		}
 
 		bool want;
 		{

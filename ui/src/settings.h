@@ -99,20 +99,6 @@ namespace banana
 		// Bshare's helper serving (seen by LocalSend's apps, receiving): from the start while Receive is on
 		static void bshareServe(bool want);
 		bool bshareReceiving() const;
-		// Apps' Play together (settings_together.cpp): the handhelds on the same Wi-Fi, invited and linked
-		void openTogether();
-		// its helper (banana-together) on or off; from the start when Seen by others is Always
-		static void togetherServe(bool want);
-		bool togetherAlways() const;
-		static void togetherSay(const std::string& cmd);	// a word to the helper (its socket)
-		static std::string togetherFile(const std::string& name);	// one of its files in /run/banana, read
-		// the linked one started a game (together-start's fields after its number): its page opens, asking whether to
-		// join (the player answers: Join, or Stay out)
-		void togetherAsk(const std::vector<std::string>& start);
-		// (the host's library) a game here for the friend's: its system, its file (under the system's folder), its size;
-		// its path, or "" when there's none (or Parental controls don't allow it)
-		std::function<std::string(const std::string&, const std::string&, long long)> findGame;
-		std::string playerName() { std::string n = dsName(); return n.empty() ? "RG DS" : n; }	// (Play together's)
 		bool isOpen() const { return mOpen; }
 		// Sync now waiting for Wi-Fi to come back: update() looks every 250 ms, with Settings closed too (the menu's
 		// loop calls it then); the headless tests give wlan0's state
@@ -194,13 +180,10 @@ namespace banana
 
 		// what the host has to do after an input (ACTED: a page did something that changes no setting, as Files' copy or
 		// rename: the select sound alone, not CHANGED's settings.conf read again and the menu's texts made again)
-		enum Result { NONE, MOVED, CHANGED, CLOSED, THEME, REBOOT, POWEROFF, SEARCH, TITLES, LANGUAGE, DELETED, SHELVES, ACTED, JOIN, LAUNCH };
+		enum Result { NONE, MOVED, CHANGED, CLOSED, THEME, REBOOT, POWEROFF, SEARCH, TITLES, LANGUAGE, DELETED, SHELVES, ACTED, LAUNCH };
 		// LAUNCH: an entry of the library to start (launchPath: Other systems > Open RetroArch; the Settings already closed)
 		std::string launchPath;
 		static constexpr const char* RA_MENU_ENTRY = "/usr/share/banana/apps/retroarch/RetroArch.app";
-		// JOIN: Play together's friend started a game and the player joins: joinPath started as player 2, connected to
-		// joinAddr's netplay with its core, joinCore (the Settings already closed)
-		std::string joinPath, joinAddr, joinCore;
 		// DELETED: the game page's Delete game removed the ROM (deletedFiles says what went): the library read again
 		// SELECT in the menu: the keyboard alone, for a search of the games; SEARCH when it is done, with the text in
 		// searchText (empty: the search taken away)
@@ -323,7 +306,7 @@ namespace banana
 		std::vector<std::pair<std::string, std::string>> aboutFacts;
 
 		// the Wi-Fi pages: the networks around, and the keyboard for a password (settings-wifi.cpp)
-		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, PIN, KIDGAMES, TOGETHER, SPEAKEREQ, SAVES, HOMESRV, ACHIEVEMENTS, TEXT, MOTION } page = LIST;
+		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, PIN, KIDGAMES, SPEAKEREQ, SAVES, HOMESRV, ACHIEVEMENTS, TEXT, MOTION } page = LIST;
 		// Home server > Choose games: the server's games (banana-sync games), a system at a time, ticked to sync
 		struct PickGame { std::string sys, key, title, failed; long long bytes = 0; bool on = false, there = false; };	// failed: why its download didn't come (Get games)
 		std::vector<PickGame> pickGames;
@@ -1006,15 +989,6 @@ namespace banana
 		int bshareWake(double nowMs) const;
 		Result finishBshareEntry();
 		void closeBshare();
-		// Play together (settings_together.cpp): its page, reading banana-together's files in /run/banana
-		struct Together;
-		std::shared_ptr<Together> tg;
-		Result pressTogether(Key k);
-		Result touchTogether(float cx, float cy);
-		void renderTogether();
-		bool updateTogether(double nowMs);
-		int togetherWake(double nowMs) const;
-		void closeTogether();
 		void tick(float x, float y, const rnds::Color& c);	// a mark on a 2 px grid (a chosen file)
 		void meter(float x, float y, float w, double fraction);	// a progress bar
 		std::string gTitle, gSystem;

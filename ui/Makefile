@@ -14,8 +14,6 @@ SRC += src/settings_motion.cpp
 SRC += src/bovl.c src/nds/overlay.cpp src/nds/pages.cpp src/nds/model.cpp src/nds/nitro.cpp src/nds/rom.cpp src/nds/townmap.cpp src/nds/guide.cpp src/nds/ram.cpp src/nds/logic.cpp src/nds/session.cpp src/nds/romfile.cpp src/gba/gen3live.cpp src/gba/host.cpp src/gba/panel.cpp src/gba/gen3rom.cpp src/gba/hacks.cpp src/gba/gen3map.cpp src/gba/expansion.cpp
 # (Bshare's pages: its helper, banana-bshare, does the network)
 SRC += src/settings_bshare.cpp
-# (Play together's page: its helper, banana-together, does the network)
-SRC += src/settings_together.cpp
 # (Home server's pairing pages, and the QR code library they draw RomM's approval page with)
 SRC += src/settings_homesrv.cpp src/qr/qrcodegen.cpp src/get_list.cpp
 # (Files' servers: their pages, and the bits of banana-fetch they share with it; no network in banana-ui itself)
@@ -88,11 +86,6 @@ $(OBJ_DIR)/src/bshare.o: src/bshare.cpp
 banana-bshare: $(OBJ_DIR)/src/bshare.o $(OBJ_DIR)/src/json.o
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJ_DIR)/src/bshare.o $(OBJ_DIR)/src/json.o \
 		$(shell $(PKG_CONFIG) --libs libcurl libcrypto) -lpthread
-
-# Play together (the Apps tile's): the handhelds on the same Wi-Fi seeing each other, invitations and the link, run by
-# banana-ui while its page is open, it's set to be seen, or a link is on (settings_together.cpp)
-banana-together: src/together.cpp
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ src/together.cpp
 
 # Files' servers: SMB, SFTP and FTP, the downloads and the unpacking, run by banana-ui while there is work
 # (settings_servers.cpp). SMB=0 builds it without libsmb2, for a computer that has none.
@@ -248,14 +241,10 @@ install:
 	install -D -m 755 banana-scrape $(DESTDIR)/usr/bin/banana-scrape
 	install -D -m 755 banana-sync $(DESTDIR)/usr/bin/banana-sync
 	install -D -m 755 banana-bshare $(DESTDIR)/usr/bin/banana-bshare
-	install -D -m 755 banana-together $(DESTDIR)/usr/bin/banana-together
 	install -D -m 755 banana-fetch $(DESTDIR)/usr/bin/banana-fetch
 	# (Bshare's tile on the shelf: its one entry, systems.conf's [bshare])
 	mkdir -p $(DESTDIR)/usr/share/banana/apps/bshare
 	touch $(DESTDIR)/usr/share/banana/apps/bshare/Bshare.app
-	# (Play together's tile in Apps: its one entry, systems.conf's [together])
-	mkdir -p $(DESTDIR)/usr/share/banana/apps/together
-	touch "$(DESTDIR)/usr/share/banana/apps/together/Play together.app"
 	# (the folders' contents: "cp -r dir dst" into a dst that is there from a build before nests a copy in it, and
 	# the files in use were never replaced)
 	mkdir -p $(DESTDIR)/usr/share/banana/rnds $(DESTDIR)/usr/share/banana/splash $(DESTDIR)/usr/share/banana/banana

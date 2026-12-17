@@ -703,9 +703,7 @@ card; on the RG DS Plus the panels take about a fifth of that. `system/bananad/t
 above against a made-up `/sys` in its own namespaces (a FIFO for `/sys/power/state`, real input events for the lid).
 
 Two idle minutes, in the menu or a game, dim both panels to 30% (`dim_minutes`, `dim_percent`); the first press
-or touch brings them back. A game of netplay counts as use while the other handheld is connected (run-retroarch's
-`/run/banana/netplay.pid`, a TCP connection on port 55435), so a friend's turn never dims or sleeps it. The
-percent used on the battery is added up into charge cycles (`banana/battery-cycles`, Settings > Sleep & power >
+or touch brings them back. The percent used on the battery is added up into charge cycles (`banana/battery-cycles`, Settings > Sleep & power >
 Battery). bananad itself sleeps in `poll()` until something is due (the battery look once a
 minute, the dim or sleep deadline, a pending save), so an idle handheld wakes it about once a minute. Hold power
 2 s to shut down; volume keys change the mixer, F + volume the backlights; a battery at 3% and discharging shuts

@@ -241,8 +241,8 @@ UXFX=$UXFX_SAVE
 # gets ports: deleting the last port must not take it away); Look & sound > Home row (its third row) > Shown systems hides one
 # (Game Boy Advance), then Ports (the row before Files, the last)
 UXP=$UXFX/roms/ports; mkdir -p "$UXP"; printf '#!/bin/bash\n' > "$UXP/PortMaster.sh"
-# (up six from the GBA: Ports, past the apps at the end of the list: Files, the DS bank, Play together, Bistro)
-ux_run shelves "home recently-played; press left; press start; press r; press r; press a; press down; press down; press a; press a; press down; press right; press up; press up; press up; press up; press up; press up; press right; press b; press start; home recently-played; press left"
+# (up five from the GBA: Ports, past the apps at the end of the list: Files, the DS bank, Bistro)
+ux_run shelves "home recently-played; press left; press start; press r; press r; press a; press down; press down; press a; press a; press down; press right; press up; press up; press up; press up; press up; press right; press b; press start; home recently-played; press left"
 grep -q '^shelf.gba = hide' "$UXFX/data/settings.conf" && grep -q '^shelf.ports = hide' "$UXFX/data/settings.conf" || { echo "FAIL $size: shown systems: $(grep shelf "$UXFX/data/settings.conf" | tr '\n' ' ')"; fail=1; }
 # the row's systems: n at first with Ports (left from the first is n - 1), n - 1 without the GBA, n - 2 without Ports
 first=$(sed -n 's/.*press left: used, view 0 sys \([0-9]*\).*/\1/p' "$OUT/$size-shelves.log" | head -1)
@@ -753,53 +753,6 @@ sed -i '/^nds_emulator = /d' "$UXFX/data/settings.conf"
 ux_run artsys "home nds; press start; row Scrape artworks art_systems; press a; shot ux-artsys; press right; press b; press b; press b"
 grep -q '^art\.[a-z0-9-]* = off' "$UXFX/data/settings.conf" || { echo "FAIL $size: Scrape artworks > Systems: Skip wasn't saved: $(grep '^art\.' "$UXFX/data/settings.conf" | tr '\n' ' ')"; fail=1; }
 sed -i '/^art\./d' "$UXFX/data/settings.conf"
-
-# Apps > Play together, with the real helper (banana-together) and a second handheld beside it (Bob: another helper on
-# this machine, the HELLOs to each other's port): Bob listed, A on him invites him (his invitation file names this
-# one), he accepts (his socket, as his menu would), and the page shows the link; Leave ends it on both
-TGA=$OUT/tg-ann-$size TGB=$OUT/tg-bob-$size
-rm -rf "$TGA" "$TGB"; mkdir -p "$TGA" "$TGB"
-tgp=$((46200 + ${size%%x*} % 7 * 2))	# (a port pair each size)
-printf 'Bob\tdev\tmenu\t\n' > "$TGB/together-me"
-TOGETHER_RUN=$TGB TOGETHER_PORT=$((tgp + 1)) TOGETHER_ID=bbbbbbbbbbbbbbbb TOGETHER_ANNOUNCE=127.0.0.1:$tgp "$HERE/banana-together" serve 2>"$OUT/tg-bob-$size.log" & TGBOB=$!
-tg_env="TOGETHER_RUN=$TGA BANANA_TOGETHER=$HERE/banana-together TOGETHER_PORT=$tgp TOGETHER_ID=aaaaaaaaaaaaaaaa TOGETHER_ANNOUNCE=127.0.0.1:$((tgp + 1))"
-ux_run together "homeid together; press a; sleep 3500; shot ux-tg-list; press a; sleep 1200; shot ux-tg-asked" $tg_env
-ux_check together "homeid together: app"
-grep -q "^aaaaaaaaaaaaaaaa	" "$TGB/together-invite" 2>/dev/null && ok_tg=1 || { echo "FAIL $size: Play together: A on Bob didn't invite him: $(cat "$TGB/together-invite" 2>&1) bob: $(cat "$OUT/tg-bob-$size.log") alive: $(kill -0 $TGBOB 2>&1 && echo yes) files: $(ls "$TGB" "$TGA" | tr "\n" " ")"; fail=1; }
-python3 -I -c 'import socket, sys; s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); s.sendto(b"accept", sys.argv[1])' "$TGB/together.sock" 2>/dev/null
-for i in $(seq 30); do grep -q '^linked' "$TGA/together-link" 2>/dev/null && break; sleep 0.1; done
-grep -q "^linked	bbbbbbbbbbbbbbbb	.*	Bob" "$TGA/together-link" 2>/dev/null || { echo "FAIL $size: Play together: not linked once Bob accepted: $(cat "$TGA/together-link" 2>&1)"; fail=1; }
-# linked, Bob starts a game (his menu's START): this one asked; Join names the game here, Bob's address and his core,
-# and Bob hears she's joining. Then one this handheld hasn't: only OK, and Bob hears she stays out
-tg_bob() { python3 -I -c 'import socket, sys; s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); s.sendto(sys.argv[2].encode(), sys.argv[1])' "$TGB/together.sock" "$1"; }
-tg_bob "$(printf 'start snes\tSuper Smoothie World.sfc\t1024\tsnes9x\tSuper Smoothie World')"
-for i in $(seq 30); do [ -s "$TGA/together-start" ] && break; sleep 0.1; done
-ux_run together-join "togethercheck; shot ux-tg-ask; press a; sleep 1000" $tg_env
-ux_check together-join "play together: Bob started Super Smoothie World: asked"
-ux_check together-join "join: .*/roms/snes/Super Smoothie World.sfc, connected to 127.0.0.1, core snes9x"
-for i in $(seq 30); do grep -q "joining" "$TGB/together-news" 2>/dev/null && break; sleep 0.1; done
-grep -q "joining	" "$TGB/together-news" 2>/dev/null || { echo "FAIL $size: Play together: Bob wasn't told she joins: $(cat "$TGB/together-news" 2>&1)"; fail=1; }
-tg_bob "$(printf 'start nes\tContra (USA).nes\t131088\tfceumm\tContra')"
-for i in $(seq 30); do grep -q "Contra" "$TGA/together-start" 2>/dev/null && break; sleep 0.1; done
-ux_run together-nogame "togethercheck; shot ux-tg-nogame; press a; sleep 1000" $tg_env
-for i in $(seq 30); do grep -q "stayout" "$TGB/together-news" 2>/dev/null && break; sleep 0.1; done
-grep -q "stayout	" "$TGB/together-news" 2>/dev/null || { echo "FAIL $size: Play together: a game not here didn't tell Bob she stays out: $(cat "$TGB/together-news" 2>&1)"; fail=1; }
-grep -q "join:" "$OUT/$size-together-nogame.log" && { echo "FAIL $size: Play together: joined a game that isn't here"; fail=1; }
-# joined late: Bob's game running (his HELLOs say hosting), the page's Join under "Playing with Bob" starts it here
-# as the asked Join does
-tg_bob "$(printf 'start snes\tSuper Smoothie World.sfc\t1024\tsnes9x\tSuper Smoothie World')"
-printf 'hosting\tSuper Smoothie World\n' > "$TGB/together-state"
-for i in $(seq 50); do grep -q "	hosting	Super Smoothie World" "$TGA/together-peers" 2>/dev/null && break; sleep 0.1; done
-ux_run together-dropin "homeid together; press a; sleep 1200; shot ux-tg-dropin; press down; press a; sleep 1000" $tg_env
-ux_check together-dropin "join: .*/roms/snes/Super Smoothie World.sfc, connected to 127.0.0.1, core snes9x"
-rm -f "$TGB/together-state"
-for i in $(seq 50); do grep -q "	hosting	" "$TGA/together-peers" 2>/dev/null || break; sleep 0.1; done
-ux_run together-linked "homeid together; press a; sleep 1200; shot ux-tg-linked; press down; press a; sleep 1200" $tg_env
-for i in $(seq 30); do [ -s "$TGB/together-link" ] || break; sleep 0.1; done
-[ ! -s "$TGB/together-link" ] && grep -q "left	" "$TGB/together-news" 2>/dev/null || { echo "FAIL $size: Play together: Leave didn't end Bob's link: $(cat "$TGB/together-link" "$TGB/together-news" 2>&1)"; fail=1; }
-kill $TGBOB 2>/dev/null
-# (the menu's helper, started on its own: this size's alone, by its folder; the other size runs beside this one)
-for p in $(grep -l "TOGETHER_RUN=$TGA" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3); do grep -q "banana-together" "/proc/$p/cmdline" 2>/dev/null && kill "$p" 2>/dev/null; done
 
 "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --splash "$HERE/assets/splash" \
     --banana "$HERE/assets/banana" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$UXFX/roms" --data "$UXFX/data" \
