@@ -1,0 +1,23 @@
+#!/bin/sh
+# USB network through a sleep: the gadget off the port's controller before, back on after. Bound, the controller's
+# device side (dwc3) refuses the suspend: "Resource temporarily unavailable" after ~4 s, every try, so with USB network
+# on the handheld never slept (2026-12-16). What is plugged in sees the cable come out and back, as with a phone.
+# Off (no usbnet.mode): nothing to do, at once.
+[ -f /run/banana/usbnet.mode ] || [ -f /run/banana/usbnet-was-bound ] || exit 0
+G=/sys/kernel/config/usb_gadget/banana
+case $1 in
+pre)
+    if [ -n "$(cat $G/UDC 2>/dev/null)" ]; then
+        echo "" > $G/UDC 2>/dev/null
+        touch /run/banana/usbnet-was-bound
+    fi
+    ;;
+post)
+    # (usbnet rebind: bound again only while USB network is still on, and the interface's address is the gadget's own)
+    [ -f /run/banana/usbnet-was-bound ] && { rm -f /run/banana/usbnet-was-bound; /usr/libexec/banana/usbnet rebind; }
+    ;;
+off)
+    rm -f /run/banana/usbnet-was-bound
+    ;;
+esac
+exit 0
