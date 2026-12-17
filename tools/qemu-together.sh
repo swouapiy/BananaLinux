@@ -71,6 +71,12 @@ wait_for() {   # wait_for <A|B> <pattern> <seconds> <what>: in its serial log
     for i in $(seq $(($3 * 2))); do seen $1 "$2" && { ok "$1: $4"; return 0; }; sleep 0.5; done
     bad "$1: $4: not within $3 s"; return 1
 }
+# wait_game <A|B> <pattern> <seconds> <what>: in its logs/game.log (the launcher's words go there while the game runs,
+# and to the menu's log, the serial one, only when it ends)
+wait_game() {
+    for i in $(seq $3); do vm $1 "grep -q '$2' /data/banana/logs/game.log" 2>/dev/null && { ok "$1: $4"; return 0; }; sleep 1; done
+    bad "$1: $4: not within $3 s"; return 1
+}
 cleanup() { kill $QEMU_A $QEMU_B 2>/dev/null || true; }
 trap cleanup EXIT
 
@@ -123,10 +129,10 @@ wait_for B "play together: .* started .*: asked" 30 "asked to join"
 sleep 2; shot B asked
 key B ret
 wait_for B "play together: joining" 20 "joining (Join)"
-wait_for A "run-retroarch: netplay --host" 60 "RetroArch started as the netplay host"
-wait_for A "run-retroarch: netplay: taking players" 60 "A's RetroArch takes players (listening; its HELLOs say hosting)"
+wait_game A "run-retroarch: netplay --host" 60 "RetroArch started as the netplay host"
+wait_game A "run-retroarch: netplay: taking players" 60 "A's RetroArch takes players (listening; its HELLOs say hosting)"
 wait_for B "play together: the friend's game takes players" 30 "B waited for it"
-wait_for B "run-retroarch: netplay --connect=10.9.0.1" 60 "RetroArch started connected to A"
+wait_game B "run-retroarch: netplay --connect=10.9.0.1" 60 "RetroArch started connected to A"
 for i in $(seq 60); do
     vm A "netstat -tn 2>/dev/null | grep -q ':55435 .*ESTABLISHED'" 2>/dev/null && vm B "netstat -tn 2>/dev/null | grep -q ':55435 .*ESTABLISHED'" 2>/dev/null && break
     sleep 2
