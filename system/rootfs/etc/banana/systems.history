@@ -37,3 +37,9 @@ randomizer	perf	balanced
 rocknixdsbank	name	Bank & Trade
 snes	ext	sfc smc zip
 snes	perf	balanced
+together	always	yes
+together	ext	app
+together	folder	/usr/share/banana/apps/together
+together	maker	Banana
+together	name	Play together
+together	run	banana:together
