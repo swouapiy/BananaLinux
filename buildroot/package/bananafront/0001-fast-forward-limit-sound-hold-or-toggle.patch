@@ -1,22 +1,22 @@
-From d05b639eda8909cff88e614498b37e7d0e5946b1 Mon Sep 17 00:00:00 2001
+From 2968356752fad550b13b2117588756467291f9ec Mon Sep 17 00:00:00 2001
 From: swouapiy <swouapiy@users.noreply.github.com>
 Date: Thu, 17 Dec 2026 11:43:00 -0600
-Subject: [PATCH] Fast-forward: a limit, its sound, and held rather than
- toggled
+Subject: [PATCH] Fast-forward: a limit, its sound, and held or toggled
 
 BANANAFRONT_FF_RATIO (RetroArch's fastforward_ratio: x2, x3, x4, 0 no limit) caps the frames a refresh at that many
 times the game's speed, the fraction carried; BANANAFRONT_FF_MUTE=false keeps the sound, played that many times faster
 (resampled once per refresh at the speed reached, so the buffer stays level). Without them: no limit, silent, as before.
-A button with the ff job, and F + R2, fast-forward while held and stop when let go (they toggled); opening the menu
-ends it, as the menu takes the release. The FAST_FORWARD command and the menu's tile still toggle.
+A button with the ff job, and F + R2, fast-forward while held and stop when let go (they toggled);
+BANANAFRONT_FF_BUTTON=toggle: a press on, the next off. Opening the menu ends it, as the menu takes the release. The
+FAST_FORWARD command and the menu's tile always toggle.
 core-test: x3 and x2 measured.
 ---
- src/audio.c        | 25 ++++++++++++++++++++
- src/audio.h        |  4 ++++
+ src/audio.c        | 25 ++++++++++++++++++
+ src/audio.h        |  4 +++
  src/audio_null.c   |  2 ++
- src/main.c         | 58 ++++++++++++++++++++++++++++++++++++----------
- tests/core-test.sh | 15 ++++++++++++
- 5 files changed, 92 insertions(+), 12 deletions(-)
+ src/main.c         | 64 +++++++++++++++++++++++++++++++++++++---------
+ tests/core-test.sh | 15 +++++++++++
+ 5 files changed, 98 insertions(+), 12 deletions(-)
 
 diff --git a/src/audio.c b/src/audio.c
 index 2c4dc2c..a70ce96 100644
@@ -109,16 +109,17 @@ index e9930e8..58e9e7d 100644
  {
      const uint8_t* b = (const uint8_t*)data;
 diff --git a/src/main.c b/src/main.c
-index d839c4c..62871c5 100644
+index d839c4c..c8e075e 100644
 --- a/src/main.c
 +++ b/src/main.c
-@@ -80,7 +80,15 @@ static struct {
+@@ -80,7 +80,16 @@ static struct {
  bf_paths g_paths;
  static volatile sig_atomic_t sig_quit, sig_state;
  static bool quit;
 -static bool ff, ff_hold, paused;
 +static bool ff, paused;
 +static int ff_btn = -1;  // the button holding fast-forward on (its job, or F + R2): let go, it stops; -1 none
++static bool ff_toggle;   // BANANAFRONT_FF_BUTTON=toggle: those buttons switch it on and off instead (no hold)
 +// the menu: fast-forward ends with it (the menu takes the button's release, so a held one would stay on after it)
 +static void menu_open(void) { ff = false; ff_btn = -1; frontend_menu(); }
 +// fast-forward as the launcher gives it (Settings > Other systems: RetroArch's fastforward_ratio and
@@ -129,7 +130,7 @@ index d839c4c..62871c5 100644
  static int slot;
  static uint32_t job_mask;
  static char jobs[16][12];   // RETRO_DEVICE_ID_JOYPAD_* -> job name (PR #151's ra_btn_*)
-@@ -472,7 +480,7 @@ void bf_command(const char* line)
+@@ -472,7 +481,7 @@ void bf_command(const char* line)
      else if (!strcmp(w, "STATE_SLOT_MINUS")) { if (slot > -1) slot--; frontend_event(BF_EV_SLOT, slot); }
      else if (!strcmp(w, "FAST_FORWARD") || !strcmp(w, "FAST_FORWARD_HOLD")) ff = !ff;
      else if (!strcmp(w, "PAUSE_TOGGLE")) paused = !paused;
@@ -138,7 +139,7 @@ index d839c4c..62871c5 100644
      else if (!strcmp(w, "SCREENSHOT")) frontend_screenshot();
      else if (!strcmp(w, "GRAB_PANEL")) frontend_panel_grab();
      else if (!strcmp(w, "RESET")) { g_core.reset(); ra_reset(); }
-@@ -528,21 +536,24 @@ static void job(const char* j)
+@@ -528,21 +537,25 @@ static void job(const char* j)
      if (!strcmp(j, "ff")) ff = !ff;
      else if (!strcmp(j, "save")) bf_state_save(slot);
      else if (!strcmp(j, "load")) bf_state_load(slot);
@@ -150,8 +151,9 @@ index d839c4c..62871c5 100644
  
  static bool hotkeys_on;
  // (called from input reading, between frames)
-+// Fast-forward on a button (its job, or F + R2) is held, not toggled: on while the button is down, off when it's let go
-+// (the menu's tile and the FAST_FORWARD command still toggle)
++// Fast-forward on a button (its job, or F + R2) is held: on while the button is down, off when it's let go; with
++// BANANAFRONT_FF_BUTTON=toggle (BananaLinux's Settings > Other systems > Fast-forward button), a press switches it
++// (the menu's tile and the FAST_FORWARD command always toggle)
  static void on_button(int id, bool down, bool f)
  {
      if (!down) {
@@ -161,18 +163,20 @@ index d839c4c..62871c5 100644
      }
      if (!f) {
 -        if (id >= 0 && id < 16 && jobs[id][0]) job(jobs[id]);
-+        if (id >= 0 && id < 16 && !strcmp(jobs[id], "ff")) { ff = true; ff_btn = id; }
++        if (id >= 0 && id < 16 && !strcmp(jobs[id], "ff")) { if (ff_toggle) ff = !ff; else { ff = true; ff_btn = id; } }
 +        else if (id >= 0 && id < 16 && jobs[id][0]) job(jobs[id]);
          return;
      }
      // F + a button: RetroArch's hotkeys on this pad (retrogame_joypad.cfg), so hands already know them; with
-@@ -552,13 +563,13 @@ static void on_button(int id, bool down, bool f)
+@@ -552,13 +565,15 @@ static void on_button(int id, bool down, bool f)
      case RETRO_DEVICE_ID_JOYPAD_START: quit = true; break;
      case RETRO_DEVICE_ID_JOYPAD_R: bf_state_save(slot); break;
      case RETRO_DEVICE_ID_JOYPAD_L: bf_state_load(slot); break;
 -    case RETRO_DEVICE_ID_JOYPAD_R2: ff = !ff; break;
 -    case RETRO_DEVICE_ID_JOYPAD_X: frontend_menu(); break;
-+    case RETRO_DEVICE_ID_JOYPAD_R2: ff = true; ff_btn = id; break;  // (held: off when R2 is let go, F or not)
++    case RETRO_DEVICE_ID_JOYPAD_R2:  // (held: off when R2 is let go, F or not)
++        if (ff_toggle) ff = !ff; else { ff = true; ff_btn = id; }
++        break;
 +    case RETRO_DEVICE_ID_JOYPAD_X: menu_open(); break;
      case RETRO_DEVICE_ID_JOYPAD_Y: frontend_fps_toggle(); break;
      case RETRO_DEVICE_ID_JOYPAD_SELECT: frontend_screenshot(); break;
@@ -183,7 +187,7 @@ index d839c4c..62871c5 100644
      default: break;
      }
  }
-@@ -715,6 +726,14 @@ int main(int argc, char** argv)
+@@ -715,6 +730,16 @@ int main(int argc, char** argv)
      bf_audio_set_rate(g_core.av.timing.sample_rate, fps, refresh, locked);
      bf_input_open(on_button);
      if (getenv("BANANAFRONT_LOWLAT") && atoi(getenv("BANANAFRONT_LOWLAT"))) A.lowlat = true;
@@ -192,13 +196,15 @@ index d839c4c..62871c5 100644
 +        if (r && *r) { ff_ratio = atof(r); if (ff_ratio < 0 || ff_ratio > 16) ff_ratio = 0; }
 +        const char* m = getenv("BANANAFRONT_FF_MUTE");
 +        if (m && *m) ff_mute = strcmp(m, "false") != 0;
-+        if (ff_ratio > 0) bf_log("fast-forward: x%.1f at most, %s", ff_ratio, ff_mute ? "silent" : "its sound sped up");
-+        else bf_log("fast-forward: no limit, %s", ff_mute ? "silent" : "its sound sped up");
++        const char* b = getenv("BANANAFRONT_FF_BUTTON");
++        ff_toggle = b && !strcmp(b, "toggle");
++        if (ff_ratio > 0) bf_log("fast-forward: x%.1f at most, %s, %s", ff_ratio, ff_mute ? "silent" : "its sound sped up", ff_toggle ? "a toggle" : "held");
++        else bf_log("fast-forward: no limit, %s, %s", ff_mute ? "silent" : "its sound sped up", ff_toggle ? "a toggle" : "held");
 +    }
      if (A.cpugov || (getenv("BANANAFRONT_CPUGOV") && atoi(getenv("BANANAFRONT_CPUGOV")))) bf_cpugov_start(g_paths.game, refresh);
      else if (!getenv("BANANAFRONT_FLOOR") || atoi(getenv("BANANAFRONT_FLOOR"))) bf_cpugov_start_floor(refresh);  // (the default)
  
-@@ -748,6 +767,7 @@ int main(int argc, char** argv)
+@@ -748,6 +773,7 @@ int main(int argc, char** argv)
      // sharp-bilinear 220 fps fast-forward vs 780 without; tester, 0.5.1 dev). So it adapts: a flip a refresh late takes
      // 1.5 ms off at once, each one on time gives 0.02 ms back (up to 80 %), never under 25 %
      double ff_budget = 1000.0 / refresh * 0.8;
@@ -206,7 +212,7 @@ index d839c4c..62871c5 100644
      bool want_frame = true;
      while (!quit && !sig_quit) {
          // wait: for the flip (the next refresh), input, commands
-@@ -861,16 +881,30 @@ int main(int argc, char** argv)
+@@ -861,16 +887,30 @@ int main(int argc, char** argv)
          }
          if (ff && ra_hardcore()) ff = false;  // (hardcore: no fast-forward)
          bf_env_fastforward = ff;
@@ -242,7 +248,7 @@ index d839c4c..62871c5 100644
          frames_run += nrun;
          S.frames += nrun;
 diff --git a/tests/core-test.sh b/tests/core-test.sh
-index 2163a9e..77991c0 100755
+index 2163a9e..2f58f8b 100755
 --- a/tests/core-test.sh
 +++ b/tests/core-test.sh
 @@ -25,6 +25,21 @@ TESTCORE_FRAME_MS=9 TESTCORE_SPIKE_EVERY=60 ASAN_OPTIONS=detect_leaks=0 BANANAFR
@@ -263,7 +269,7 @@ index 2163a9e..77991c0 100755
 +[ "${f3:-0}" -ge 145 ] && [ "${f3:-0}" -le 180 ] && echo "ok   fast-forward x3: $f3 fps on average (163 expected)" || { echo "FAIL fast-forward x3: $f3 fps"; f=1; }
 +[ "${f2:-0}" -ge 98 ] && [ "${f2:-0}" -le 125 ] && echo "ok   fast-forward x2: $f2 fps on average (111 expected)" || { echo "FAIL fast-forward x2: $f2 fps"; f=1; }
 +[ "${f0:-0}" -ge 300 ] && echo "ok   fast-forward with no limit: $f0 fps" || { echo "FAIL fast-forward with no limit: $f0 fps"; f=1; }
-+grep -q "fast-forward: x3.0 at most, its sound sped up" "$T/fferr3" && echo "ok   the launcher's fast-forward settings read" || { echo "FAIL fast-forward settings not read"; f=1; }
++grep -q "fast-forward: x3.0 at most, its sound sped up, held" "$T/fferr3" && echo "ok   the launcher's fast-forward settings read" || { echo "FAIL fast-forward settings not read"; f=1; }
  # #219: Quick settings > Picture size is kept per system ($BANANAFRONT_DATA/picture.conf, scale.<system>) and the
  # next start of any game of that system uses it, over the launcher's --scale; another system keeps the launcher's
  mkdir -p "$T/d"; printf 'scale.gba = integer\nscale.snes = stretch\n' > "$T/d/picture.conf"
