@@ -1023,13 +1023,17 @@ namespace banana
 		add(S, "gear", "Apps in play time", "Whether the time spent in apps (the Store, Activity, Banana Player, PortMaster and the other Store apps) counts as play time, in the menu and in Activity. Games and ports always count.",
 			menu, "playtime_apps", { "Counted", "Not counted" }, { "on", "off" });
 		items.back().hints = { "Apps count as play time, as games do.", "Only games count. Time already counted stays." };
-		// the game switcher (switcher.h): bananad's (it hears F tapped twice in a game; banana-ui in the menu), and the
-		// menu's number of games
-		add(S, "gear", "Game switcher", "Press F twice in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. F twice in the menu opens it too.",
-			power, "game_switcher", { "Press F twice", "Off" }, { "on", "off" });
-		items.back().hints = { "Two quick presses of F, with no other button, open the switcher.", "F does only what the emulator does with it." };
-		add(S, "gear", "Games in the switcher", "How many of your last games the switcher shows.",
-			menu, "switcher_games", { "5", "10", "20" }, { "5", "10", "20" });
+		// the game switcher's page (switcher.h): how it opens, bananad's (it hears Home in a game; banana-ui in the menu),
+		// and the menu's number of games. Home: the Anbernic button, F (BTN_MODE)
+		add(S, "gear", "Game switcher", "Your last games, each to go back to where you left it: how it opens, and how many it shows.", "", "sys_switcher", {}, {}, Item::PAGE);
+		{
+			const char* GS = "Game switcher";
+			add(GS, "gear", "Game switcher", "Home (the Anbernic button, F) in a game saves its spot and closes it, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. Home in the menu opens it too.",
+				power, "game_switcher", { "Press Home twice", "Hold Home", "Off" }, { "on", "hold", "off" });
+			items.back().hints = { "Two quick presses of Home, with no other button, open the switcher.", "Home held alone for half a second opens the switcher.", "Home does only what the emulator does with it." };
+			add(GS, "gear", "Games in the switcher", "How many of your last games the switcher shows.",
+				menu, "switcher_games", { "5", "10", "15" }, { "5", "10", "15" });
+		}
 		add(S, "gear", "Updates", "New versions of Banana: checking, installing, and going back.", "", "sys_updates", {}, {}, Item::PAGE);
 		add(D, "picture", "Scrape artworks", "Covers, logos and title screens: fetch them, for the systems you pick.", "", "sys_boxart", {}, {}, Item::PAGE);
 		// the account the first-time setup asks for, here too (#56: skipped there, logging in meant the whole setup again):
@@ -1130,7 +1134,7 @@ namespace banana
 				{ "Menu: START", "Settings", "In the menu: Settings. Y there: Sleep, Restart and Shut down." },
 				{ "Menu: SELECT", "Search", "In the menu: search every system's games by name." },
 				{ "Menu: X", "Resume, options", "On the home row: the system's last game. On a game: its page (name, box art, emulator, delete)." },
-				{ "F twice", "Game switcher", "In a game: F pressed twice quickly saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu too." },
+				{ "Home twice", "Game switcher", "In a game: Home (F) pressed twice quickly, or held half a second, as Settings > System > Game switcher has it, saves the game and closes it, and your last games show. In the menu too." },
 				{ "Menu: L / R", "A page", "In a game list or a settings list: five at a time. Up and down too." },
 			});
 			const char* dsHelp = "In a DS game, in both emulators, as Nintendo DS > Buttons has it now; that page gives it another job.";
@@ -1292,7 +1296,8 @@ namespace banana
 			{ "Network", { "Wi-Fi", "Bluetooth", "File sharing", "Home server", "Network" } },
 			{ "Sleep & power", { "Sleep when idle", "Closing the lid", "Dim when idle", "Power off after sleeping", "Waking up", "LEDs" } },
 			// (the two rows main gained since: the RetroAchievements account and Apps in play time)
-			{ "System", { "Language", "Time zone", "Updates", "Second SD card", "Hotkeys", "Game switcher", "Games in the switcher", "First-time setup", "Reset options", "Parental controls", "RetroAchievements account", "Apps in play time", "About", "Credits", "Developer options" } },
+			{ "System", { "Language", "Time zone", "Updates", "Second SD card", "Hotkeys", "Game switcher", "First-time setup", "Reset options", "Parental controls", "RetroAchievements account", "Apps in play time", "About", "Credits", "Developer options" } },
+			{ "Game switcher", { "Game switcher", "Games in the switcher" } },
 			{ "SuperDrastic", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Threaded 3D", "Microphone", "Low latency (experimental)", "Hotkeys", "Reset buttons", "Reset DraStic" } },
 			{ "BananaDS", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Timing", "DS CPU speed", "Microphone", "Mic sensitivity", "Edge marking", "Fog", "Low latency (experimental)", "Hotkeys", "Reset BananaDS" } },
 			{ "Picture & sound", { "Shader", "Screen border", "Picture size", "VSync", "Audio latency", "Integer scaling", "Game Boy colours", "GBC colour correction" } },
@@ -1737,6 +1742,7 @@ namespace banana
 				{ "net_bt", "Bluetooth", "bluetooth" },
 				{ "net_share", "File sharing", "share" },
 				{ "sys_updates", "Updates" },
+				{ "sys_switcher", "Game switcher", "game_switcher" },
 				{ "sys_boxart", "Scrape artworks" },
 				{ "art_systems", "Artwork systems" },
 				{ "sys_parental", "Parental controls", "parental" },

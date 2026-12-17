@@ -654,7 +654,7 @@ stop
 grep -q "bananad  settings read again" "$F" && grep -q "bananad  stopped" "$F" && ok "stopped: the lines before it and the stop, on the card" || bad "at a TERM during the store: $(tail -n 2 "$F" | tr '\n' '|')"
 rm -f /run/test/alsactl-go /run/test/alsactl-storing
 
-echo "28. the game switcher: F tapped twice in a game closes it and writes the menu's switch-request"
+echo "28. the game switcher: F tapped twice in a game (or held, game_switcher = hold) closes it and writes the menu's switch-request"
 # (a game with no emulator bananad knows: SIGTERM; no picture here, BANANAD_TEST_PANEL_DRAWN says there's no display)
 BTN_Z=309 BTN_MODE=316 BTN_EAST=305
 ftap() { ev $EV_KEY $BTN_MODE 1; sleep 0.05; ev $EV_KEY $BTN_MODE 0; }
@@ -705,6 +705,20 @@ stop
 start "game_switcher = long"	# (a longer hold, in the versions before: on)
 swgame; ftwice
 soon test -e /run/banana/switch-request && ok "game_switcher = long, an older card's: on" || bad "long: no switch-request"
+stop
+soon swgone || true
+start "game_switcher = hold"	# (Settings' Hold Home: F held alone half a second)
+swgame
+ftwice; sleep 0.8
+still && ok "hold: F twice is the emulator's" || bad "hold: F twice switched ($(bd_state))"
+ev $EV_KEY $BTN_MODE 1; sleep 0.3; ev $EV_KEY $BTN_MODE 0; sleep 0.5
+still && ok "hold: F let go after 0.3 s: the game goes on" || bad "hold: a short press switched ($(bd_state))"
+ev $EV_KEY $BTN_MODE 1; sleep 0.2; ev $EV_KEY $BTN_EAST 1; ev $EV_KEY $BTN_EAST 0; sleep 0.6; ev $EV_KEY $BTN_MODE 0; sleep 0.3
+still && ok "hold: F held with another button: a combo's" || bad "hold: F + A switched ($(bd_state))"
+ev $EV_KEY $BTN_MODE 1; sleep 0.8
+soon test -e /run/banana/switch-request && ok "hold: F held half a second: the switch-request" || bad "hold: no switch-request after F held ($(bd_state))"
+ev $EV_KEY $BTN_MODE 0
+soon swgone && ok "hold: the game closed" || bad "hold: the game still there"
 stop
 kill $SG 2>/dev/null || true; rm -f /run/banana/game.pid /run/banana/switch-request	# (gone already: the switch closed it)
 

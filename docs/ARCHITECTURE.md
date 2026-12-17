@@ -707,9 +707,9 @@ down cleanly. Settings: `/etc/banana/bananad.conf`, overridden by `/data/banana/
 
 ### The game switcher
 
-F (`BTN_MODE`) tapped twice within half a second in a game (`game_switcher = on`; no other button pressed with it) closes the game the way Power off after sleeping does
+F (`BTN_MODE`, the Anbernic button, Home in Settings) tapped twice within half a second in a game (`game_switcher = on`; no other button pressed with it), or held alone half a second (`game_switcher = hold`), closes the game the way Power off after sleeping does
 (`game_save_quit`: a resume state written, then the emulator quits), and the menu opens on the last games played
-instead of where it was. One tap, F held, and F with another button stay the emulator's. The first tap opens the
+instead of where it was. One tap, F held (with `on`), and F with another button stay the emulator's. The first tap opens the
 emulator's own menu and the second closes it, so the save is asked for a quarter of a second after the second.
 
 As F goes down for the first tap (the emulator's menu not there yet) bananad takes the game's picture (`switch_shot`): the framebuffer on each panel's CRTC,
@@ -732,7 +732,7 @@ games the library still has, as many as `switcher_games` says, each with its pic
 starts it with its ROM in `/run/banana/resume-once`, so its resume state loads once, Quick resume on or off; Start
 fresh sets `BANANA_FRESH=1` for that one start instead, and the launchers neither load the resume state nor keep it
 (run-drastic and run-bananads drop it, RetroArch and BananaFront skip the automatic load). B goes back into the game
-just left. F twice in the menu opens the same switcher (banana-ui hears it itself). Ports, the 3DS, Game & Watch and PICO-8's own player start from their title screen: nothing of theirs keeps a resume state
+just left. F twice (or held) in the menu opens the same switcher (banana-ui hears it itself). Ports, the 3DS, Game & Watch and PICO-8's own player start from their title screen: nothing of theirs keeps a resume state
 bananad can ask for.
 
 ## What it costs

@@ -1083,6 +1083,7 @@ static std::vector<Settings::SwitchGame> switcherGames(Host& lib, const std::str
 {
 	int most = atoi(getConfValue(data + "/settings.conf", "switcher_games", settingDefault("switcher_games")).c_str());
 	if (most <= 0) most = 10;
+	if (most > 15) most = 15;	// (20, an older choice)
 	std::vector<Settings::SwitchGame> out;
 	for (const auto& e : switcher::read(data + "/switcher"))
 	{
@@ -1158,12 +1159,14 @@ static void switcherShot(const std::string& data, const std::string& rom, const 
 	}
 }
 
-// the switcher on, as bananad reads game_switcher (bananad.conf, the card's over the image's)
-static bool switcherOn(const std::string& data)
+// how the switcher opens, as bananad reads game_switcher (bananad.conf, the card's over the image's): 1 F (Home) pressed
+// twice ("on"), 2 F held half a second ("hold"), 0 off
+static int switcherMode(const std::string& data)
 {
 	const std::string v = getConfValue(data + "/bananad.conf", "game_switcher", getConfValue("/etc/banana/bananad.conf", "game_switcher", "on"));
-	return v != "off" && v != "no";
+	return v == "off" || v == "no" ? 0 : v == "hold" ? 2 : 1;
 }
+static bool switcherOn(const std::string& data) { return switcherMode(data) != 0; }
 
 // F tapped twice in the menu: the switcher, when it has games (false: none to show)
 static bool switcherFromMenu(Host& lib, Settings& st, const std::string& data)
@@ -1614,8 +1617,15 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		else if (op == "ftwice")
 		{
 			if (settings.isOpen()) logf("ftwice: ignored (settings open)");
-			else if (!switcherOn(o.data)) logf("ftwice: the switcher is off");
+			else if (switcherMode(o.data) != 1) logf("ftwice: the switcher is %s", switcherOn(o.data) ? "held" : "off");
 			else logf("ftwice: switcher %s", switcherFromMenu(lib, settings, o.data) ? settings.switcherState().c_str() : "empty");
+		}
+		// fhold: F held in the menu half a second (the handheld's main loop), with game_switcher = hold: the switcher
+		else if (op == "fhold")
+		{
+			if (settings.isOpen()) logf("fhold: ignored (settings open)");
+			else if (switcherMode(o.data) != 2) logf("fhold: the switcher is %s", switcherOn(o.data) ? "pressed twice" : "off");
+			else logf("fhold: switcher %s", switcherFromMenu(lib, settings, o.data) ? settings.switcherState().c_str() : "empty");
 		}
 		// switchreq <saved 0|1> <picture|-> <rom>: bananad's word for the game switcher (F tapped twice), as it writes it once the
 		// game is gone; the picture a file under the run folder (bananad's /run/banana/switch-shot.ppm), - none
@@ -3395,17 +3405,22 @@ int main(int argc, char** argv)
 	ResumeLater resumeLater;	// (Power off after sleeping's game on the second card: resumeAfterPoweroff)
 	std::function<void(const InputEvent&)> handleAgain;	// (handle, for a tapped button the menu hands back)
 	double menuFAt = -1;	// (F pressed in the menu, nothing else since: again within half a second is the game switcher)
+	double menuFHeld = -1;	// (game_switcher = hold: F down in the menu since then, alone; the main loop opens it at 500 ms)
 	auto handle = [&](const InputEvent& ev)
 	{
 		// (the bottom screen's idle dim is a game-panel thing only, so its touch handling is in gamePanel's own sink)
 		// F tapped twice in the menu: the game switcher (in a game it is bananad's). Not on a Settings page
-		if (ev.type == InputEvent::PRESS && ev.key != Key::MENU) menuFAt = -1;
+		// (held half a second instead, with game_switcher = hold)
+		if (ev.type == InputEvent::PRESS && ev.key != Key::MENU) menuFAt = menuFHeld = -1;
+		else if (ev.type == InputEvent::RELEASE && ev.key == Key::MENU) menuFHeld = -1;
 		else if (ev.type == InputEvent::PRESS)
 		{
 			const double t = nowMs();
-			const bool twice = menuFAt >= 0 && t - menuFAt <= 500;
+			const int mode = switcherMode(o.data);
+			menuFHeld = mode == 2 ? t : -1;
+			const bool twice = mode == 1 && menuFAt >= 0 && t - menuFAt <= 500;
 			menuFAt = twice ? -1 : t;
-			if (twice && switcherOn(o.data))
+			if (twice)
 			{
 				std::lock_guard<std::mutex> l(worker.uiLock);
 				if (!settingsView.isOpen() && ui->view() != rnds::UI::LAUNCH && !gate.active())
@@ -4689,6 +4704,26 @@ int main(int argc, char** argv)
 			continue;	// see whether the next frame is due before sleeping
 		}
 
+		int fHoldLeft = -1;	// (ms until F's hold in the menu opens the switcher)
+		if (menuFHeld >= 0)
+		{
+			const double due = menuFHeld + 500 - nowMs();
+			if (due <= 0)
+			{
+				menuFHeld = -1;
+				std::lock_guard<std::mutex> l(worker.uiLock);
+				if (!settingsView.isOpen() && ui->view() != rnds::UI::LAUNCH && !gate.active())
+				{
+					ui->touchCancel();
+					settingsView.setVariant(settings["theme"]);
+					if (switcherFromMenu(lib, settingsView, o.data)) { sound.play("select"); recordEvent("switcher", "open"); }
+					else settingsView.popup("No games in the switcher yet", "The games you play show here");
+					dirty = true;
+					continue;
+				}
+			}
+			else fHoldLeft = (int)std::ceil(due);
+		}
 		int timeout;
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
@@ -4707,6 +4742,7 @@ int main(int argc, char** argv)
 		if (timeout < 0 || timeout > toMinute) timeout = want || drawn ? timeout : toMinute;
 		int r = rep.wait(now);
 		if (r >= 0 && (timeout < 0 || r < timeout)) timeout = r;
+		if (fHoldLeft >= 0 && (timeout < 0 || fHoldLeft < timeout)) timeout = fHoldLeft;
 		bool rescanCan;
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
