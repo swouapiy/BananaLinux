@@ -1158,15 +1158,14 @@ static void switcherShot(const std::string& data, const std::string& rom, const 
 	}
 }
 
-// how long Home is held for the switcher, as bananad reads game_switcher (bananad.conf, the card's over the image's):
-// on half a second, long a second, off 0 (Home is then the back button alone)
-static int switcherHoldMs(const std::string& data)
+// the switcher on, as bananad reads game_switcher (bananad.conf, the card's over the image's)
+static bool switcherOn(const std::string& data)
 {
 	const std::string v = getConfValue(data + "/bananad.conf", "game_switcher", getConfValue("/etc/banana/bananad.conf", "game_switcher", "on"));
-	return v == "off" || v == "no" ? 0 : v == "long" ? 1000 : 500;
+	return v != "off" && v != "no";
 }
 
-// Home held in the menu: the switcher, when it has games (false: none to show)
+// F tapped twice in the menu: the switcher, when it has games (false: none to show)
 static bool switcherFromMenu(Host& lib, Settings& st, const std::string& data)
 {
 	auto games = switcherGames(lib, data);
@@ -1176,7 +1175,7 @@ static bool switcherFromMenu(Host& lib, Settings& st, const std::string& data)
 }
 
 // a game ended (runGame, the headless gameend): its line first in banana/switcher (not an app's: playtime.h); and when
-// bananad closed it for the switcher (Home held: <run>/switch-request names it), the switcher opens with it first. True
+// bananad closed it for the switcher (F tapped twice: <run>/switch-request names it), the switcher opens with it first. True
 // when it opened
 static bool switcherAfterGame(Host& lib, Settings& st, const std::string& data, const std::string& run, const std::string& rom,
 	const std::string& sysId, const std::string& rel)
@@ -1610,15 +1609,15 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			testWifi.hasAddr = w == "online";
 		}
 		else if (op == "switcherstate") logf("switcher: %s", settings.switcherState().c_str());
-		// holdhome: Home held in the menu as long as the switcher's hold (the handheld's main loop): the switcher; on a
-		// Settings page, or with the switcher off, nothing (Home is the back button alone there)
-		else if (op == "holdhome")
+		// ftwice: F tapped twice in the menu (the handheld's handle): the switcher; on a Settings page, or with the
+		// switcher off, nothing
+		else if (op == "ftwice")
 		{
-			if (settings.isOpen()) logf("holdhome: ignored (settings open)");
-			else if (switcherHoldMs(o.data) == 0) logf("holdhome: the switcher is off");
-			else logf("holdhome: switcher %s", switcherFromMenu(lib, settings, o.data) ? settings.switcherState().c_str() : "empty");
+			if (settings.isOpen()) logf("ftwice: ignored (settings open)");
+			else if (!switcherOn(o.data)) logf("ftwice: the switcher is off");
+			else logf("ftwice: switcher %s", switcherFromMenu(lib, settings, o.data) ? settings.switcherState().c_str() : "empty");
 		}
-		// switchreq <saved 0|1> <picture|-> <rom>: bananad's word for the game switcher (Home held), as it writes it once the
+		// switchreq <saved 0|1> <picture|-> <rom>: bananad's word for the game switcher (F tapped twice), as it writes it once the
 		// game is gone; the picture a file under the run folder (bananad's /run/banana/switch-shot.ppm), - none
 		else if (op == "switchreq")
 		{
@@ -3395,39 +3394,32 @@ int main(int argc, char** argv)
 
 	ResumeLater resumeLater;	// (Power off after sleeping's game on the second card: resumeAfterPoweroff)
 	std::function<void(const InputEvent&)> handleAgain;	// (handle, for a tapped button the menu hands back)
-	// Home held in the menu (the tester's "from the home too"): since when, and whether the switcher came of it. -1: not
-	// held, or held where it is only the back button (a Settings page, a game starting)
-	double homeSince = -1;
-	bool homeFired = false;
+	double menuFAt = -1;	// (F pressed in the menu, nothing else since: again within half a second is the game switcher)
 	auto handle = [&](const InputEvent& ev)
 	{
 		// (the bottom screen's idle dim is a game-panel thing only, so its touch handling is in gamePanel's own sink)
-		// the back button: B in the menu and on every page (Settings, Files, Bshare...), in every theme. In the menu itself,
-		// with the game switcher on, held it opens the switcher (the main loop, at homeSince + its hold), so B there
-		// is its release's, a tap's
-		if (ev.key == Key::OTHER && ev.code == BTN_Z && ev.type == InputEvent::PRESS && handleAgain)
+		// F tapped twice in the menu: the game switcher (in a game it is bananad's). Not on a Settings page
+		if (ev.type == InputEvent::PRESS && ev.key != Key::MENU) menuFAt = -1;
+		else if (ev.type == InputEvent::PRESS)
 		{
-			bool menu;
+			const double t = nowMs();
+			const bool twice = menuFAt >= 0 && t - menuFAt <= 500;
+			menuFAt = twice ? -1 : t;
+			if (twice && switcherOn(o.data))
 			{
 				std::lock_guard<std::mutex> l(worker.uiLock);
-				menu = !settingsView.isOpen() && ui->view() != rnds::UI::LAUNCH && !gate.active();
+				if (!settingsView.isOpen() && ui->view() != rnds::UI::LAUNCH && !gate.active())
+				{
+					ui->touchCancel();
+					settingsView.setVariant(settings["theme"]);
+					if (switcherFromMenu(lib, settingsView, o.data)) { sound.play("select"); recordEvent("switcher", "open"); }
+					else settingsView.popup("No games in the switcher yet", "The games you play show here");
+					dirty = true;
+					return;
+				}
 			}
-			if (menu && switcherHoldMs(o.data) > 0) { homeSince = nowMs(); homeFired = false; return; }
-			homeSince = -1;
 		}
-		if (ev.key == Key::OTHER && ev.code == BTN_Z && ev.type == InputEvent::RELEASE && homeSince >= 0 && handleAgain)
-		{
-			const bool tap = !homeFired;
-			homeSince = -1; homeFired = false;
-			if (!tap) return;	// (the hold opened the switcher: its release is nothing)
-			InputEvent b = ev;
-			b.key = Key::B;
-			b.type = InputEvent::PRESS;
-			handleAgain(b);
-			b.type = InputEvent::RELEASE;
-			handleAgain(b);
-			return;
-		}
+		// the back button: B in the menu and on every page (Settings, Files, Bshare...), in every theme
 		if (ev.key == Key::OTHER && ev.code == BTN_Z && (ev.type == InputEvent::PRESS || ev.type == InputEvent::RELEASE) && handleAgain)
 		{
 			InputEvent b = ev;
@@ -3632,8 +3624,6 @@ int main(int argc, char** argv)
 	bool pspGame = false, pspFast = false;
 	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName)
 	{
-		const int switcherHold = switcherHoldMs(o.data);	// (Home held in the game: bananad's switcher; a tap is the panel's)
-		double homeDown = -1;
 		const int panelScreen = 1 - gameScreen;
 		// the GBA Pokémon companion's pages (gba/panel.h, their data gba/host.h): every game the companion opens
 		std::unique_ptr<gba::Host> gbaHost;
@@ -3797,19 +3787,7 @@ int main(int argc, char** argv)
 					input.read(fds[i].fd, [&](const InputEvent& ev)
 					{
 						// the buttons are the game's; F and a Companion button (the back button's job by default) also
-						// switch the panel between its menu and the companion. Home (the back button) with the game
-						// switcher on: on a short press's release, as a hold is the switcher's (bananad's), not a switch
-						// of the panel first
-						if (ev.code == BTN_Z && switcherHold > 0 && (ev.type == InputEvent::PRESS || ev.type == InputEvent::RELEASE))
-						{
-							if (ev.type == InputEvent::PRESS) { homeDown = nowMs(); return; }
-							const bool tap = homeDown >= 0 && nowMs() - homeDown < switcherHold;
-							homeDown = -1;
-							if (!tap) return;
-							std::lock_guard<std::mutex> l(worker.uiLock);
-							if (settingsView.gameButton(ev.code, nowMs())) want = true;
-							return;
-						}
+						// switch the panel between its menu and the companion
 						if (ev.type == InputEvent::PRESS)
 						{
 							std::lock_guard<std::mutex> l(worker.uiLock);
@@ -4322,7 +4300,7 @@ int main(int argc, char** argv)
 		}
 		// A game that ended at once without playing: say so on screen, with the launcher's own words. The menu came back
 		// with nothing at all before (a launcher that could not start, a missing one, an emulator that refused).
-		// (not one the game switcher closed: a Home held in a game's first seconds, ended by SIGTERM, did start)
+		// (not one the game switcher closed: F tapped twice in a game's first seconds, ended by SIGTERM, did start)
 		const bool switching = access("/run/banana/switching", F_OK) == 0 || access("/run/banana/switch-request", F_OK) == 0;
 		if (pid > 0 && secs < 3 && !switching && (WIFSIGNALED(status) || (WIFEXITED(status) && WEXITSTATUS(status) != 0)))
 		{
@@ -4366,7 +4344,7 @@ int main(int argc, char** argv)
 			}
 		}
 		recordEvent("game", "ended after %ld s (status %d)", secs, status);
-		// the game switcher: bananad, closing the game for it (Home held), writes its word once the game has gone, a
+		// the game switcher: bananad, closing the game for it (F tapped twice), writes its word once the game has gone, a
 		// moment after the game's own end here; up to 3 s for it (its save is done by then: the game has quit)
 		for (int i = 0; i < 60 && access("/run/banana/switching", F_OK) == 0 && access("/run/banana/switch-request", F_OK) != 0; i++) usleep(50000);
 		int openTries = 0;
@@ -4711,26 +4689,6 @@ int main(int argc, char** argv)
 			continue;	// see whether the next frame is due before sleeping
 		}
 
-		int homeLeft = -1;	// (ms until Home's hold opens the switcher)
-		if (homeSince >= 0 && !homeFired)
-		{
-			const double due = homeSince + switcherHoldMs(o.data) - nowMs();
-			if (due <= 0)
-			{
-				homeFired = true;
-				std::lock_guard<std::mutex> l(worker.uiLock);
-				if (!settingsView.isOpen() && ui->view() != rnds::UI::LAUNCH)
-				{
-					ui->touchCancel();
-					settingsView.setVariant(settings["theme"]);
-					if (switcherFromMenu(lib, settingsView, o.data)) { sound.play("select"); recordEvent("switcher", "open"); }
-					else settingsView.popup("No games in the switcher yet", "The games you play show here");
-					dirty = true;
-					continue;
-				}
-			}
-			else homeLeft = (int)(due + 0.999);
-		}
 		int timeout;
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
@@ -4760,7 +4718,6 @@ int main(int argc, char** argv)
 			if (timeout < 0 || left < timeout) timeout = left;
 		}
 		if (resumeLater.until > 0 && (timeout < 0 || timeout > 500)) timeout = 500;
-		if (homeLeft >= 0 && (timeout < 0 || timeout > homeLeft)) timeout = homeLeft;
 		if (gate.polls() && (timeout < 0 || timeout > 100)) timeout = 100;
 		if (low.showing(now))
 		{

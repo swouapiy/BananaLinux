@@ -85,8 +85,8 @@ static struct {
 	int mic_gain;			/* the rk817's microphone preamp, 0..15 (-1: left as it is) */
 	double poweroff_after_min;	/* asleep this long on the battery: the game saved, then a clean shutdown (0: never) */
 	int recorder;			/* the flight recorder (Developer options): everything bananad sees, written to banana/logs/sessions */
-	int switcher_ms;		/* Home held alone this long in a game: the game switcher (game_switcher; 0: off) */
-} cfg = { "auto", 5, 8, 10, 1, 2000, 3, "deep", 128, 20, 5, 1, 4, 5, 2, 30, 12, 0, 0, 500 };
+	int switcher;			/* F tapped twice, alone, in a game: the game switcher (game_switcher; 0: off) */
+} cfg = { "auto", 5, 8, 10, 1, 2000, 3, "deep", 128, 20, 5, 1, 4, 5, 2, 30, 12, 0, 0, 1 };
 
 static int devfd[MAXDEV], ndev;
 static void leds_update(void);
@@ -97,10 +97,14 @@ static void find_bottom_bl(void);
 static char bottom_bl[64];	/* the bottom panel's backlight name; banana-ui's idle dim owns it while it runs */
 static int headphones;
 static int fn_held, power_down, lid_closed;
-/* the Home button (BTN_Z: HOME on the RG DS, BACK on the RG DS Plus) held with no other button pressed since it went
- * down: the game switcher's hold. (F was the button at first; F is to be the back button everywhere, so not F) */
-static int home_held, home_alone;
-static double home_since;
+/* F (BTN_MODE) tapped twice with no other button pressed: the game switcher's double tap. fn_alone: F down, nothing
+ * else pressed since; fn_taps: 1 once a tap of it alone was let go, 2 with the second one down */
+#define FN_TWICE 0.5	/* seconds: the second press within this of the first, and each let go within it */
+#define FN_SETTLE 0.25	/* seconds after it: the emulator's menu, which the first tap opened, closed by the second */
+static int fn_alone, fn_taps;
+static double fn_since, switch_at;	/* (switch_at: the double tap's switch due, 0 none) */
+static void fn_key(int value, double now);
+static void fn_combo(void);
 static int lid_retry_off;	/* a suspend failed with the lid shut: no retry until it opens */
 static double lid_sleep_at;	/* the lid shut in a DS game: the sleep a moment later, once the game has seen it */
 #define BACK_TWICE 0.5	/* seconds: Back pressed again within this is "twice" */
@@ -176,8 +180,7 @@ static void load_conf(const char *path)
 		else if (!strcmp(k, "dim_percent")) cfg.dim_pct = atoi(v);
 		else if (!strcmp(k, "poweroff_after_sleep_minutes")) cfg.poweroff_after_min = atof(v);
 		else if (!strcmp(k, "recorder")) cfg.recorder = !strcmp(v, "on") || !strcmp(v, "yes") || !strcmp(v, "1");
-		/* on: half a second (a second felt long switching back and forth on the handheld); long: a second */
-		else if (!strcmp(k, "game_switcher")) cfg.switcher_ms = !strcmp(v, "off") || !strcmp(v, "no") ? 0 : !strcmp(v, "long") ? 1000 : 500;
+		else if (!strcmp(k, "game_switcher")) cfg.switcher = strcmp(v, "off") && strcmp(v, "no");	/* ("long", a longer hold once: on) */
 	}
 	fclose(f);
 }
@@ -724,7 +727,8 @@ static int connector_drawn(const char *name)
 }
 
 /* ---- the game switcher's picture -----------------------------------------------------------------------------------
- * What a panel shows as Home's hold reaches its time, for the switcher's card in place of the box art (the tester's
+ * What a panel shows as F goes down for the first of its two taps (the emulator's menu, which that tap opens, isn't
+ * there yet), for the switcher's card in place of the box art (the tester's
  * "a screenshot of where you left the game"): the framebuffer on the panel's CRTC, as connector_drawn finds it. GETFB2
  * gives its handle to root (CAP_SYS_ADMIN); it is mapped as a dumb buffer (a program that draws itself: SDL's, DraStic's)
  * or, a GPU's buffer (Panfrost's, imported: no dumb map for it), through its dma-buf. Read once, at most 320 pixels
@@ -732,6 +736,18 @@ static int connector_drawn(const char *name)
  * reflect-x). What it can't read is left out, and the switcher shows the box art: a compressed (AFBC) or tiled frame, a
  * format other than 32-bit RGB or RGB565, a plane turned sideways. */
 struct shot { uint8_t *rgb; int w, h; };
+
+/* what the picture's reading had to say: to sleep.log only when a switch comes of it (F is pressed for much else) */
+static char shot_log[1024];
+static void shot_note(const char *fmt, ...)
+{
+	const size_t n = strlen(shot_log);
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(shot_log + n, sizeof shot_log - n, fmt, ap);
+	va_end(ap);
+	if (strlen(shot_log) + 1 < sizeof shot_log) strcat(shot_log, "\n");
+}
 
 /* the CRTC and the framebuffer DSI connector name ("DSI-2", the top panel) shows; 0 when none */
 static uint32_t panel_fb(int fd, const char *name, uint32_t *crtc_id)
@@ -789,10 +805,10 @@ static int panel_shot(int fd, const char *name, struct shot *out)
 {
 	uint32_t crtc;
 	const uint32_t fb_id = panel_fb(fd, name, &crtc);
-	if (!fb_id) { sleep_log("game switcher: %s shows no picture", name); return 0; }
+	if (!fb_id) { shot_note("game switcher: %s shows no picture", name); return 0; }
 	struct drm_mode_fb_cmd2 f = { .fb_id = fb_id };
 	if (ioctl(fd, DRM_IOCTL_MODE_GETFB2, &f) != 0 || !f.handles[0] || !f.width || !f.height) {
-		sleep_log("game switcher: %s's picture not given (%s)", name, strerror(errno));
+		shot_note("game switcher: %s's picture not given (%s)", name, strerror(errno));
 		return 0;
 	}
 	int ok = 0, bpp = 0;
@@ -855,7 +871,7 @@ done:
 	if (!ok) {
 		const char fcc[5] = { (char)f.pixel_format, (char)(f.pixel_format >> 8), (char)(f.pixel_format >> 16), (char)(f.pixel_format >> 24), 0 };
 		const int tiled = (f.flags & DRM_MODE_FB_MODIFIERS) && f.modifier[0] != DRM_FORMAT_MOD_LINEAR;
-		sleep_log("game switcher: %s not pictured (%ux%u %s, modifier %#llx, rotation %#llx): %s", name, f.width, f.height, fcc,
+		shot_note("game switcher: %s not pictured (%ux%u %s, modifier %#llx, rotation %#llx): %s", name, f.width, f.height, fcc,
 			(f.flags & DRM_MODE_FB_MODIFIERS) ? (unsigned long long)f.modifier[0] : 0ULL, (unsigned long long)rot,
 			!bpp ? "a format it doesn't read" : tiled ? "compressed or tiled" : (rot & (DRM_MODE_ROTATE_90 | DRM_MODE_ROTATE_270)) ?
 			"turned sideways" : map == MAP_FAILED ? "its memory not mapped" : "no memory to read it into");
@@ -898,8 +914,9 @@ static int shot_panels(void)
 static int switch_shot(const char *path)
 {
 	unlink(path);
+	shot_log[0] = 0;
 	const int panels = shot_panels();
-	sleep_log("game switcher: the picture of %s", panels == 3 ? "both panels" : panels == 1 ? "the top panel" : panels == 2 ? "the bottom panel" : "no panel (both dark)");
+	shot_note("game switcher: the picture of %s", panels == 3 ? "both panels" : panels == 1 ? "the top panel" : panels == 2 ? "the bottom panel" : "no panel (both dark)");
 	if (!panels || getenv("BANANAD_TEST_PANEL_DRAWN")) return 0;	/* (sleep-test.sh: no display) */
 	int fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
 	if (fd < 0) return 0;
@@ -1374,9 +1391,9 @@ static double playtime_step(double now)
 }
 
 /* ---- the game switcher ----------------------------------------------------------------------------------------------
- * Home held alone half a second in a game (game_switcher, Settings > System > Game switcher): the game saves its resume state
+ * F tapped twice, alone, in a game (game_switcher, Settings > System > Game switcher): the game saves its resume state
  * and quits, as for a power-off from sleep (game_save_quit), and the menu opens its switcher instead of the game's list.
- * /run/banana/switching ("rom=") is there from the hold until the game has gone, so the menu, whose game has just ended,
+ * /run/banana/switching ("rom=") is there from the taps until the game has gone, so the menu, whose game has just ended,
  * knows a word is coming; then /run/banana/switch-request: "rom=", "emulator=" and "saved=1" when a new resume state was
  * written, 0 when the game can only start again from its title screen (a port, PICO-8, a save that didn't come). */
 static pid_t sw_game, sw_pg;
@@ -1385,7 +1402,8 @@ static int sw_termed;
 static const char *sw_emu;
 static char sw_rom[1024];
 static time_t sw_asked;
-static int sw_shot;	/* the game's picture taken as it was held (switch_shot): its card's in the switcher */
+static int sw_shot;	/* the game's picture taken at the first tap (switch_shot): its card's in the switcher */
+static pid_t sw_shot_game;	/* (the game it is of) */
 #define SW_SHOT "/run/banana/switch-shot.ppm"
 
 /* a file the menu reads, written beside and renamed over it (never seen half written) */
@@ -1402,10 +1420,8 @@ static void put_run_file(const char *path, const char *text)
 
 static void switcher_start(void)
 {
-	home_alone = 0;	/* (one switch a hold) */
-	back_once_at = 0;	/* (a hold isn't PICO-8's Back once) */
 	pid_t game = pid_of("/run/banana/game.pid");
-	if (!game || sw_game || pt_closing == game || powering_off()) return;
+	if (!game || game != sw_shot_game || sw_game || pt_closing == game || powering_off()) return;
 	sw_pg = getpgid(game);
 	game_rom(game, sw_rom, sizeof sw_rom);
 	struct timespec t;
@@ -1415,17 +1431,41 @@ static void switcher_start(void)
 	snprintf(m, sizeof m, "rom=%s\n", sw_rom);
 	unlink("/run/banana/switch-request");
 	put_run_file("/run/banana/switching", m);
-	/* its picture first, as it is now: before the save, which may show the emulator's own notice */
-	sw_shot = switch_shot(SW_SHOT);
+	for (char *l = strtok(shot_log, "\n"); l; l = strtok(NULL, "\n")) sleep_log("%s", l);
+	shot_log[0] = 0;
 	double wait;
 	sw_emu = game_save_quit(game, sw_pg, &wait);
 	sw_game = game;
 	sw_until = mono() + wait;
 	sw_termed = 0;
-	say("Home held: the game switcher, %s saving %s (%s)", sw_emu ? sw_emu : "a game with no resume state", sw_rom,
+	say("F twice: the game switcher, %s saving %s (%s)", sw_emu ? sw_emu : "a game with no resume state", sw_rom,
 		sw_shot ? "its picture taken" : "no picture of it: the box art");
-	rec("switcher", "Home held: %s", sw_emu ? sw_emu : "no resume state");
+	rec("switcher", "F twice: %s", sw_emu ? sw_emu : "no resume state");
 }
+
+/* F pressed or let go (handle): the second tap let go makes the switch, FN_SETTLE later (switch_at, the main loop) */
+static void fn_key(int value, double now)
+{
+	if (!cfg.switcher) { fn_taps = fn_alone = 0; return; }
+	if (value == 1) {
+		const pid_t game = pid_of("/run/banana/game.pid");
+		fn_alone = 1;
+		if (fn_taps == 1 && now - fn_since <= FN_TWICE && game && game == sw_shot_game) { fn_taps = 2; fn_since = now; return; }
+		fn_taps = 0;
+		fn_since = now;
+		sw_shot_game = game && !sw_game && !switch_at ? game : 0;
+		if (sw_shot_game) sw_shot = switch_shot(SW_SHOT);
+	} else if (value == 0) {
+		const int tap = fn_alone && now - fn_since <= FN_TWICE;
+		fn_alone = 0;
+		if (!tap) { fn_taps = 0; return; }
+		if (fn_taps == 2) { fn_taps = 0; switch_at = now + FN_SETTLE; }
+		else fn_taps = 1;
+	}
+}
+
+/* any other button: F is a combo's (F + START, F + R, F + volume), not a tap */
+static void fn_combo(void) { fn_alone = fn_taps = 0; }
 
 /* a switch under way, looked at each turn of the loop: once the game has gone, the menu is told */
 static void switcher_check(double now)
@@ -1461,6 +1501,7 @@ static void switcher_check(double now)
 	say("the game switcher: %s %s", sw_rom, saved ? "saved" : "closed without a resume state");
 	rec("switcher", "the game gone, %s", saved ? "saved" : "no resume state");
 	sw_game = 0;
+	sw_shot = 0;	/* (the menu's now: it copies the picture and removes it) */
 }
 
 static void sleep_poweroff(pid_t game, pid_t pg, double asleep)
@@ -2491,25 +2532,24 @@ static int quiet_scan(void)
 static const char *test_keys;	/* tests (tests/sleep-test.sh): the codes of the keys held now from this file, not the kernel */
 static void read_held(void)
 {
-	if (!power_down && !fn_held && !sel_down && !home_held) return;
-	int known = 0, power = 0, fn = 0, sel = 0, home = 0;
+	if (!power_down && !fn_held && !sel_down) return;
+	int known = 0, power = 0, fn = 0, sel = 0;
 	if (test_keys) {
 		FILE *f = fopen(test_keys, "r");
 		if (!f) return;
 		known = 1;
-		for (int c; fscanf(f, "%d", &c) == 1; ) { power |= c == KEY_POWER; fn |= c == BTN_MODE; sel |= c == BTN_SELECT; home |= c == BTN_Z; }
+		for (int c; fscanf(f, "%d", &c) == 1; ) { power |= c == KEY_POWER; fn |= c == BTN_MODE; sel |= c == BTN_SELECT; }
 		fclose(f);
 	}
 	for (int i = 0; i < ndev && !test_keys; i++) {
 		unsigned long keys[(KEY_CNT + 8 * sizeof(long) - 1) / (8 * sizeof(long))] = { 0 };
 		if (ioctl(devfd[i], EVIOCGKEY(sizeof keys), keys) < 0) continue;
 		known = 1;
-		power |= test_bit(keys, KEY_POWER); fn |= test_bit(keys, BTN_MODE); sel |= test_bit(keys, BTN_SELECT); home |= test_bit(keys, BTN_Z);
+		power |= test_bit(keys, KEY_POWER); fn |= test_bit(keys, BTN_MODE); sel |= test_bit(keys, BTN_SELECT);
 	}
 	if (!known) return;
 	if (power_down && !power) { power_down = 0; say("the power button's release was lost while the input devices were opened again: not held"); }
-	if (fn_held && !fn) fn_held = 0;
-	if (home_held && !home) home_held = home_alone = 0;
+	if (fn_held && !fn) { fn_held = 0; fn_combo(); }
 	if (sel_down && !sel) sel_down = 0;
 }
 
@@ -2625,20 +2665,15 @@ static void handle(const struct input_event *e)
 		if ((e->code != KEY_VOLUMEUP && e->code != KEY_VOLUMEDOWN) || now - last_repeat < 0.15) return;
 		last_repeat = now;
 	}
-	/* any other button pressed while Home is down: Home is a combo's, not the switcher's hold */
-	if (e->value == 1 && e->code != BTN_Z) home_alone = 0;
+	if (e->value == 1 && e->code != BTN_MODE) fn_combo();
 	switch (e->code) {
-	case BTN_MODE: fn_held = e->value; break;
+	case BTN_MODE: fn_held = e->value; fn_key(e->value, now); break;	/* (twice, alone: the game switcher) */
 	/* (with F held they are RetroArch's own hotkeys: F + L2 rewinds) */
 	case BTN_TL2: if (e->value == 1 && !fn_held) ra_button("l2"); break;
 	case BTN_TR2: if (e->value == 1 && !fn_held) ra_button("r2"); break;
 	case BTN_THUMBL: if (e->value == 1 && !fn_held) ra_button("l3"); break;
 	case BTN_THUMBR: if (e->value == 1 && !fn_held) ra_button("r3"); break;
 	case BTN_Z:
-		/* (the switcher's hold: home_since, home_alone; the main loop starts it once the hold is long enough) */
-		if (e->value == 1) { home_since = now; home_alone = 1; }
-		else if (e->value == 0) home_alone = 0;
-		home_held = e->value != 0;
 		/* Back twice within half a second, in a port (run-port's, PortMaster's menu too) or in PICO-8: it quits, as a
 		 * shutdown ends it (SIGTERM to its group; run-port stops what the port started). Neither has a quit of
 		 * its own that works the same everywhere. Once, in PICO-8's Splore: back to Splore (back_once_at, below) */
@@ -2874,8 +2909,8 @@ int main(int argc, char **argv)
 		if (pt_due >= 0 && pt_due < wait) wait = pt_due;	/* Parental controls: a game's time counted, its warnings, its end */
 		if (game && access("/run/banana/panel-off", F_OK) == 0 && wait > 1) wait = 1;	/* panel_follow, once a second */
 		if (back_once_at > 0) { double d = back_once_at - tnow; if (d < wait) wait = d > 0 ? d : 0; }
-		/* the game switcher: Home's hold reaching its time, and a switch's game watched until it has gone */
-		if (cfg.switcher_ms > 0 && home_held && home_alone && game) { double d = home_since + cfg.switcher_ms / 1000.0 - tnow; if (d < wait) wait = d > 0 ? d : 0; }
+		/* the game switcher: its double tap's switch due, and a switch's game watched until it has gone */
+		if (switch_at > 0) { double d = switch_at - tnow; if (d < wait) wait = d > 0 ? d : 0; }
 		if (sw_game && wait > 0.1) wait = 0.1;
 		int timeout = wait <= 0 ? 20 : (int)(wait * 1000) + 20;
 		/* SIGHUP and SIGTERM are held back from the look at their flags until the wait itself has begun (ppoll lets
@@ -2938,7 +2973,9 @@ int main(int argc, char **argv)
 		}
 
 		if (power_down && now - power_since >= cfg.power_long_ms / 1000.0) { power_down = 0; shutdown_now("power held"); }
-		if (cfg.switcher_ms > 0 && home_held && home_alone && now - home_since >= cfg.switcher_ms / 1000.0) switcher_start();
+		if (switch_at > 0 && now >= switch_at) { switch_at = 0; switcher_start(); }
+		/* (a picture no second tap came for: out of /run, which is RAM) */
+		if (sw_shot && !sw_game && !switch_at && now - fn_since > 2 * FN_TWICE) { unlink(SW_SHOT); sw_shot = 0; sw_shot_game = 0; }
 		switcher_check(now);
 		if (recst.on && sel_down && !sel_marked && now - sel_since >= 2.0) { sel_marked = 1; rec_mark(); }
 
@@ -2959,7 +2996,6 @@ int main(int argc, char **argv)
 		/* Back once in PICO-8 started on Splore (run-pico8's pico8-splore): PICO-8 has no key back to Splore from a cart
 		 * on every version, so it is ended and run-pico8 starts Splore again (pico8-back). A cart started on its own:
 		 * nothing (twice quits) */
-		if (back_once_at > 0 && now >= back_once_at && cfg.switcher_ms > 0 && home_held && home_alone) back_once_at = 0;	/* (held: the switcher's) */
 		if (back_once_at > 0 && now >= back_once_at) {
 			back_once_at = 0;
 			pid_t g = pid_of("/run/banana/game.pid"), pg = g ? getpgid(g) : 0, p;

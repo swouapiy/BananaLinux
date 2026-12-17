@@ -1023,12 +1023,11 @@ namespace banana
 		add(S, "gear", "Apps in play time", "Whether the time spent in apps (the Store, Activity, Banana Player, PortMaster and the other Store apps) counts as play time, in the menu and in Activity. Games and ports always count.",
 			menu, "playtime_apps", { "Counted", "Not counted" }, { "on", "off" });
 		items.back().hints = { "Apps count as play time, as games do.", "Only games count. Time already counted stays." };
-		// the game switcher (switcher.h): bananad's (it hears Home held in a game; banana-ui in the menu), and the menu's
-		// number of games. Half a second by default: a second felt long switching back and forth (the tester's RG DS Plus)
-		add(S, "gear", "Game switcher", "Hold Home in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. Home held in the menu opens it too.",
-			power, "game_switcher", { "Hold Home", "Hold Home a second", "Off" }, { "on", "long", "off" });
-		items.back().hints = { "Home held alone for half a second opens the switcher.", "Home held alone for a second opens the switcher.",
-			"Home is only the back button." };
+		// the game switcher (switcher.h): bananad's (it hears F tapped twice in a game; banana-ui in the menu), and the
+		// menu's number of games
+		add(S, "gear", "Game switcher", "Press F twice in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. F twice in the menu opens it too.",
+			power, "game_switcher", { "Press F twice", "Off" }, { "on", "off" });
+		items.back().hints = { "Two quick presses of F, with no other button, open the switcher.", "F does only what the emulator does with it." };
 		add(S, "gear", "Games in the switcher", "How many of your last games the switcher shows.",
 			menu, "switcher_games", { "5", "10", "20" }, { "5", "10", "20" });
 		add(S, "gear", "Updates", "New versions of Banana: checking, installing, and going back.", "", "sys_updates", {}, {}, Item::PAGE);
@@ -1131,7 +1130,7 @@ namespace banana
 				{ "Menu: START", "Settings", "In the menu: Settings. Y there: Sleep, Restart and Shut down." },
 				{ "Menu: SELECT", "Search", "In the menu: search every system's games by name." },
 				{ "Menu: X", "Resume, options", "On the home row: the system's last game. On a game: its page (name, box art, emulator, delete)." },
-				{ "Hold Home", "Game switcher", "In a game: Home held alone for half a second saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu too." },
+				{ "F twice", "Game switcher", "In a game: F pressed twice quickly saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu too." },
 				{ "Menu: L / R", "A page", "In a game list or a settings list: five at a time. Up and down too." },
 			});
 			const char* dsHelp = "In a DS game, in both emulators, as Nintendo DS > Buttons has it now; that page gives it another job.";

@@ -1,11 +1,11 @@
 #pragma once
 // The game switcher (Settings > System > Game switcher): the last games played, newest first, each to go back to where it
-// was left. Home held alone for half a second in a game (bananad) saves the game's resume state and closes it, and the
-// menu opens the switcher instead of the game's list; Home held in the menu opens it too. Its list is /data/banana/switcher, a game a line:
+// was left. F tapped twice in a game (bananad) saves the game's resume state and closes it, and the
+// menu opens the switcher instead of the game's list; F twice in the menu opens it too. Its list is /data/banana/switcher, a game a line:
 // "<unix time>\t<saved>\t<ROM path>", saved 1 when the game was left through the switcher with a resume state written
 // (its row says "Saved ... ago"), 0 for a game quit some other way ("Played ... ago"). A game played again moves to the
 // top. bananad's word on a switch is /run/banana/switch-request ("rom=", "emulator=", "saved=" lines, and "shot=" when it
-// could take the game's picture as it was held), and /run/banana/switching is there while the game it closes is still
+// could take the game's picture as it was left), and /run/banana/switching is there while the game it closes is still
 // saving. The pictures are kept in /data/banana/switcher-shots, one a game (shotName), until it is played on.
 #include <cstdint>
 #include <cstdio>

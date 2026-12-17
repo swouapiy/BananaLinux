@@ -654,21 +654,30 @@ stop
 grep -q "bananad  settings read again" "$F" && grep -q "bananad  stopped" "$F" && ok "stopped: the lines before it and the stop, on the card" || bad "at a TERM during the store: $(tail -n 2 "$F" | tr '\n' '|')"
 rm -f /run/test/alsactl-go /run/test/alsactl-storing
 
-echo "28. the game switcher: Home held alone half a second in a game closes it and writes the menu's switch-request"
+echo "28. the game switcher: F tapped twice in a game closes it and writes the menu's switch-request"
 # (a game with no emulator bananad knows: SIGTERM; no picture here, BANANAD_TEST_PANEL_DRAWN says there's no display)
 BTN_Z=309 BTN_MODE=316 BTN_EAST=305
+ftap() { ev $EV_KEY $BTN_MODE 1; sleep 0.05; ev $EV_KEY $BTN_MODE 0; }
+ftwice() { ftap; sleep 0.1; ftap; }
 swgame() { rm -f /run/banana/switch-request /run/banana/switching; BANANA_ROM=/roms/gba/Orchard.gba setsid sleep 600 & SG=$!; sleep 0.2; echo $SG > /run/banana/game.pid; }
 swgone() { [ "$(awk '{print $3}' /proc/$SG/stat 2>/dev/null)" = Z ] || ! kill -0 $SG 2>/dev/null; }
 start
 swgame
-ev $EV_KEY $BTN_Z 1; sleep 0.2; ev $EV_KEY $BTN_Z 0; sleep 0.6
-kill -0 $SG 2>/dev/null && [ ! -e /run/banana/switch-request ] && ok "Home tapped: the game goes on" || bad "Home tapped closed the game ($(bd_state))"
-ev $EV_KEY $BTN_Z 1; sleep 0.2; ev $EV_KEY $BTN_EAST 1; ev $EV_KEY $BTN_EAST 0; sleep 0.6; ev $EV_KEY $BTN_Z 0; sleep 0.3
-kill -0 $SG 2>/dev/null && [ ! -e /run/banana/switch-request ] && ok "Home held with another button: a combo's, the game goes on" || bad "Home + A switched ($(bd_state))"
+still() { kill -0 $SG 2>/dev/null && [ ! -e /run/banana/switch-request ]; }
+ftap; sleep 0.8
+still && ok "F tapped once: the game goes on" || bad "one tap closed the game ($(bd_state))"
+ftap; sleep 0.8; ftap; sleep 0.8
+still && ok "two taps 0.8 s apart: two single ones" || bad "slow taps switched ($(bd_state))"
+ftap; sleep 0.1; ev $EV_KEY $BTN_MODE 1; sleep 0.1; ev $EV_KEY $BTN_EAST 1; ev $EV_KEY $BTN_EAST 0; ev $EV_KEY $BTN_MODE 0; sleep 0.5
+still && ok "the second with another button: a combo's, the game goes on" || bad "F, F + A switched ($(bd_state))"
+ftap; sleep 0.05; ev $EV_KEY $BTN_EAST 1; ev $EV_KEY $BTN_EAST 0; ftap; sleep 0.5
+still && ok "another button between the two: the game goes on" || bad "F, A, F switched ($(bd_state))"
 ev $EV_KEY $BTN_MODE 1; sleep 1.2; ev $EV_KEY $BTN_MODE 0; sleep 0.3
-kill -0 $SG 2>/dev/null && [ ! -e /run/banana/switch-request ] && ok "F held: nothing of the switcher's (F is left free)" || bad "F held switched ($(bd_state))"
-ev $EV_KEY $BTN_Z 1; sleep 0.7; ev $EV_KEY $BTN_Z 0
-soon test -e /run/banana/switch-request && ok "Home held half a second: the switch-request" || bad "no switch-request 5 s after Home held ($(bd_state))"
+still && ok "F held: nothing of the switcher's" || bad "F held switched ($(bd_state))"
+ev $EV_KEY $BTN_Z 1; sleep 0.2; ev $EV_KEY $BTN_Z 0; sleep 0.6
+still && ok "the back button: nothing of the switcher's" || bad "Back switched ($(bd_state))"
+ftwice
+soon test -e /run/banana/switch-request && ok "F twice: the switch-request" || bad "no switch-request 5 s after F twice ($(bd_state))"
 grep -qx 'rom=/roms/gba/Orchard.gba' /run/banana/switch-request && grep -qx 'saved=0' /run/banana/switch-request && ! grep -q '^shot=' /run/banana/switch-request &&
     ok "it names the game, no resume state, no picture" || bad "switch-request: $(tr '\n' '|' < /run/banana/switch-request 2>/dev/null)"
 soon swgone && [ ! -e /run/banana/switching ] && ok "the game closed, switching gone" || bad "the game still there after the switch"
@@ -677,7 +686,7 @@ soon swgone && [ ! -e /run/banana/switching ] && ok "the game closed, switching 
 swshot() {     # swshot <top bl_power> <bottom bl_power> <game-screen|-> <what the log says>
     echo $1 > /sys/class/backlight/backlight1/bl_power; echo $2 > /sys/class/backlight/backlight0/bl_power
     if [ "$3" = - ]; then rm -f /run/banana/game-screen; else echo $3 > /run/banana/game-screen; fi
-    swgame; ev $EV_KEY $BTN_Z 1; sleep 0.7; ev $EV_KEY $BTN_Z 0
+    swgame; ftwice
     soon test -e /run/banana/switch-request || true
     tail -n 30 /data/banana/logs/sleep.log | grep -q "the picture of $4\$" && ok "picture: $4 (bl_power $1 $2, game-screen $3)" ||
         bad "picture with $1 $2 $3: want $4, got: $(grep 'the picture of' /data/banana/logs/sleep.log | tail -n 1)"
@@ -690,15 +699,12 @@ echo 0 > /sys/class/backlight/backlight0/bl_power; rm -f /run/banana/game-screen
 stop
 start "game_switcher = off"
 swgame
-ev $EV_KEY $BTN_Z 1; sleep 1.2; ev $EV_KEY $BTN_Z 0; sleep 0.3
-kill -0 $SG 2>/dev/null && [ ! -e /run/banana/switch-request ] && ok "game_switcher = off: Home held is nothing" || bad "the switcher off still switched"
+ftwice; sleep 0.8
+kill -0 $SG 2>/dev/null && [ ! -e /run/banana/switch-request ] && ok "game_switcher = off: F twice is the emulator's" || bad "the switcher off still switched"
 stop
-start "game_switcher = long"
-swgame
-ev $EV_KEY $BTN_Z 1; sleep 0.7; ev $EV_KEY $BTN_Z 0; sleep 0.3
-kill -0 $SG 2>/dev/null && [ ! -e /run/banana/switch-request ] && ok "game_switcher = long: half a second isn't enough" || bad "long switched at half a second"
-ev $EV_KEY $BTN_Z 1; sleep 1.2; ev $EV_KEY $BTN_Z 0
-soon test -e /run/banana/switch-request && ok "...a second is" || bad "long: no switch-request after a second"
+start "game_switcher = long"	# (a longer hold, in the versions before: on)
+swgame; ftwice
+soon test -e /run/banana/switch-request && ok "game_switcher = long, an older card's: on" || bad "long: no switch-request"
 stop
 kill $SG 2>/dev/null || true; rm -f /run/banana/game.pid /run/banana/switch-request	# (gone already: the switch closed it)
 
