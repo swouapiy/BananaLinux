@@ -432,6 +432,12 @@ EOF
         --roms "$FX/roms" --data "$SW" --script "home nds; ftwice; launchpath $FX/roms/nds/Peel Quest.nds; gameend 30" 2>> "$slog" || { echo "FAIL $size: banana-ui (game switcher off) exited $?"; fail=1; }
     [ "$(ls "$SW/switcher-shots" 2>/dev/null | wc -l)" = 0 ] || { echo "FAIL $size: switcher: a game played on keeps its old picture"; fail=1; }
     grep -q "ftwice: the switcher is off" "$slog" || { echo "FAIL $size: switcher: off, F twice still opened it: $(grep 'ftwice' "$slog" | tail -n 1)"; fail=1; }
+    # Hold Home (game_switcher = hold): F held in the menu opens it, F twice doesn't
+    printf 'game_switcher = hold\n' > "$SW/bananad.conf"
+    "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
+        --roms "$FX/roms" --data "$SW" --script "home nds; launchpath $FX/roms/gba/Orchard Tactics.gba; gameend 30; ftwice; fhold; switcherstate" 2>> "$slog" || { echo "FAIL $size: banana-ui (game switcher held) exited $?"; fail=1; }
+    grep -q "ftwice: the switcher is held" "$slog" && grep -q "fhold: switcher " "$slog" && ! grep -q "fhold: switcher empty" "$slog" ||
+        { echo "FAIL $size: switcher: Hold Home: $(grep 'ftwice\|fhold' "$slog" | tail -n 2 | tr '\n' ' ')"; fail=1; }
     rm -rf "$SW"
     # Power off after sleeping: bananad's banana/resume-boot names the game it saved; at the next start it is launched
     # once (on its own shelf, not Favorites) and the marker is gone; one naming a game no longer there launches nothing
