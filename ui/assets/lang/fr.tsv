@@ -3739,3 +3739,29 @@ settings		From	Depuis
 settings		Hold F longer	Maintenir F plus longtemps
 settings		F held alone for half a second in a game opens the switcher.	F maintenu seul une demi-seconde dans un jeu ouvre le sélecteur.
 settings		Starting...	Démarrage...
+menu		The game couldn't start	Le jeu n'a pas pu démarrer
+menu		The game didn't start	Le jeu n'a pas démarré
+settings		Arcade systems	Systèmes arcade
+settings		Where Arcade, Neo Geo and the CPS systems go on the home row.	Où vont Arcade, Neo Geo et les systèmes CPS sur la rangée d'accueil.
+settings		In an Arcade tile	Dans une tuile Arcade
+settings		With games in two or more of them, one Arcade tile holds them. A opens it, B goes back.	Avec des jeux dans au moins deux d'entre eux, une tuile Arcade les contient. A l'ouvre, B revient.
+settings		Each has its own tile on the row, as before.	Chacun a sa propre tuile sur la rangée, comme avant.
+settings		The cover the top screen shows. Run Fetch artworks again after changing it.	La pochette que montre l'écran du haut. Relancez Récupérer les illustrations après l'avoir changée.
+settings		The cover on the bottom screen's cartridges. Run Fetch artworks again after changing it.	La pochette sur les cartouches de l'écran du bas. Relancez Récupérer les illustrations après l'avoir changée.
+settings		The cover on this system's cartridges on the bottom screen. A game's own page can pick another. Run Fetch artworks again after changing it.	La pochette sur les cartouches de ce système, sur l'écran du bas. La page d'un jeu peut en choisir une autre. Relancez Récupérer les illustrations après l'avoir changée.
+settings		The cover the top screen shows for this system's games. A game's own page can pick another. Run Fetch artworks again after changing it.	La pochette que l'écran du haut montre pour les jeux de ce système. La page d'un jeu peut en choisir une autre. Relancez Récupérer les illustrations après l'avoir changée.
+settings		The two screens rarely show the same white. The same test pattern on both, and red, green, blue, gamma, brightness and black for the top, the bottom or both; each screen keeps its own. A game that draws on both screens (the DS) shows only the top one corrected. Now: {c}	Les deux écrans montrent rarement le même blanc. La même mire sur les deux, et rouge, vert, bleu, gamma, luminosité et noir pour le haut, le bas ou les deux ; chaque écran garde les siens. Un jeu qui dessine sur les deux écrans (la DS) ne montre que celui du haut corrigé. Actuellement : {c}
+settings		both screens corrected.	les deux écrans corrigés.
+settings		Back to no correction on both: A keeps that, B goes back to what was kept.	Retour à aucune correction sur les deux : A garde cela, B revient à ce qui était gardé.
+settings		Back to no correction on the top: A keeps that, B goes back to what was kept.	Retour à aucune correction en haut : A garde cela, B revient à ce qui était gardé.
+settings		Back to no correction on the bottom: A keeps that, B goes back to what was kept.	Retour à aucune correction en bas : A garde cela, B revient à ce qui était gardé.
+settings		Both screens corrected	Les deux écrans corrigés
+settings		Both: a step moves each screen's own value. X: no correction on both.	Les deux : un cran déplace la valeur propre à chaque écran. X : aucune correction sur les deux.
+settings		Make one screen look like the other. X: no correction on it.	Faire ressembler un écran à l'autre. X : aucune correction sur celui-ci.
+settings		Both	Les deux
+settings		800, XL and XE	800, XL et XE
+settings		another BananaOS card is in the handheld ({_o}): take it out, restart and try again	une autre carte BananaOS est dans la console ({_o}) : retirez-la, redémarrez et réessayez
+settings		the package has no {_fdt}, the device tree slot {slot} starts with: nothing was written	le paquet n'a pas de {_fdt}, l'arbre de périphériques avec lequel l'emplacement {slot} démarre : rien n'a été écrit
+settings		slot {slot}'s entry in extlinux.conf doesn't name its own kernel, root and device tree: nothing was written	l'entrée de l'emplacement {slot} dans extlinux.conf ne nomme pas son propre noyau, sa racine et son arbre de périphériques : rien n'a été écrit
+settings		{partition} is named {pn}, not banana-root-{slot}: nothing was written	{partition} s'appelle {pn}, pas banana-root-{slot} : rien n'a été écrit
+settings		the update repository changed since the check: Check for updates again	le dépôt des mises à jour a changé depuis la vérification : relancez Rechercher des mises à jour
