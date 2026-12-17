@@ -206,7 +206,7 @@ its system has them), each **Same as system** at first, showing what the system 
 general one. The buttons stay per system.
 
 The other systems have their buttons too, on each system's page (Settings > Other systems > Per system configurations > the system; `ra_btn_l2.<system>` ... `ra_btn_r3.<system>`, `ra_swap_ab.<system>` and `ra_swap_xy.<system>`, the A/B and X/Y swaps apart since #343 as on the DS page): L2,
-R2, L3 or R3 pressed alone does a job of RetroArch's instead of the game's button (fast-forward on and off, save or
+R2, L3 or R3 pressed alone does a job of RetroArch's instead of the game's button (fast-forward while held, save or
 load a state, the menu, pause, a screenshot, nothing; R2 fast-forwards by default). RetroArch's own hotkeys only work
 with F held, so `run-retroarch` lists the jobs in `/run/banana/ra-buttons` and moves those buttons' RetroPad binds to
 joystick buttons no pad has (30-33; put back after the game), and bananad sends the job's command down RetroArch's
@@ -320,7 +320,7 @@ nothing more, in the same files, so a game goes on in either:
   RetroArch's `config/<core>/<core>.opt` and `<game>.opt` (never written).
   Archives: a zip's member (stored or deflate) is read in memory; a .7z, or a zip compressed with bzip2, LZMA,
   Deflate64 and the like, is unpacked with 7zz into `/run/banana/rom-cache/<pid>/` (removed when the game ends).
-- **Buttons:** F + START quit, F + X (or F alone) the menu, F + R / F + L save / load state, F + R2 fast-forward,
+- **Buttons:** F + START quit, F + X (or F alone) the menu, F + R / F + L save / load state, F + R2 fast-forward (while held),
   F + SELECT screenshot, F + Y FPS counter, F + B the on-screen keyboard (the computers), F + UP / DOWN the slot;
   L2/R2/L3/R3 alone as Settings > Other systems > Buttons (`ra_btn_*`) says.
 - **Game panel and bananad:** RetroArch's command words on stdin (`SAVE_STATE`, `LOAD_STATE`, `MENU_TOGGLE`,
