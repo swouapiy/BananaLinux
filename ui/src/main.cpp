@@ -1231,6 +1231,31 @@ static std::string findForFriend(Host& lib, const std::string& sys, const std::s
 // "connect" (joining the friend's: player 2, its address and core); runGame takes it
 struct Netplay { std::string mode, addr, core; };
 
+// the game's cgroup (rcS mounts it): the game or app the menu starts, and everything it starts, however (setsid, a
+// daemon's double fork); bananad's Back held ends what's left in it, and so does the game's end here. None (a computer,
+// an older rcS): nothing happens
+static const char* GAME_CGROUP = "/sys/fs/cgroup/game";
+static void intoGameCgroup()	// (in the forked child, before exec: async-signal-safe calls only)
+{
+	char p[64];
+	snprintf(p, sizeof p, "%s/cgroup.procs", GAME_CGROUP);
+	int fd = ::open(p, O_WRONLY | O_CLOEXEC);
+	if (fd >= 0) { if (::write(fd, "0", 1) < 0) {} ::close(fd); }
+}
+// what is still in it once the game is over (a helper left running, a child that left the game's process group): ended,
+// so nothing of the game keeps the screens, the sound or the CPU. How many there were
+static int endGameCgroup()
+{
+	int n = 0;
+	{
+		std::ifstream f(std::string(GAME_CGROUP) + "/cgroup.procs");
+		std::string ln;
+		while (std::getline(f, ln)) if (!ln.empty()) n++;
+	}
+	if (n > 0) std::ofstream(std::string(GAME_CGROUP) + "/cgroup.kill") << "1";
+	return n;
+}
+
 static bool launchPath(Host& lib, const std::string& want)
 {
 	for (int s = 0; s < lib.shelfCount(); s++)
@@ -4504,6 +4529,7 @@ int main(int argc, char** argv)
 				dup2(gameLogFd, 2);
 				if (gameLogFd > 2) ::close(gameLogFd);
 			}
+			intoGameCgroup();
 			execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*)nullptr);
 			_exit(127);
 		}
@@ -4574,6 +4600,7 @@ int main(int argc, char** argv)
 				logf("nds companion: %llu pictures sent (%.0f KB)", (unsigned long long)ndsOverlay.framesSent, ndsOverlay.bytesSent / 1024.0);
 			}
 			else while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+			if (int left = endGameCgroup()) logf("game end: %d process%s it left running ended", left, left == 1 ? "" : "es");
 			unlink("/run/banana/game.pid");
 		}
 		nas::pauseRunner(fetchPaths, false);

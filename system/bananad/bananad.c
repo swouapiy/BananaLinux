@@ -114,7 +114,10 @@ static pid_t lid_paused, lid_paused_game;	/* the game's group (and the game) sto
 static double lid_pause_at;	/* a DS game: its pause a moment after the close, once it has seen it */
 static double lid_delay = 3;	/* seconds from the close to the sleep (the sleep test's BANANAD_TEST_LID_DELAY) */
 #define BACK_HOLD 1.0	/* seconds: Back held this long in a game quits it (back_down_at) */
+#define BACK_GRACE 5.0	/* seconds an app (not one of the emulators, which save first) has to quit on its SIGTERM */
 static double back_down_at;	/* Back pressed in a game and not let go yet, 0 none */
+static double back_kill_at;	/* Back held: when what's left of the game is ended (game_cgroup_kill), 0 none */
+static pid_t back_kill_game;	/* (the game it was held in: a new one meanwhile isn't touched) */
 static double menu_sleep_at;	/* the menu's Sleep (banana-ui wrote /run/banana/sleep-now and sent SIGHUP): a moment later,
 				 * once the button that chose it is let go */
 static double power_since, last_input, ignore_power_until;
@@ -1175,6 +1178,31 @@ static const char *game_save_quit(pid_t game, pid_t pg, double *wait)
 		*wait = 10;
 	}
 	return emu;
+}
+
+/* the game's cgroup (rcS mounts it; banana-ui puts the game it starts there): everything the game started, however it
+ * was started, ended at once (cgroup.kill: SIGKILL to each, as the kernel finds them). Without it (an older rcS), its
+ * process group and the game itself. How many processes there were */
+static int game_cgroup_kill(pid_t game)
+{
+	int n = 0;
+	FILE *f = fopen("/sys/fs/cgroup/game/cgroup.procs", "r");
+	if (f) {
+		char ln[32];
+		while (fgets(ln, sizeof ln, f)) if (atoi(ln) > 0) n++;
+		fclose(f);
+		if (n > 0) {
+			int fd = open("/sys/fs/cgroup/game/cgroup.kill", O_WRONLY | O_CLOEXEC);
+			if (fd >= 0) {
+				if (write(fd, "1", 1) == 1) { close(fd); return n; }
+				close(fd);
+			}
+		}
+	}
+	pid_t pg = getpgid(game);
+	if (pg > 0) kill(-pg, SIGKILL);
+	kill(game, SIGKILL);
+	return n > 0 ? n : 1;
 }
 
 /* ---- Parental controls' daily play time -------------------------------------------------------------------------------
@@ -3377,6 +3405,7 @@ int main(int argc, char **argv)
 		if (lid_pause_at > 0) { double d = lid_pause_at - tnow; if (d < wait) wait = d > 0 ? d : 0; }
 		if (menu_sleep_at > 0) { double d = menu_sleep_at - tnow; if (d < wait) wait = d > 0 ? d : 0; }
 		if (back_down_at > 0) { double d = back_down_at + BACK_HOLD - tnow; if (d < wait) wait = d > 0 ? d : 0; }
+		if (back_kill_at > 0) { double d = back_kill_at - tnow; if (d < 1) d = 1; if (d < wait) wait = d; }	/* (each second: gone yet?) */
 		/* the game switcher: F's hold reaching its second (switcher_start looks for the game) */
 		if (cfg.switcher_ms > 0 && fn_held && fn_alone) { double d = fn_since + cfg.switcher_ms / 1000.0 - tnow; if (d < wait) wait = d > 0 ? d : 0; }
 		if (wait > 1 && night_test_every() > 0) wait = 1;	/* (the night test's request for the next sleep looked for) */
@@ -3479,7 +3508,8 @@ int main(int argc, char **argv)
 			if (lid_closed) suspend_now("lid closed");
 		}
 		if (menu_sleep_at > 0 && now >= menu_sleep_at) { menu_sleep_at = 0; suspend_now("the menu's Sleep"); }
-		/* Back held in a game: it saves and quits (the BTN_Z case) */
+		/* Back held in a game: it saves and quits (the BTN_Z case); what hasn't gone when the time is up (an app that
+		 * ignores SIGTERM, a stuck emulator, children that left its process group) is ended with all it started */
 		if (back_down_at > 0 && now >= back_down_at + BACK_HOLD) {
 			back_down_at = 0;
 			pid_t g = pid_of("/run/banana/game.pid"), pg = g ? getpgid(g) : 0;
@@ -3487,6 +3517,17 @@ int main(int argc, char **argv)
 				double wait;
 				const char *emu = game_save_quit(g, pg, &wait);
 				sleep_log("back held: the game saves and quits (%s)", emu ? emu : "TERM");
+				back_kill_at = now + (emu ? wait : BACK_GRACE);
+				back_kill_game = g;
+			}
+		}
+		if (back_kill_at > 0) {
+			pid_t g = pid_of("/run/banana/game.pid");
+			if (g != back_kill_game) back_kill_at = 0;	/* gone (or another game): nothing to do */
+			else if (now >= back_kill_at) {
+				back_kill_at = 0;
+				int n = game_cgroup_kill(g);
+				sleep_log("back held: the game didn't quit in time: ended (%d process%s)", n, n == 1 ? "" : "es");
 			}
 		}
 		/* never sleeping (autosleep_minutes 0): off after poweroff_minutes without input, as a held power button does

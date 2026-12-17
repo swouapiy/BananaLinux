@@ -1,6 +1,7 @@
 # Back (BTN_Z), sourced by sleep-test.sh: held for a second in any game the menu started, it saves and quits (stand-ins
 # here: game_save_quit's SIGTERM); a short press is the game's own, but in PICO-8's Splore, where its release ends
-# PICO-8 with /run/banana/pico8-back left (run-pico8 starts Splore again). Stand-in games: sleep under the names
+# PICO-8 with /run/banana/pico8-back left (run-pico8 starts Splore again). One that doesn't quit is ended, with all
+# it started (the game's cgroup). Stand-in games: sleep under the names
 # bananad looks for (run-port, pico8_64), each in its own process group as the menu starts them.
 BTN_Z=309
 BK=/run/test/back; mkdir -p $BK
@@ -54,7 +55,39 @@ back; sleep 1
 kill -0 $GAME 2>/dev/null && [ ! -e /run/banana/pico8-back ] && ok "plays on" || bad "a short press ended a cart not from Splore"
 done_game
 
-echo "back 6. no game: held, nothing happens"
+echo "back 6. an app that ignores SIGTERM: held, it is ended all the same once BACK_GRACE (5 s) is up, and a helper it"
+echo "   started in a session of its own (out of its process group) with it: the game's cgroup, as rcS and banana-ui make it"
+CGP=
+if { grep -q ' /sys/fs/cgroup cgroup2 ' /proc/mounts || mount -t cgroup2 none /sys/fs/cgroup 2>/dev/null; } && mkdir -p /sys/fs/cgroup/game 2>/dev/null; then
+    CGP=/sys/fs/cgroup/game/cgroup.procs
+fi
+cat > $BK/stubborn <<EOS
+#!/bin/sh
+[ -n "$CGP" ] && echo \$\$ > "$CGP"    # (banana-ui's child does this before its exec)
+trap '' TERM
+setsid sleep 600 & echo \$! > $BK/helper.pid
+while :; do sleep 1; done
+EOS
+chmod +x $BK/stubborn
+game stubborn; sleep 0.3
+hold
+sleep 2
+kill -0 $GAME 2>/dev/null && ok "SIGTERM ignored: still there 2 s on" || bad "the app was gone before its time (it ignores SIGTERM)"
+for i in $(seq 80); do kill -0 $GAME 2>/dev/null || break; sleep 0.1; done
+kill -0 $GAME 2>/dev/null && bad "held: an app ignoring SIGTERM still runs after BACK_GRACE" || ok "held: ended after BACK_GRACE"
+grep -q "back held: the game didn't quit in time: ended" /data/banana/logs/sleep.log && ok "logged" || bad "the ending not logged"
+H=$(cat $BK/helper.pid 2>/dev/null)
+if [ -n "$CGP" ]; then
+    sleep 0.3
+    kill -0 "$H" 2>/dev/null && bad "the helper in a session of its own still runs" || ok "the helper out of its process group ended with it (the cgroup)"
+else
+    echo "  SKIP: no cgroup2 here: the helper out of the process group (needs the game's cgroup)"
+fi
+kill -9 "$H" 2>/dev/null || true
+done_game
+[ -n "$CGP" ] && rmdir /sys/fs/cgroup/game 2>/dev/null || true
+
+echo "back 7. no game: held, nothing happens"
 hold
 kill -0 $BD 2>/dev/null && ok "bananad runs on" || bad "bananad gone"
 
