@@ -61,7 +61,6 @@ namespace banana
 		const char* const RA_BTN_BACK[] = { "companion", "none", nullptr };
 		const char* const NDS_BTN[] = { "a", "b", "x", "y", "l", "r", "start", "select", "swap", "save", "load", "ff", "blow", "menu", "none", nullptr };
 		const char* const ASK[] = { "ask", "always", "never", nullptr };
-		const char* const SWITCHER_GAMES[] = { "5", "10", "20", nullptr };
 
 		// (language is left out on purpose: a reset keeps the menu's language, and the codes are lang/'s files)
 		// The values /etc/banana/settings.conf documents, and the ones a card is completed with when that file is
@@ -144,7 +143,6 @@ namespace banana
 			{ "boxart_top", "auto", ENUM, BOXART_SCREEN, 0, 0, false, true },
 			{ "boxart_bottom", "auto", ENUM, BOXART_SCREEN, 0, 0, false, true },
 			{ "playtime_apps", "on", ENUM, ON_OFF, 0, 0 },	// (#348: off, the apps' time left out of playstats.tsv)
-			{ "switcher_games", "10", ENUM, SWITCHER_GAMES, 0, 0 },	// (the game switcher: how many of the last games it shows)
 			{ "update_prerelease", "on", ENUM, ON_OFF, 0, 0 },
 			{ "update_daily", "off", ENUM, ON_OFF, 0, 0 },
 			{ "homesync_roms", "on", ENUM, ON_OFF, 0, 0 },

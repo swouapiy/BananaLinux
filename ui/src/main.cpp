@@ -44,8 +44,6 @@
 #include "nas.h"
 #include "gamesync.h"
 #include "gbarun.h"
-#include "playtime.h"
-#include "switcher.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1275,91 +1273,6 @@ static std::string gameTitle(Host& lib, const std::string& path)
 	return n.substr(0, n.find_last_of('.'));
 }
 
-// ---- the game switcher (switcher.h, settings_switcher.cpp) ---------------------------------------------------------
-// a system whose games come back where they were left: its emulator keeps a resume state bananad can ask for
-// (SuperDrastic, BananaDS, BananaFront, RetroArch). Not ports, the 3DS, Game & Watch, nor PICO-8's own player
-static bool switcherResumable(const SystemDef& d)
-{
-	const std::string& r = d.run;
-	if (r.find("run-nds") != std::string::npos || r.find("run-retroarch") != std::string::npos || r.find("run-ps1") != std::string::npos) return true;
-	// (PICO-8 plays in RetroArch's fake08 unless Lexaloffle's own is on the card: run-pico8)
-	if (r.find("run-pico8") != std::string::npos) return access("/data/roms/pico-8/pico8_64", F_OK) != 0;
-	return false;
-}
-
-// the switcher's games: banana/switcher's that the library has (a game deleted, or on a second SD card taken out, is
-// left out here but kept in the list), as many as Settings > System > Games in the switcher says
-static std::vector<Settings::SwitchGame> switcherGames(Host& lib, const std::string& data)
-{
-	int most = atoi(getConfValue(data + "/settings.conf", "switcher_games", settingDefault("switcher_games")).c_str());
-	if (most <= 0) most = 10;
-	std::vector<Settings::SwitchGame> out;
-	for (const auto& e : switcher::read(data + "/switcher"))
-	{
-		if ((int)out.size() >= most) break;
-		bool found = false;
-		for (int s = 0; s < lib.systemCount() && !found; s++)
-		{
-			const auto& sh = lib.shelf(s);
-			if (sh.favorites || sh.apps) continue;	// (the collections' copies, and the apps: never in the list)
-			for (const auto& g : sh.games)
-				if (g.path == e.rom)
-				{
-					Settings::SwitchGame x;
-					x.rom = e.rom; x.title = g.title; x.system = sh.def.name;
-					x.art = !g.box.empty() ? g.box : g.cart;
-					x.when = e.when; x.seconds = g.seconds; x.saved = e.saved;
-					x.resumable = switcherResumable(sh.def);
-					out.push_back(x);
-					found = true;
-					break;
-				}
-		}
-	}
-	return out;
-}
-
-// Remove and Clear in the switcher: the game's line ("" every line) out of banana/switcher
-static void switcherDrop(const std::string& data, const std::string& rom)
-{
-	std::vector<switcher::Entry> list;
-	if (!rom.empty()) { list = switcher::read(data + "/switcher"); switcher::drop(list, rom); }
-	if (!switcher::write(data + "/switcher", list)) logf("switcher: banana/switcher not written: %s", strerror(errno));
-}
-
-// F in the menu: the switcher, when it has games (false: none to show)
-static bool switcherFromMenu(Host& lib, Settings& st, const std::string& data)
-{
-	auto games = switcherGames(lib, data);
-	if (games.empty()) return false;
-	st.openSwitcher(games, false);
-	return true;
-}
-
-// a game ended (runGame, the headless gameend): its line first in banana/switcher (not an app's: playtime.h); and when
-// bananad closed it for the switcher (F held: <run>/switch-request names it), the switcher opens with it first. True
-// when it opened
-static bool switcherAfterGame(Host& lib, Settings& st, const std::string& data, const std::string& run, const std::string& rom,
-	const std::string& sysId, const std::string& rel)
-{
-	switcher::Request q;
-	const std::string req = run + "/switch-request";
-	bool asked = switcher::readRequest(req, q) && q.rom == rom;
-	unlink(req.c_str());	// (one for another game, an old one: not this game's to act on, nor the next's)
-	if (rom.empty() || playtimeApp(sysId, rel)) return false;
-	auto list = switcher::read(data + "/switcher");
-	switcher::touch(list, rom, (long long)time(nullptr), asked && q.saved);
-	if (!switcher::write(data + "/switcher", list)) logf("switcher: banana/switcher not written: %s", strerror(errno));
-	if (!asked) return false;
-	auto games = switcherGames(lib, data);
-	if (games.empty()) return false;
-	// (the game left first: B goes back into it. Not in the library, as a game started by its path can be: no Now)
-	st.openSwitcher(games, games[0].rom == rom);
-	logf("switcher: %s left (%s, %s), %zu games", rom.c_str(), q.emulator.empty() ? "no emulator" : q.emulator.c_str(),
-		q.saved ? "saved" : "not saved", games.size());
-	return true;
-}
-
 // Settings > Sleep & power > Power off after sleeping: bananad saved the game's resume state and shut the handheld
 // down, naming the game in banana/resume-boot ("rom=", "emulator=" lines). It starts again once, at this boot: the
 // marker goes first (a game that fails at once isn't started at every boot), and once (/run/banana/resume-once) names
@@ -1626,7 +1539,6 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 	settings.setLibraryPaths(o.systems, o.roms);
 	settings.log = [](const std::string& m) { logf("%s", m.c_str()); };
 	settings.searchCount = [&](const std::string& q) { return lib.countMatches(q); };
-	settings.switchDrop = [&](const std::string& rom) { switcherDrop(o.data, rom); };
 	settings.allGames = [&]() { return lib.allGames(); };
 	settings.artCount = [&] { return artCount(lib); };
 	settings.findGame = [&](const std::string& sys, const std::string& rel, long long size) { return findForFriend(lib, sys, rel, size); };
@@ -1794,7 +1706,6 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			testWifi.operUp = w == "online" || w == "coming";
 			testWifi.hasAddr = w == "online";
 		}
-		else if (op == "switcherstate") logf("switcher: %s", settings.switcherState().c_str());
 		// (tests) the keyboard's text, the cursor shown as "|"; the menu's tile and row
 		else if (op == "kbstate") logf("keyboard: %s", settings.keyboardState().c_str());
 		else if (op == "menustate") logf("menu: %s", settings.menuState().c_str());
@@ -1809,14 +1720,6 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			settings.release(it == codes.end() ? 0 : it->second);
 			logf("release %s", b.c_str());
 		}
-		// switchreq <saved 0|1> <rom>: bananad's word for the game switcher (F held), as it writes it once the game is gone
-		else if (op == "switchreq")
-		{
-			int saved = 0; std::string rom;
-			cs >> saved; std::getline(cs >> std::ws, rom);
-			mkdir(testRun.c_str(), 0755);
-			std::ofstream(testRun + "/switch-request") << "rom=" << rom << "\nemulator=test\nsaved=" << saved << "\n";
-		}
 		else if (op == "launchpath") { std::string p; std::getline(cs >> std::ws, p); if (!launchPath(lib, p)) logf("no game at %s", p.c_str()); }
 		// gameend [seconds]: what the menu does when the game last started ends; with seconds, its play recorded as
 		// runGame records it (playstats.tsv)
@@ -1828,9 +1731,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			{
 				long secs = 0;
 				if (cs >> secs) recordPlay(lib, o.data, lastLaunch, secs, -1, 0);
-				const std::string endRom = lib.gameAt(lastLaunch).path, endRel = lib.gameAt(lastLaunch).rel, endSys = lib.systemOf(lastLaunch).id;
 				backFromGame(lib, ui, lastLaunch);
-				if (switcherAfterGame(lib, settings, o.data, testRun, endRom, endSys, endRel)) logf("gameend: switcher open: %s", settings.switcherState().c_str());
 				ui.update(now);
 				logf("gameend: view %d sys %d game %d (%s)", (int)ui.view(), ui.systemIndex(), ui.gameIndex(),
 					ui.systemIndex() >= 0 && ui.systemIndex() < lib.systemCount() ? lib.shelf(ui.systemIndex()).def.id.c_str() : "-");
@@ -1897,13 +1798,6 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				settings.pressCode = c == codes.end() ? 0 : c->second;
 			}
 			if (b == "l2" || b == "r2") b.resize(1);
-			// F: in the menu the game switcher (in a game it is bananad's hold); nothing on the settings' pages
-			if (b == "f")
-			{
-				if (settings.isOpen()) logf("press f: ignored (settings open)");
-				else logf("press f: switcher %s", switcherFromMenu(lib, settings, o.data) ? settings.switcherState().c_str() : "empty");
-				continue;
-			}
 			auto it = keys.find(b);
 			if (it == keys.end()) { logf("unknown button %s", b.c_str()); return 2; }
 			if (low.hide(now)) logf("press %s: notice hidden", b.c_str());
@@ -1965,9 +1859,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				// (Play together's Join: the game the menu would start, and how)
 				if (r == Settings::JOIN) logf("join: %s, connected to %s, core %s", settings.joinPath.c_str(), settings.joinAddr.c_str(), settings.joinCore.c_str());
 				// (Other systems > Open RetroArch: the entry the menu would start)
-				if (r == Settings::LAUNCH) logf("launch: %s%s%s", settings.launchPath.c_str(), settings.switchResume ? " (resume once)" : "", settings.switchFresh ? " (fresh)" : "");
-				// (no game started here: the switcher closed as runGame closes it once the game has the panels)
-				if (r == Settings::LAUNCH && settings.switcherStarting()) { logf("switcher: open on \"Starting...\" until the game has the panels"); settings.switcherStarted(); }
+				if (r == Settings::LAUNCH) logf("launch: %s", settings.launchPath.c_str());
 				if (r == Settings::SEARCH)
 				{
 					lib.setSearch(settings.searchText);
@@ -3399,7 +3291,6 @@ int main(int argc, char** argv)
 	settingsView.wakeHost = [&] { uint64_t one = 1; if (write(worker.wakeFd, &one, 8) < 0) {} };	// (a Files job finished)
 	unlink("/run/banana/files.pid");	// (a job of a menu that went away mid-way holds no sleep)
 	settingsView.searchCount = [&](const std::string& q) { return lib.countMatches(q); };
-	settingsView.switchDrop = [&](const std::string& rom) { switcherDrop(o.data, rom); };
 	settingsView.allGames = [&]() { return lib.allGames(); };
 	settingsView.artCount = [&] { return artCount(lib); };
 	settingsView.findGame = [&](const std::string& sys, const std::string& rel, long long size) { return findForFriend(lib, sys, rel, size); };
@@ -3542,8 +3433,6 @@ int main(int argc, char** argv)
 
 	// what a change on the settings screen means for the menu (called with uiLock held)
 	Netplay netplay;	// (Play together: the next game's, Join's; runGame takes it)
-	// the game switcher's Start fresh: the game its next start is from the title screen (runGame: BANANA_FRESH=1)
-	std::string launchFresh;
 	auto applySettings = [&](Settings::Result r)
 	{
 		switch (r)
@@ -3556,24 +3445,10 @@ int main(int argc, char** argv)
 			if (!launchPath(lib, settingsView.joinPath)) { logf("play together: %s isn't in the library", settingsView.joinPath.c_str()); netplay = Netplay(); }
 			break;
 		case Settings::LAUNCH:
-		{
-			// Other systems > Open RetroArch: its entry on the Apps shelf, started as a game (the main loop: runGame).
-			// The game switcher's games too: Resume with its resume state loaded this once (resume-once, as after Power off
-			// after sleeping, Quick resume on or off), Start fresh from the title screen
+			// Other systems > Open RetroArch: its entry on the Apps shelf, started as a game (the main loop: runGame)
 			sound.play("select");
-			const std::string& path = settingsView.launchPath;
-			if (settingsView.switchResume) std::ofstream("/run/banana/resume-once") << path << "\n";
-			launchFresh = settingsView.switchFresh ? path : "";
-			settingsView.switchResume = settingsView.switchFresh = false;
-			if (!launchPath(lib, path))
-			{
-				logf("launch: %s isn't in the library", path.c_str());
-				settingsView.switcherStarted();
-				unlink("/run/banana/resume-once");
-				launchFresh.clear();
-			}
+			if (!launchPath(lib, settingsView.launchPath)) logf("launch: %s isn't in the library", settingsView.launchPath.c_str());
 			break;
-		}
 		case Settings::MOVED: sound.play("scroll"); break;
 		case Settings::LANGUAGE:
 			// every text cached in the menus is in the old language: banana-ui starts again (init runs it anew)
@@ -3735,21 +3610,6 @@ int main(int argc, char** argv)
 				dirty = true;
 				return;
 			}
-		}
-		if (ev.type == InputEvent::PRESS && ev.key == Key::MENU)
-		{
-			// F: the game switcher (in a game it is bananad's, F held). Off in Settings > System > Game switcher: nothing
-			std::lock_guard<std::mutex> l(worker.uiLock);
-			rep.key = Key::NONE;
-			if (ui->view() == rnds::UI::LAUNCH) return;
-			const std::string on = getConfValue(o.data + "/bananad.conf", "game_switcher", getConfValue("/etc/banana/bananad.conf", "game_switcher", "on"));
-			if (on == "off") return;
-			ui->touchCancel();
-			settingsView.setVariant(settings["theme"]);
-			if (switcherFromMenu(lib, settingsView, o.data)) { sound.play("select"); recordEvent("switcher", "open"); }
-			else settingsView.popup("No games in the switcher yet", "The games you play show here");
-			dirty = true;
-			return;
 		}
 		if (ev.type == InputEvent::PRESS && ev.key == Key::SELECT)
 		{
@@ -4114,7 +3974,6 @@ int main(int argc, char** argv)
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			events.showPlaytime("up", 0, nowMs());
-			settingsView.switcherStarted();
 			lib.dropOffRow();	// (launchOffRow's shelf: this start's only)
 			ui->setLibrary(lib.currentShelf(), game);	// (back from the ready screen's "Starting...": no game comes)
 			sound.play("notify");
@@ -4125,9 +3984,6 @@ int main(int argc, char** argv)
 		}
 		const SystemDef& sd = lib.systemOf(game);
 		std::string rom = lib.gameAt(game).path;
-		const std::string gameRel = lib.gameAt(game).rel;	// (the switcher leaves apps out by it: playtime.h)
-		const bool fresh = !launchFresh.empty() && launchFresh == rom;	// (the switcher's Start fresh, for this start only)
-		launchFresh.clear();
 		gameRomPath = rom;
 		gameSysId = sd.id;
 		// the system's run line, or the one its pick named for this game (the panels and the rest go by it);
@@ -4212,7 +4068,6 @@ int main(int argc, char** argv)
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			ui->trim();
-			settingsView.switcherStarted();	// (its "Starting..." the panels' last menu frame: no home screen before the game)
 		}
 		const char* FIFO = "/run/banana/retroarch.cmd";
 		// run-ps1 and run-pico8's fake-08 fallback end up in run-retroarch just the same, so they get the game panel
@@ -4509,7 +4364,6 @@ int main(int argc, char** argv)
 					}
 				}
 			}
-			if (fresh) setenv("BANANA_FRESH", "1", 1);	// (the launchers: no resume state loaded at this start)
 			if (panel)
 			{
 				setenv("BANANA_DRM_LEASE_FD", std::to_string(leaseFd).c_str(), 1);
@@ -4697,9 +4551,6 @@ int main(int argc, char** argv)
 			}
 		}
 		recordEvent("game", "ended after %ld s (status %d)", secs, status);
-		// the game switcher: bananad, closing the game for it (F held), writes its word once the game has gone, a
-		// moment after the game's own end here; up to 3 s for it (its save is done by then: the game has quit)
-		for (int i = 0; i < 60 && access("/run/banana/switching", F_OK) == 0 && access("/run/banana/switch-request", F_OK) != 0; i++) usleep(50000);
 		int openTries = 0;
 		for (; !disp.open(o.top, err) && openTries < 100; openTries++) usleep(50000);
 		if (disp.isOpen()) disp.blank();	// the game's last frame on either panel gone before the menu draws (issue: GBA's bottom UI lingering)
@@ -4730,9 +4581,6 @@ int main(int argc, char** argv)
 		ui->dataChanged();
 		if (!offRow) backFromGame(lib, *ui, game);
 		if (disp.isOpen()) irisFromGame(disp, be, *ui);
-		// the game's line in banana/switcher, and the switcher itself when the game was closed for it
-		settingsView.setVariant(settings["theme"]);
-		if (switcherAfterGame(lib, settingsView, o.data, "/run/banana", rom, sd.id, gameRel)) { sound.play("select"); recordEvent("switcher", "open-after-game"); }
 		if (!forceStorm && stormIrqs >= 0 && disp.isOpen())
 		{
 			long long c = Display::vopIrqCount();
@@ -4899,7 +4747,6 @@ int main(int argc, char** argv)
 				// an internal page's entry launched (a touch, the Carts and layout themes): its page, the shelf behind it
 				// on the tile
 				std::lock_guard<std::mutex> l(worker.uiLock);
-				settingsView.switcherStarted();
 				ui->setHome(lib.currentShelf());
 				settingsView.setVariant(settings["theme"]);
 				if (openPage(settingsView, page)) { rep.key = Key::NONE; dirty = true; }
@@ -4912,7 +4759,6 @@ int main(int argc, char** argv)
 			if (gamesync::wanted(homesync("homesync_auto"), homesync("homesync_launch"), o.data + "/romsync.json", o.roms, path, "/run/banana/resume-once", gamesync::sd2Roms("/run/banana")))
 			{
 				rep.key = Key::NONE;
-				{ std::lock_guard<std::mutex> l(worker.uiLock); settingsView.switcherStarted(); }	// (the sync's progress shows)
 				gate.begin(gamesync::syncTool(), path, "/run/banana", nowMs());
 				dirty = true;
 			}
