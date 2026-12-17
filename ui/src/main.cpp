@@ -8,6 +8,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
+#define STBI_ONLY_PNM	// (the game switcher's pictures: bananad writes them as PPM)
 #include "../third_party/stb_image.h"
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "../third_party/stb_image_write.h"
@@ -44,6 +45,8 @@
 #include "nas.h"
 #include "gamesync.h"
 #include "gbarun.h"
+#include "playtime.h"
+#include "switcher.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1207,6 +1210,143 @@ static std::string gameTitle(Host& lib, const std::string& path)
 	return n.substr(0, n.find_last_of('.'));
 }
 
+// ---- the game switcher (switcher.h, settings_switcher.cpp) ---------------------------------------------------------
+// a system whose games come back where they were left: its emulator keeps a resume state bananad can ask for
+// (SuperDrastic, BananaDS, BananaFront, RetroArch). Not ports, the 3DS, Game & Watch, nor PICO-8's own player
+static bool switcherResumable(const SystemDef& d)
+{
+	const std::string& r = d.run;
+	if (r.find("run-nds") != std::string::npos || r.find("run-retroarch") != std::string::npos || r.find("run-ps1") != std::string::npos) return true;
+	// (PICO-8 plays in RetroArch's fake08 unless Lexaloffle's own is on the card: run-pico8)
+	if (r.find("run-pico8") != std::string::npos) return access("/data/roms/pico-8/pico8_64", F_OK) != 0;
+	return false;
+}
+
+// the switcher's games: banana/switcher's that the library has (a game deleted, or on a second SD card taken out, is
+// left out here but kept in the list), as many as Settings > System > Games in the switcher says
+static std::vector<Settings::SwitchGame> switcherGames(Host& lib, const std::string& data)
+{
+	int most = atoi(getConfValue(data + "/settings.conf", "switcher_games", settingDefault("switcher_games")).c_str());
+	if (most <= 0) most = 10;
+	std::vector<Settings::SwitchGame> out;
+	for (const auto& e : switcher::read(data + "/switcher"))
+	{
+		if ((int)out.size() >= most) break;
+		bool found = false;
+		for (int s = 0; s < lib.shelfCount() && !found; s++)
+		{
+			const auto& sh = lib.shelf(s);
+			if (sh.favorites || sh.apps) continue;	// (the collections' copies, and the apps: never in the list)
+			for (const auto& g : sh.games)
+				if (g.path == e.rom)
+				{
+					Settings::SwitchGame x;
+					x.rom = e.rom; x.title = g.title; x.system = sh.def.name;
+					x.art = !g.box.empty() ? g.box : g.cart;
+					// (the game's picture as it was left through the switcher, in place of the box art when there is one)
+					const std::string shot = data + "/switcher-shots/" + switcher::shotName(e.rom);
+					if (access(shot.c_str(), R_OK) == 0) x.shot = shot;
+					x.when = e.when; x.seconds = g.seconds; x.saved = e.saved;
+					x.resumable = switcherResumable(sh.def);
+					out.push_back(x);
+					found = true;
+					break;
+				}
+		}
+	}
+	return out;
+}
+
+// Remove and Clear in the switcher: the game's line ("" every line) out of banana/switcher
+static void switcherDrop(const std::string& data, const std::string& rom)
+{
+	std::vector<switcher::Entry> list;
+	if (!rom.empty()) { list = switcher::read(data + "/switcher"); switcher::drop(list, rom); }
+	if (!switcher::write(data + "/switcher", list)) logf("switcher: banana/switcher not written: %s", strerror(errno));
+	// its picture too; Clear: every one
+	const std::string dir = data + "/switcher-shots";
+	if (!rom.empty()) { unlink((dir + "/" + switcher::shotName(rom)).c_str()); return; }
+	if (DIR* d = opendir(dir.c_str()))
+	{
+		while (dirent* e = readdir(d)) if (e->d_name[0] != '.') unlink((dir + "/" + e->d_name).c_str());
+		closedir(d);
+	}
+}
+
+// a game's picture kept (bananad's, from /run: a copy, as /data is another file system), or dropped when there is none
+// for this end: a game played on and quit another way isn't where that picture shows any more. Its list's pictures
+// only: one for a game the list has let go (more than 20 since) is dropped as the list is written
+static void switcherShot(const std::string& data, const std::string& rom, const std::string& from, const std::vector<switcher::Entry>& list)
+{
+	const std::string dir = data + "/switcher-shots", to = dir + "/" + switcher::shotName(rom);
+	bool kept = false;
+	if (!from.empty())
+	{
+		mkdir(dir.c_str(), 0755);
+		std::ifstream in(from, std::ios::binary);
+		{
+			std::ofstream out(to + ".new", std::ios::binary);
+			if (in && out) out << in.rdbuf();
+			kept = in && out.good();
+		}
+		kept = kept && rename((to + ".new").c_str(), to.c_str()) == 0;
+		if (!kept) { unlink((to + ".new").c_str()); logf("switcher: the game's picture not kept: %s", strerror(errno)); }
+	}
+	if (!kept) unlink(to.c_str());
+	if (DIR* d = opendir(dir.c_str()))
+	{
+		std::set<std::string> want;
+		for (auto& e : list) want.insert(switcher::shotName(e.rom));
+		while (dirent* e = readdir(d))
+			if (e->d_name[0] != '.' && !want.count(e->d_name)) unlink((dir + "/" + e->d_name).c_str());
+		closedir(d);
+	}
+}
+
+// the switcher on, as bananad reads game_switcher (bananad.conf, the card's over the image's)
+static bool switcherOn(const std::string& data)
+{
+	const std::string v = getConfValue(data + "/bananad.conf", "game_switcher", getConfValue("/etc/banana/bananad.conf", "game_switcher", "on"));
+	return v != "off" && v != "no";
+}
+
+// F tapped twice in the menu: the switcher, when it has games (false: none to show)
+static bool switcherFromMenu(Host& lib, Settings& st, const std::string& data)
+{
+	auto games = switcherGames(lib, data);
+	if (games.empty()) return false;
+	st.openSwitcher(games, false);
+	return true;
+}
+
+// a game ended (runGame, the headless gameend): its line first in banana/switcher (not an app's: playtime.h); and when
+// bananad closed it for the switcher (F tapped twice: <run>/switch-request names it), the switcher opens with it first. True
+// when it opened
+static bool switcherAfterGame(Host& lib, Settings& st, const std::string& data, const std::string& run, const std::string& rom,
+	const std::string& sysId, const std::string& rel)
+{
+	switcher::Request q;
+	const std::string req = run + "/switch-request";
+	bool asked = switcher::readRequest(req, q) && q.rom == rom;
+	unlink(req.c_str());	// (one for another game, an old one: not this game's to act on, nor the next's)
+	// (bananad's picture is under its run folder, and named by the request alone: one from elsewhere isn't read)
+	const std::string shot = asked && !q.shot.empty() && q.shot.compare(0, run.size() + 1, run + "/") == 0 && q.shot.find("..") == std::string::npos ? q.shot : "";
+	if (rom.empty() || playtimeApp(sysId, rel)) { if (!shot.empty()) unlink(shot.c_str()); return false; }
+	auto list = switcher::read(data + "/switcher");
+	switcher::touch(list, rom, (long long)time(nullptr), asked && q.saved);
+	if (!switcher::write(data + "/switcher", list)) logf("switcher: banana/switcher not written: %s", strerror(errno));
+	switcherShot(data, rom, shot, list);
+	if (!shot.empty()) unlink(shot.c_str());
+	if (!asked) return false;
+	auto games = switcherGames(lib, data);
+	if (games.empty()) return false;
+	// (the game left first: B goes back into it. Not in the library, as a game started by its path can be: no Now)
+	st.openSwitcher(games, games[0].rom == rom);
+	logf("switcher: %s left (%s, %s), %zu games", rom.c_str(), q.emulator.empty() ? "no emulator" : q.emulator.c_str(),
+		q.saved ? "saved" : "not saved", games.size());
+	return true;
+}
+
 // Settings > Sleep & power > Power off after sleeping: bananad saved the game's resume state and shut the handheld
 // down, naming the game in banana/resume-boot ("rom=", "emulator=" lines). It starts again once, at this boot: the
 // marker goes first (a game that fails at once isn't started at every boot), and once (/run/banana/resume-once) names
@@ -1473,6 +1613,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 	settings.setLibraryPaths(o.systems, o.roms);
 	settings.log = [](const std::string& m) { logf("%s", m.c_str()); };
 	settings.searchCount = [&](const std::string& q) { return lib.countMatches(q); };
+	settings.switchDrop = [&](const std::string& rom) { switcherDrop(o.data, rom); };
 	settings.allGames = [&]() { return lib.allGames(); };
 	settings.artCount = [&] { return artCount(lib); };
 	LowBattery low;
@@ -1642,6 +1783,25 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			settings.release(it == codes.end() ? 0 : it->second);
 			logf("release %s", b.c_str());
 		}
+		else if (op == "switcherstate") logf("switcher: %s", settings.switcherState().c_str());
+		// ftwice: F tapped twice in the menu (the handheld's handle): the switcher; on a Settings page, or with the
+		// switcher off, nothing
+		else if (op == "ftwice")
+		{
+			if (settings.isOpen()) logf("ftwice: ignored (settings open)");
+			else if (!switcherOn(o.data)) logf("ftwice: the switcher is off");
+			else logf("ftwice: switcher %s", switcherFromMenu(lib, settings, o.data) ? settings.switcherState().c_str() : "empty");
+		}
+		// switchreq <saved 0|1> <picture|-> <rom>: bananad's word for the game switcher (F tapped twice), as it writes it once the
+		// game is gone; the picture a file under the run folder (bananad's /run/banana/switch-shot.ppm), - none
+		else if (op == "switchreq")
+		{
+			int saved = 0; std::string shot, rom;
+			cs >> saved >> shot; std::getline(cs >> std::ws, rom);
+			mkdir(testRun.c_str(), 0755);
+			std::ofstream(testRun + "/switch-request") << "rom=" << rom << "\nemulator=test\nsaved=" << saved << "\n"
+				<< (shot == "-" ? "" : "shot=" + testRun + "/" + shot + "\n");
+		}
 		else if (op == "launchpath") { std::string p; std::getline(cs >> std::ws, p); if (!launchPath(lib, p)) logf("no game at %s", p.c_str()); }
 		// gameend [seconds]: what the menu does when the game last started ends; with seconds, its play recorded as
 		// runGame records it (playstats.tsv)
@@ -1653,7 +1813,9 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			{
 				long secs = 0;
 				if (cs >> secs) recordPlay(lib, o.data, lastLaunch, secs, -1, 0);
+				const std::string endRom = lib.gameAt(lastLaunch).path, endRel = lib.gameAt(lastLaunch).rel, endSys = lib.systemOf(lastLaunch).id;
 				backFromGame(lib, ui, lastLaunch);
+				if (switcherAfterGame(lib, settings, o.data, testRun, endRom, endSys, endRel)) logf("gameend: switcher open: %s", settings.switcherState().c_str());
 				ui.update(now);
 				logf("gameend: view %d sys %d game %d (%s)", (int)ui.view(), ui.systemIndex(), ui.gameIndex(),
 					ui.systemIndex() >= 0 && ui.systemIndex() < lib.systemCount() ? lib.shelf(ui.systemIndex()).def.id.c_str() : "-");
@@ -1779,7 +1941,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				if (r == Settings::CHANGED || r == Settings::THEME) rnds::endlessHome = readSettings(o.data)["home_endless"] != "off";
 				if (r == Settings::SHELVES) { lib.appsTile = readSettings(o.data)["apps_tile"] != "off"; afterShelves(lib, ui); }
 				// (Other systems > Open RetroArch: the entry the menu would start)
-				if (r == Settings::LAUNCH) logf("launch: %s", settings.launchPath.c_str());
+				if (r == Settings::LAUNCH) logf("launch: %s%s%s", settings.launchPath.c_str(), settings.switchResume ? " (resume once)" : "", settings.switchFresh ? " (fresh)" : "");
 				if (r == Settings::SEARCH)
 				{
 					lib.setSearch(settings.searchText);
@@ -3211,6 +3373,7 @@ int main(int argc, char** argv)
 	settingsView.wakeHost = [&] { uint64_t one = 1; if (write(worker.wakeFd, &one, 8) < 0) {} };	// (a Files job finished)
 	unlink("/run/banana/files.pid");	// (a job of a menu that went away mid-way holds no sleep)
 	settingsView.searchCount = [&](const std::string& q) { return lib.countMatches(q); };
+	settingsView.switchDrop = [&](const std::string& rom) { switcherDrop(o.data, rom); };
 	settingsView.allGames = [&]() { return lib.allGames(); };
 	settingsView.artCount = [&] { return artCount(lib); };
 	settingsView.setVariant(settings["theme"]);	// (Carts: Inter)
@@ -3350,15 +3513,30 @@ int main(int argc, char** argv)
 	};
 
 	// what a change on the settings screen means for the menu (called with uiLock held)
+	// the game switcher's Start fresh: the game its next start is from the title screen (runGame: BANANA_FRESH=1)
+	std::string launchFresh;
 	auto applySettings = [&](Settings::Result r)
 	{
 		switch (r)
 		{
 		case Settings::LAUNCH:
-			// Other systems > Open RetroArch: its entry on the Apps shelf, started as a game (the main loop: runGame)
+		{
+			// Other systems > Open RetroArch: its entry on the Apps shelf, started as a game (the main loop: runGame).
+			// The game switcher's games too: Resume with its resume state loaded this once (resume-once, as after Power off
+			// after sleeping, Quick resume on or off), Start fresh from the title screen
 			sound.play("select");
-			if (!launchPath(lib, settingsView.launchPath)) logf("launch: %s isn't in the library", settingsView.launchPath.c_str());
+			const std::string& path = settingsView.launchPath;
+			if (settingsView.switchResume) std::ofstream("/run/banana/resume-once") << path << "\n";
+			launchFresh = settingsView.switchFresh ? path : "";
+			settingsView.switchResume = settingsView.switchFresh = false;
+			if (!launchPath(lib, path))
+			{
+				logf("launch: %s isn't in the library", path.c_str());
+				unlink("/run/banana/resume-once");
+				launchFresh.clear();
+			}
 			break;
+		}
 		case Settings::MOVED: sound.play("scroll"); break;
 		case Settings::LANGUAGE:
 			// every text cached in the menus is in the old language: banana-ui starts again (init runs it anew)
@@ -3448,9 +3626,31 @@ int main(int argc, char** argv)
 
 	ResumeLater resumeLater;	// (Power off after sleeping's game on the second card: resumeAfterPoweroff)
 	std::function<void(const InputEvent&)> handleAgain;	// (handle, for a tapped button the menu hands back)
+	double menuFAt = -1;	// (F pressed in the menu, nothing else since: again within half a second is the game switcher)
 	auto handle = [&](const InputEvent& ev)
 	{
 		// (the bottom screen's idle dim is a game-panel thing only, so its touch handling is in gamePanel's own sink)
+		// F tapped twice in the menu: the game switcher (in a game it is bananad's). Not on a Settings page
+		if (ev.type == InputEvent::PRESS && ev.key != Key::MENU) menuFAt = -1;
+		else if (ev.type == InputEvent::PRESS)
+		{
+			const double t = nowMs();
+			const bool twice = menuFAt >= 0 && t - menuFAt <= 500;
+			menuFAt = twice ? -1 : t;
+			if (twice && switcherOn(o.data))
+			{
+				std::lock_guard<std::mutex> l(worker.uiLock);
+				if (!settingsView.isOpen() && ui->view() != rnds::UI::LAUNCH && !gate.active())
+				{
+					ui->touchCancel();
+					settingsView.setVariant(settings["theme"]);
+					if (switcherFromMenu(lib, settingsView, o.data)) { sound.play("select"); recordEvent("switcher", "open"); }
+					else settingsView.popup("No games in the switcher yet", "The games you play show here");
+					dirty = true;
+					return;
+				}
+			}
+		}
 		// the back button: B in the menu and on every page (Settings, Files, Bshare...), in every theme
 		if (ev.key == Key::OTHER && ev.code == BTN_Z && (ev.type == InputEvent::PRESS || ev.type == InputEvent::RELEASE) && handleAgain)
 		{
@@ -3894,6 +4094,9 @@ int main(int argc, char** argv)
 		}
 		const SystemDef& sd = lib.systemOf(game);
 		std::string rom = lib.gameAt(game).path;
+		const std::string gameRel = lib.gameAt(game).rel;	// (the switcher leaves apps out by it: playtime.h)
+		const bool fresh = !launchFresh.empty() && launchFresh == rom;	// (the switcher's Start fresh, for this start only)
+		launchFresh.clear();
 		gameRomPath = rom;
 		gameSysId = sd.id;
 		// the system's run line, or the one its pick named for this game (the panels and the rest go by it);
@@ -4009,6 +4212,10 @@ int main(int argc, char** argv)
 		// only case where the bottom screen is Banana's own while a game runs. A game drawing on the bottom, or on
 		// both, is never dimmed. Tell bananad, which leaves the bottom to us for the game's length.
 		bottomIdle.setOwned(panel && gameScreen == 0, nowMs());
+		// the game's own panel for bananad's switcher picture (the other one is ours: the game panel's, not the game's).
+		// None: bananad takes every lit panel
+		if (panel) std::ofstream("/run/banana/game-screen") << (gameScreen == 0 ? "top" : "bottom") << "\n";
+		else unlink("/run/banana/game-screen");
 		// a computer's game (C64, ZX Spectrum): the panel's Keys tile, for the LOAD"*",8,1 the handheld has no
 		// keyboard for. Its virtual keyboard is made before the fork, so the emulator finds it as a keyboard plugged
 		// in; and only when the game panel's screen has a touchscreen (the RG DS Plus's top one has none: its games'
@@ -4197,6 +4404,7 @@ int main(int argc, char** argv)
 			setenv("BANANA_ROM", rom.c_str(), 1);
 			setenv("BANANA_SYSTEM", sd.id.c_str(), 1);
 			setenv("BANANA_RA_PROGRESS", PROGRESS, 1);
+			if (fresh) setenv("BANANA_FRESH", "1", 1);	// (the launchers: no resume state loaded at this start)
 			if (panel)
 			{
 				setenv("BANANA_DRM_LEASE_FD", std::to_string(leaseFd).c_str(), 1);
@@ -4289,6 +4497,7 @@ int main(int argc, char** argv)
 			else while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
 			if (int left = endGameCgroup()) logf("game end: %d process%s it left running ended", left, left == 1 ? "" : "es");
 			unlink("/run/banana/game.pid");
+			unlink("/run/banana/game-screen");
 		}
 		nas::pauseRunner(fetchPaths, false);
 		if (ndsPage)
@@ -4342,7 +4551,9 @@ int main(int argc, char** argv)
 		}
 		// A game that ended at once without playing: say so on screen, with the launcher's own words. The menu came back
 		// with nothing at all before (a launcher that could not start, a missing one, an emulator that refused).
-		if (pid > 0 && secs < 3 && (WIFSIGNALED(status) || (WIFEXITED(status) && WEXITSTATUS(status) != 0)))
+		// (not one the game switcher closed: F tapped twice in a game's first seconds, ended by SIGTERM, did start)
+		const bool switching = access("/run/banana/switching", F_OK) == 0 || access("/run/banana/switch-request", F_OK) == 0;
+		if (pid > 0 && secs < 3 && !switching && (WIFSIGNALED(status) || (WIFEXITED(status) && WEXITSTATUS(status) != 0)))
 		{
 			std::string why = "It ended at once (status " + std::to_string(WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status)) + ").";
 			std::string firstLine, diagLine, errLine;
@@ -4384,6 +4595,9 @@ int main(int argc, char** argv)
 			}
 		}
 		recordEvent("game", "ended after %ld s (status %d)", secs, status);
+		// the game switcher: bananad, closing the game for it (F tapped twice), writes its word once the game has gone, a
+		// moment after the game's own end here; up to 3 s for it (its save is done by then: the game has quit)
+		for (int i = 0; i < 60 && access("/run/banana/switching", F_OK) == 0 && access("/run/banana/switch-request", F_OK) != 0; i++) usleep(50000);
 		int openTries = 0;
 		for (; !disp.open(o.top, err) && openTries < 100; openTries++) usleep(50000);
 		if (disp.isOpen()) disp.blank();	// the game's last frame on either panel gone before the menu draws (issue: GBA's bottom UI lingering)
@@ -4412,7 +4626,13 @@ int main(int argc, char** argv)
 		const bool offRow = lib.dropOffRow();
 		ui->dataChanged();
 		if (!offRow) backFromGame(lib, *ui, game);
-		if (disp.isOpen()) irisFromGame(disp, be, *ui);
+		// the game's line in banana/switcher, and the switcher itself when the game was closed for it: before the menu's
+		// iris, which drew the home row for a moment before the switcher came (the tester's flash); the switcher is drawn
+		// straight on the blanked panels instead
+		settingsView.setVariant(settings["theme"]);
+		const bool toSwitcher = switcherAfterGame(lib, settingsView, o.data, "/run/banana", rom, sd.id, gameRel);
+		if (toSwitcher) { sound.play("select"); recordEvent("switcher", "open-after-game"); }
+		else if (disp.isOpen()) irisFromGame(disp, be, *ui);
 		if (!forceStorm && stormIrqs >= 0 && disp.isOpen())
 		{
 			long long c = Display::vopIrqCount();

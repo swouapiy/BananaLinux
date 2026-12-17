@@ -2865,16 +2865,6 @@ menu		Bluetooth headphones connected	Casque Bluetooth connecté
 menu		The sound plays through them.	Le son passe dans le casque.
 menu		Bluetooth headphones disconnected	Casque Bluetooth déconnecté
 menu		The sound is back on the speakers.	Le son revient sur les haut-parleurs.
-menu		{c} wants to play together	{c} veut jouer ensemble
-menu		Open Play together in Apps to answer.	Ouvrez Jouer ensemble dans Applis pour répondre.
-menu		Playing together with {who}	Vous jouez ensemble avec {who}
-menu		When one of you starts a game, the other is asked to join.	Quand l'un de vous lance un jeu, l'autre est invité à le rejoindre.
-menu		{who} said no	{who} a refusé
-menu		Play together: invite someone else, or ask again later.	Jouer ensemble : invitez quelqu'un d'autre, ou redemandez plus tard.
-menu		{who} didn't answer	{who} n'a pas répondu
-menu		The invitation to play together ran out.	L'invitation à jouer ensemble a expiré.
-menu		{who} left Play together	{who} a quitté Jouer ensemble
-menu		You play on your own again.	Vous jouez de nouveau seul.
 menu		save state	sauvegarde d'état
 menu		load state	chargement d'état
 menu		fast-forward off	avance rapide désactivée
@@ -3348,7 +3338,6 @@ systems		CPS-1	CPS-1
 systems		Capcom	Capcom
 systems		CPS-2	CPS-2
 systems		CPS-3	CPS-3
-systems		Play together	Jouer ensemble
 systems		RetroArch	RetroArch
 systems		Libretro	Libretro
 settings		can't write the trial	impossible d'écrire l'essai
@@ -3695,13 +3684,14 @@ settings		extlinux.conf reads back wrong	extlinux.conf relu incorrect
 settings		can't write {boot}/{slot}/{file}	impossible d'écrire {boot}/{slot}/{file}
 settings		{boot}/{slot}/{file} reads back wrong	{boot}/{slot}/{file} relu incorrect
 settings		Game switcher	Sélecteur de jeux
-settings		Hold F in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. F in the menu opens it too.	Maintenez F dans un jeu : il enregistre où vous en êtes et se ferme, et vos derniers jeux s'affichent. Choisissez-en un et il reprend là où vous l'avez laissé ; B revient au jeu en cours. F dans le menu l'ouvre aussi.
-settings		Hold F	Maintenir F
-settings		F held alone for a second in a game opens the switcher.	F maintenu seul une seconde dans un jeu ouvre le sélecteur.
+settings		Press F twice in a game: it saves its spot and closes, and your last games show. Pick one and it starts where you left it; B goes back to the game you were playing. F twice in the menu opens it too.	Appuyez deux fois sur F dans un jeu : il enregistre où vous en êtes et se ferme, et vos derniers jeux s'affichent. Choisissez-en un et il démarre là où vous l'avez laissé ; B retourne au jeu auquel vous jouiez. Deux appuis sur F dans le menu l'ouvrent aussi.
+settings		Press F twice	Appuyer deux fois sur F
+settings		Two quick presses of F, with no other button, open the switcher.	Deux appuis rapides sur F, sans autre bouton, ouvrent le sélecteur.
 settings		F does only what the emulator does with it.	F ne fait que ce que l'émulateur en fait.
 settings		Games in the switcher	Jeux dans le sélecteur
 settings		How many of your last games the switcher shows.	Combien de vos derniers jeux le sélecteur affiche.
-settings		In a game: F held alone for half a second (Settings > System > Game switcher: a second, longer) saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu, F opens them.	Dans un jeu : F maintenu seul une demi-seconde (Paramètres > Système > Sélecteur de jeux : une seconde, plus long) enregistre le jeu et le ferme, et vos derniers jeux s'affichent (Paramètres > Système > Sélecteur de jeux). Dans le menu, F les ouvre.
+settings		F twice	F deux fois
+settings		In a game: F pressed twice quickly saves the game and closes it, and your last games show (Settings > System > Game switcher). In the menu too.	Dans un jeu : deux appuis rapides sur F enregistrent le jeu et le ferment, et vos derniers jeux s'affichent (Paramètres > Système > Sélecteur de jeux). Dans le menu aussi.
 settings		Under a minute played	Moins d'une minute de jeu
 settings		%dh %dm played	%d h %d min de jeu
 settings		%dm played	%d min de jeu
@@ -3742,8 +3732,6 @@ settings		Where Check for updates looks: BananaOS's releases, or a GitHub fork's
 settings		owner/name on GitHub	propriétaire/nom sur GitHub
 settings		A GitHub repository that publishes its own BananaOS builds, as owner/name (github.com/owner/name). START asks GitHub for its releases; one it doesn't know isn't kept. Empty: BananaOS's own updates. A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor.	Un dépôt GitHub qui publie ses propres versions de BananaOS, sous la forme propriétaire/nom (github.com/propriétaire/nom). START demande ses versions à GitHub ; un dépôt inconnu n'est pas gardé. Vide : les mises à jour de BananaOS. A tape la touche, B efface, X majuscules, L2 symboles, L et R déplacent le curseur.
 settings		From	Depuis
-settings		Hold F longer	Maintenir F plus longtemps
-settings		F held alone for half a second in a game opens the switcher.	F maintenu seul une demi-seconde dans un jeu ouvre le sélecteur.
 settings		Starting...	Démarrage...
 menu		The game couldn't start	Le jeu n'a pas pu démarrer
 menu		The game didn't start	Le jeu n'a pas démarré
@@ -3771,3 +3759,5 @@ settings		the package has no {_fdt}, the device tree slot {slot} starts with: no
 settings		slot {slot}'s entry in extlinux.conf doesn't name its own kernel, root and device tree: nothing was written	l'entrée de l'emplacement {slot} dans extlinux.conf ne nomme pas son propre noyau, sa racine et son arbre de périphériques : rien n'a été écrit
 settings		{partition} is named {pn}, not banana-root-{slot}: nothing was written	{partition} s'appelle {pn}, pas banana-root-{slot} : rien n'a été écrit
 settings		the update repository changed since the check: Check for updates again	le dépôt des mises à jour a changé depuis la vérification : relancez Rechercher des mises à jour
+menu		No games in the switcher yet	Pas encore de jeux dans le sélecteur
+menu		The games you play show here	Les jeux auxquels vous jouez s'affichent ici

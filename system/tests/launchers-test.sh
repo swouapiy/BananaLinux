@@ -1618,5 +1618,25 @@ check "$(gwr "$GWL/roms/GNW_BALL.ZIP")" "0 mame gnw_ball" "run-gw: uppercase MAM
 check "$(gwr "$GWL/roms/Unknown.zip")" "1 " "run-gw: unknown .zip (neither MAME nor .mgw) fails with exit 1"
 check "$(grep -c "MAME doesn't know Unknown" "$GWL/err")" "1" "run-gw: unknown .zip writes error to stderr for banana-ui"
 
+echo "the game switcher's Start fresh (BANANA_FRESH=1): no resume state loaded at that start"
+# (each launcher's own lines, taken out of it by what they test)
+# run-drastic: the resume state loaded, or dropped; fresh drops it, Quick resume on or off
+dfresh() { (QR=$1 ONCE=$2 BANANA_FRESH=$3 R=$T/drastic.resume; : > "$R"; RLOAD=0
+    eval "$(grep -F 'if [ "${BANANA_FRESH:-0}" != 1 ] && { [ $QR = 1 ]' "$L/run-drastic")"; echo "$RLOAD $([ -f "$R" ] && echo kept || echo dropped)"); }
+check "$(dfresh 1 0 0) / $(dfresh 0 0 0) / $(dfresh 0 1 0)" "1 kept / 0 dropped / 1 kept" "run-drastic: as before without it (Quick resume, resume-once)"
+check "$(dfresh 1 0 1) / $(dfresh 0 0 1)" "0 dropped / 0 dropped" "run-drastic: fresh, not loaded and let go"
+# run-bananads: BananaDS's own resume off for that start
+bfresh() { (unset BANANADS_RESUME_ON_START; ONCE=$1 BANANA_FRESH=$2; eval "$(grep -F '[ "${BANANA_FRESH:-0}" = 1 ] && [ $ONCE = 0 ] && export' "$L/run-bananads")"; echo "${BANANADS_RESUME_ON_START:-unset}"); }
+check "$(bfresh 0 1) $(bfresh 0 0) $(bfresh 1 1)" "off unset unset" "run-bananads: fresh turns BananaDS's resume off; resume-once wins"
+# run-retroarch: FRESH, then savestate_auto_load false in the run's appendconfig, and put back after
+rfresh() { (ONCE=$1 BANANA_FRESH=$2; eval "$(sed -n '/^FRESH=0$/,/&& FRESH=1$/p' "$L/run-retroarch")"; echo "$FRESH")
+}
+check "$(rfresh 0 1) $(rfresh 0 0) $(rfresh 1 1) $(rfresh 0 '')" "1 0 0 0" "run-retroarch: FRESH only with BANANA_FRESH=1 and no resume-once"
+check "$(grep -c "^ *\[ \$FRESH = 1 \] && echo 'savestate_auto_load = \"false\"' >> \$L$" "$L/run-retroarch")" "2" "run-retroarch: both appendconfigs (lease and not) say no automatic load"
+check "$(grep -c '^\[ \$ONCE = 1 \] || \[ \$FRESH = 1 \] && fix savestate_auto_load' "$L/run-retroarch")" "1" "run-retroarch: the setting put back after a fresh start"
+# run-bananafront: saved on the way out, not loaded
+ffresh() { (ra_cfg() { echo "$AUTO"; }; AUTO=$1 BANANA_FRESH=$2; set --; eval "$(sed -n '/^if \[ "$(ra_cfg savestate_auto_save)" = true \]; then$/,/^fi$/p' "$L/run-bananafront")"; echo "[$*]"); }
+check "$(ffresh true 0) $(ffresh true 1) $(ffresh false 1)" "[--resume-save --resume-load] [--resume-save] []" "run-bananafront: fresh saves on the way out, loads nothing"
+
 echo "launchers-test: $passed passed, $failed failed"
 [ $failed = 0 ]

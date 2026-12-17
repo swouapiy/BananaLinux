@@ -38,11 +38,13 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <drm/drm.h>
+#include <drm/drm_fourcc.h>
 #include <drm/drm_mode.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/i2c.h>
 #include <linux/i2c-dev.h>
+#include <linux/dma-buf.h>
 #include <linux/input.h>
 #include <poll.h>
 #include <signal.h>
@@ -52,6 +54,7 @@
 #include <string.h>
 #include <sys/inotify.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <linux/netlink.h>
@@ -87,7 +90,8 @@ static struct {
 							 * first for the next boot (0: never) */
 	int recorder;			/* the flight recorder (below): everything bananad sees, written to banana/logs/sessions */
 	int lid_start;			/* the power button (or reset) starts it with the lid shut too; no: off again at once */
-} cfg = { "auto", 5, 8, 10, 1, 2000, 0, "deep", 128, 20, 5, 1, 1, 4, 5, 2, 30, 12, 60, 0, 0 };
+	int switcher;			/* F tapped twice, alone, in a game: the game switcher (game_switcher; 0: off) */
+} cfg = { "auto", 5, 8, 10, 1, 2000, 0, "deep", 128, 20, 5, 1, 1, 4, 5, 2, 30, 12, 60, 0, 0, 1 };
 
 static int devfd[MAXDEV], ndev;
 static void leds_update(void);
@@ -105,6 +109,14 @@ static void find_bottom_bl(void);
 static char bottom_bl[64];	/* the bottom panel's backlight name; banana-ui's idle dim owns it while it runs */
 static int headphones;
 static int fn_held, power_down, lid_closed;
+/* F (BTN_MODE) tapped twice with no other button pressed: the game switcher's double tap. fn_alone: F down, nothing
+ * else pressed since; fn_taps: 1 once a tap of it alone was let go, 2 with the second one down */
+#define FN_TWICE 0.5	/* seconds: the second press within this of the first, and each let go within it */
+#define FN_SETTLE 0.25	/* seconds after it: the emulator's menu, which the first tap opened, closed by the second */
+static int fn_alone, fn_taps;
+static double fn_since, switch_at;	/* (switch_at: the double tap's switch due, 0 none) */
+static void fn_key(int value, double now);
+static void fn_combo(void);
 static int lid_retry_off;	/* a suspend failed with the lid shut: no retry until it opens */
 static double lid_sleep_at;	/* the lid shut: the sleep a moment later (lid_closing) */
 static pid_t lid_paused, lid_paused_game;	/* the game's group (and the game) stopped by the lid closing, 0 none (lid_closing) */
@@ -192,6 +204,7 @@ static void load_conf(const char *path)
 		/* (idle_in_games: gone, the idle timers are everywhere now; an older card's line is left alone) */
 		else if (!strcmp(k, "idle_in_games")) ;
 		else if (!strcmp(k, "recorder")) cfg.recorder = !strcmp(v, "on") || !strcmp(v, "yes") || !strcmp(v, "1");
+		else if (!strcmp(k, "game_switcher")) cfg.switcher = strcmp(v, "off") && strcmp(v, "no");	/* ("long", a longer hold once: on) */
 	}
 	fclose(f);
 	/* a value out of its range, a typo or an old file's, is brought back into it (and said so): power_long_ms = 0
@@ -891,6 +904,231 @@ static int connector_drawn(const char *name)
 	return r;
 }
 
+/* ---- the game switcher's picture -----------------------------------------------------------------------------------
+ * What a panel shows as F goes down for the first of its two taps (the emulator's menu, which that tap opens, isn't
+ * there yet), for the switcher's card in place of the box art (the tester's
+ * "a screenshot of where you left the game"): the framebuffer on the panel's CRTC, as connector_drawn finds it. GETFB2
+ * gives its handle to root (CAP_SYS_ADMIN); it is mapped as a dumb buffer (a program that draws itself: SDL's, DraStic's)
+ * or, a GPU's buffer (Panfrost's, imported: no dumb map for it), through its dma-buf. Read once, at most 320 pixels
+ * wide (every 2nd or 3rd pixel: the card is small), the right way up as its plane is turned (PPSSPP's rotate-180 +
+ * reflect-x). What it can't read is left out, and the switcher shows the box art: a compressed (AFBC) or tiled frame, a
+ * format other than 32-bit RGB or RGB565, a plane turned sideways. */
+struct shot { uint8_t *rgb; int w, h; };
+
+/* what the picture's reading had to say: to sleep.log only when a switch comes of it (F is pressed for much else) */
+static char shot_log[1024];
+static void shot_note(const char *fmt, ...)
+{
+	const size_t n = strlen(shot_log);
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(shot_log + n, sizeof shot_log - n, fmt, ap);
+	va_end(ap);
+	if (strlen(shot_log) + 1 < sizeof shot_log) strcat(shot_log, "\n");
+}
+
+/* the CRTC and the framebuffer DSI connector name ("DSI-2", the top panel) shows; 0 when none */
+static uint32_t panel_fb(int fd, const char *name, uint32_t *crtc_id)
+{
+	uint32_t ids[16], fb = 0;
+	*crtc_id = 0;
+	struct drm_mode_card_res res = { 0 };
+	if (ioctl(fd, DRM_IOCTL_MODE_GETRESOURCES, &res) != 0 || res.count_connectors > 16) return 0;
+	struct drm_mode_card_res list = { .connector_id_ptr = (uintptr_t)ids, .count_connectors = res.count_connectors };
+	if (ioctl(fd, DRM_IOCTL_MODE_GETRESOURCES, &list) != 0) return 0;
+	for (uint32_t i = 0; i < list.count_connectors; i++) {
+		struct drm_mode_get_connector c = { .connector_id = ids[i] };
+		if (ioctl(fd, DRM_IOCTL_MODE_GETCONNECTOR, &c) != 0 || c.connector_type != DRM_MODE_CONNECTOR_DSI) continue;
+		char cname[32];
+		snprintf(cname, sizeof cname, "DSI-%u", c.connector_type_id);
+		if (strcmp(cname, name)) continue;
+		struct drm_mode_get_encoder e = { .encoder_id = c.encoder_id };
+		if (!c.encoder_id || ioctl(fd, DRM_IOCTL_MODE_GETENCODER, &e) != 0 || !e.crtc_id) return 0;
+		struct drm_mode_crtc crtc = { .crtc_id = e.crtc_id };
+		if (ioctl(fd, DRM_IOCTL_MODE_GETCRTC, &crtc) == 0) { fb = crtc.fb_id; *crtc_id = e.crtc_id; }
+		return fb;
+	}
+	return 0;
+}
+
+/* the "rotation" of the plane showing fb on crtc (DRM_MODE_ROTATE_0 when it has none, or no plane was found) */
+static uint64_t plane_rotation(int fd, uint32_t crtc, uint32_t fb)
+{
+	uint32_t planes[32];
+	struct drm_mode_get_plane_res pr = { 0 };
+	if (ioctl(fd, DRM_IOCTL_MODE_GETPLANERESOURCES, &pr) != 0 || pr.count_planes > 32) return DRM_MODE_ROTATE_0;
+	pr.plane_id_ptr = (uintptr_t)planes;
+	if (ioctl(fd, DRM_IOCTL_MODE_GETPLANERESOURCES, &pr) != 0) return DRM_MODE_ROTATE_0;
+	for (uint32_t i = 0; i < pr.count_planes; i++) {
+		struct drm_mode_get_plane pl = { .plane_id = planes[i] };
+		if (ioctl(fd, DRM_IOCTL_MODE_GETPLANE, &pl) != 0 || pl.crtc_id != crtc || pl.fb_id != fb) continue;
+		uint32_t props[64];
+		uint64_t vals[64];
+		struct drm_mode_obj_get_properties op = { .obj_id = planes[i], .obj_type = DRM_MODE_OBJECT_PLANE };
+		if (ioctl(fd, DRM_IOCTL_MODE_OBJ_GETPROPERTIES, &op) != 0 || op.count_props > 64) return DRM_MODE_ROTATE_0;
+		op.props_ptr = (uintptr_t)props;
+		op.prop_values_ptr = (uintptr_t)vals;
+		if (ioctl(fd, DRM_IOCTL_MODE_OBJ_GETPROPERTIES, &op) != 0) return DRM_MODE_ROTATE_0;
+		for (uint32_t k = 0; k < op.count_props; k++) {
+			struct drm_mode_get_property gp = { .prop_id = props[k] };
+			if (ioctl(fd, DRM_IOCTL_MODE_GETPROPERTY, &gp) == 0 && !strcmp(gp.name, "rotation")) return vals[k];
+		}
+		return DRM_MODE_ROTATE_0;
+	}
+	return DRM_MODE_ROTATE_0;
+}
+
+/* one panel's picture (connector name), or none: 1 when out has it */
+static int panel_shot(int fd, const char *name, struct shot *out)
+{
+	uint32_t crtc;
+	const uint32_t fb_id = panel_fb(fd, name, &crtc);
+	if (!fb_id) { shot_note("game switcher: %s shows no picture", name); return 0; }
+	struct drm_mode_fb_cmd2 f = { .fb_id = fb_id };
+	if (ioctl(fd, DRM_IOCTL_MODE_GETFB2, &f) != 0 || !f.handles[0] || !f.width || !f.height) {
+		shot_note("game switcher: %s's picture not given (%s)", name, strerror(errno));
+		return 0;
+	}
+	int ok = 0, bpp = 0;
+	uint8_t *map = MAP_FAILED;
+	size_t len = (size_t)f.offsets[0] + (size_t)f.pitches[0] * f.height;
+	int dmabuf = -1;
+	const uint64_t rot = plane_rotation(fd, crtc, fb_id);
+	switch (f.pixel_format) {
+	case DRM_FORMAT_XRGB8888: case DRM_FORMAT_ARGB8888: case DRM_FORMAT_XBGR8888: case DRM_FORMAT_ABGR8888: bpp = 4; break;
+	case DRM_FORMAT_RGB565: bpp = 2; break;
+	}
+	if (!bpp || ((f.flags & DRM_MODE_FB_MODIFIERS) && f.modifier[0] != DRM_FORMAT_MOD_LINEAR) ||
+	    (rot & (DRM_MODE_ROTATE_90 | DRM_MODE_ROTATE_270)) || f.pitches[0] < f.width * (uint32_t)bpp)
+		goto done;
+	struct drm_mode_map_dumb md = { .handle = f.handles[0] };
+	if (ioctl(fd, DRM_IOCTL_MODE_MAP_DUMB, &md) == 0)
+		map = mmap(NULL, len, PROT_READ, MAP_SHARED, fd, (off_t)md.offset);
+	if (map == MAP_FAILED) {
+		/* (an imported buffer, the GPU's: its dma-buf, kept in step with the CPU's cache while read) */
+		struct drm_prime_handle ph = { .handle = f.handles[0], .flags = DRM_CLOEXEC };
+		if (ioctl(fd, DRM_IOCTL_PRIME_HANDLE_TO_FD, &ph) != 0) goto done;
+		dmabuf = ph.fd;
+		map = mmap(NULL, len, PROT_READ, MAP_SHARED, dmabuf, 0);
+		if (map == MAP_FAILED) goto done;
+		struct dma_buf_sync sy = { .flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ };
+		ioctl(dmabuf, DMA_BUF_IOCTL_SYNC, &sy);
+	}
+	{
+		const int step = (int)(f.width + 319) / 320, w = (int)f.width / step, h = (int)f.height / step;
+		const int flipx = !!(rot & DRM_MODE_ROTATE_180) ^ !!(rot & DRM_MODE_REFLECT_X);
+		const int flipy = !!(rot & DRM_MODE_ROTATE_180) ^ !!(rot & DRM_MODE_REFLECT_Y);
+		uint8_t *rgb = w > 0 && h > 0 ? malloc((size_t)w * h * 3) : NULL;
+		if (rgb) {
+			const int bgr = f.pixel_format == DRM_FORMAT_XBGR8888 || f.pixel_format == DRM_FORMAT_ABGR8888;
+			for (int y = 0; y < h; y++) {
+				const int sy = (flipy ? h - 1 - y : y) * step;
+				const uint8_t *row = map + f.offsets[0] + (size_t)f.pitches[0] * sy;
+				for (int x = 0; x < w; x++) {
+					const int sx = (flipx ? w - 1 - x : x) * step;
+					uint8_t *o = rgb + ((size_t)y * w + x) * 3;
+					if (bpp == 4) {
+						const uint8_t *px = row + (size_t)sx * 4;	/* (little-endian: XRGB8888 is B, G, R, X in memory) */
+						o[0] = bgr ? px[0] : px[2]; o[1] = px[1]; o[2] = bgr ? px[2] : px[0];
+					} else {
+						const unsigned v = row[(size_t)sx * 2] | row[(size_t)sx * 2 + 1] << 8;
+						o[0] = (uint8_t)((v >> 11 & 31) * 255 / 31); o[1] = (uint8_t)((v >> 5 & 63) * 255 / 63); o[2] = (uint8_t)((v & 31) * 255 / 31);
+					}
+				}
+			}
+			out->rgb = rgb; out->w = w; out->h = h;
+			ok = 1;
+		}
+	}
+	if (dmabuf >= 0) {
+		struct dma_buf_sync sy = { .flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ };
+		ioctl(dmabuf, DMA_BUF_IOCTL_SYNC, &sy);
+	}
+done:
+	/* (why, for a device check: a picture that never shows is one of these) */
+	if (!ok) {
+		const char fcc[5] = { (char)f.pixel_format, (char)(f.pixel_format >> 8), (char)(f.pixel_format >> 16), (char)(f.pixel_format >> 24), 0 };
+		const int tiled = (f.flags & DRM_MODE_FB_MODIFIERS) && f.modifier[0] != DRM_FORMAT_MOD_LINEAR;
+		shot_note("game switcher: %s not pictured (%ux%u %s, modifier %#llx, rotation %#llx): %s", name, f.width, f.height, fcc,
+			(f.flags & DRM_MODE_FB_MODIFIERS) ? (unsigned long long)f.modifier[0] : 0ULL, (unsigned long long)rot,
+			!bpp ? "a format it doesn't read" : tiled ? "compressed or tiled" : (rot & (DRM_MODE_ROTATE_90 | DRM_MODE_ROTATE_270)) ?
+			"turned sideways" : map == MAP_FAILED ? "its memory not mapped" : "no memory to read it into");
+	}
+	if (map != MAP_FAILED) munmap(map, len);
+	if (dmabuf >= 0) close(dmabuf);
+	/* (the handles GETFB2 made are this file's: closed, each once) */
+	for (int i = 0; i < 4; i++) {
+		int seen = 0;
+		for (int j = 0; j < i; j++) seen |= f.handles[j] == f.handles[i];
+		if (f.handles[i] && !seen) { struct drm_gem_close gc = { .handle = f.handles[i] }; ioctl(fd, DRM_IOCTL_GEM_CLOSE, &gc); }
+	}
+	return ok;
+}
+
+static const char *BL[2];	/* (the panels' backlights, top and bottom: below, with their levels) */
+
+/* the panels the game itself shows, for its picture: 1 the top, 2 the bottom, 3 both. Not the one banana-ui draws the
+ * game panel on (/run/banana/game-screen, written for that game: "top" or "bottom", the game's), nor one left dark
+ * (run-retroarch's and run-port's one_panel_dark: its backlight's bl_power not 0). A DS game, a port on both: both */
+static int shot_panels(void)
+{
+	char own[16] = "";
+	read_str("/run/banana/game-screen", own, sizeof own);
+	own[strcspn(own, "\n")] = 0;
+	if (!strcmp(own, "top")) return 1;
+	if (!strcmp(own, "bottom")) return 2;
+	int m = 0;
+	for (int i = 0; i < 2; i++) {
+		char p[96];
+		snprintf(p, sizeof p, "/sys/class/backlight/%s/bl_power", BL[i]);
+		if (read_int(p, 0) == 0) m |= 1 << i;
+	}
+	return m;
+}
+
+/* the switcher's picture of the game now: path written (top panel over the bottom one when the game shows both, as
+ * wide as the narrower), 0 when no panel could be read. A PPM (P6): bananad writes no compressed picture, and the
+ * menu reads it (stb_image's PNM) */
+static int switch_shot(const char *path)
+{
+	unlink(path);
+	shot_log[0] = 0;
+	const int panels = shot_panels();
+	shot_note("game switcher: the picture of %s", panels == 3 ? "both panels" : panels == 1 ? "the top panel" : panels == 2 ? "the bottom panel" : "no panel (both dark)");
+	if (!panels || getenv("BANANAD_TEST_PANEL_DRAWN")) return 0;	/* (sleep-test.sh: no display) */
+	int fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
+	if (fd < 0) return 0;
+	ioctl(fd, DRM_IOCTL_DROP_MASTER, 0);	/* (as connector_drawn: never the device's master) */
+	struct drm_set_client_cap cap = { .capability = DRM_CLIENT_CAP_UNIVERSAL_PLANES, .value = 1 };
+	ioctl(fd, DRM_IOCTL_SET_CLIENT_CAP, &cap);	/* (the primary planes listed too: plane_rotation's) */
+	struct shot top = { 0 }, bot = { 0 };
+	if (panels & 1) panel_shot(fd, "DSI-2", &top);
+	if (panels & 2) panel_shot(fd, "DSI-1", &bot);
+	close(fd);
+	int w = top.rgb && bot.rgb ? (top.w < bot.w ? top.w : bot.w) : top.rgb ? top.w : bot.w;
+	int h = (top.rgb ? top.h : 0) + (bot.rgb ? bot.h : 0);
+	int r = 0;
+	if (w > 0 && h > 0) {
+		char tmp[300];
+		snprintf(tmp, sizeof tmp, "%s.new", path);
+		FILE *o = fopen(tmp, "w");
+		if (o) {
+			fprintf(o, "P6\n%d %d\n255\n", w, h);
+			for (int k = 0; k < 2; k++) {
+				const struct shot *sh = k ? &bot : &top;
+				if (!sh->rgb) continue;
+				const int ch = sh->h;
+				for (int y = 0; y < ch; y++) fwrite(sh->rgb + (size_t)y * sh->w * 3, 3, (size_t)w, o);
+			}
+			r = fclose(o) == 0 && rename(tmp, path) == 0;
+			if (!r) unlink(tmp);
+		}
+	}
+	free(top.rgb);
+	free(bot.rgb);
+	return r;
+}
+
 /* A port that draws on both panels (AM2R's map below its game, with gmloader-next's dual-screen plugin) had the bottom
  * one dark: run-port leaves it dark for the ports that draw on the top one only. With one_panel_dark's "follow", the
  * panel is looked at while the game runs: lit once the game shows a picture there, dark again when it stops. Not with
@@ -1350,6 +1588,120 @@ static double playtime_step(double now)
 	return pt_close_at - now;
 }
 
+/* ---- the game switcher ----------------------------------------------------------------------------------------------
+ * F tapped twice, alone, in a game (game_switcher, Settings > System > Game switcher): the game saves its resume state
+ * and quits, as for a power-off from sleep (game_save_quit), and the menu opens its switcher instead of the game's list.
+ * /run/banana/switching ("rom=") is there from the taps until the game has gone, so the menu, whose game has just ended,
+ * knows a word is coming; then /run/banana/switch-request: "rom=", "emulator=" and "saved=1" when a new resume state was
+ * written, 0 when the game can only start again from its title screen (a port, PICO-8, a save that didn't come). */
+static pid_t sw_game, sw_pg;
+static double sw_until;
+static int sw_termed;
+static const char *sw_emu;
+static char sw_rom[1024];
+static time_t sw_asked;
+static int sw_shot;	/* the game's picture taken at the first tap (switch_shot): its card's in the switcher */
+static pid_t sw_shot_game;	/* (the game it is of) */
+#define SW_SHOT "/run/banana/switch-shot.ppm"
+
+/* a file the menu reads, written beside and renamed over it (never seen half written) */
+static void put_run_file(const char *path, const char *text)
+{
+	char tmp[300];
+	snprintf(tmp, sizeof tmp, "%s.new", path);
+	FILE *f = fopen(tmp, "w");
+	if (!f) return;
+	fputs(text, f);
+	fclose(f);
+	rename(tmp, path);
+}
+
+static void switcher_start(void)
+{
+	pid_t game = pid_of("/run/banana/game.pid");
+	if (!game || game != sw_shot_game || sw_game || pt_closing == game || powering_off()) return;
+	sw_pg = getpgid(game);
+	game_rom(game, sw_rom, sizeof sw_rom);
+	struct timespec t;
+	clock_gettime(CLOCK_REALTIME, &t);
+	sw_asked = t.tv_sec - 1;	/* (a filesystem's timestamps may be coarser than the clock) */
+	char m[1100];
+	snprintf(m, sizeof m, "rom=%s\n", sw_rom);
+	unlink("/run/banana/switch-request");
+	put_run_file("/run/banana/switching", m);
+	for (char *l = strtok(shot_log, "\n"); l; l = strtok(NULL, "\n")) sleep_log("%s", l);
+	shot_log[0] = 0;
+	double wait;
+	sw_emu = game_save_quit(game, sw_pg, &wait);
+	sw_game = game;
+	sw_until = mono() + wait;
+	sw_termed = 0;
+	say("F twice: the game switcher, %s saving %s (%s)", sw_emu ? sw_emu : "a game with no resume state", sw_rom,
+		sw_shot ? "its picture taken" : "no picture of it: the box art");
+	rec("switcher", "F twice: %s", sw_emu ? sw_emu : "no resume state");
+}
+
+/* F pressed or let go (handle): the second tap let go makes the switch, FN_SETTLE later (switch_at, the main loop) */
+static void fn_key(int value, double now)
+{
+	if (!cfg.switcher) { fn_taps = fn_alone = 0; return; }
+	if (value == 1) {
+		const pid_t game = pid_of("/run/banana/game.pid");
+		fn_alone = 1;
+		if (fn_taps == 1 && now - fn_since <= FN_TWICE && game && game == sw_shot_game) { fn_taps = 2; fn_since = now; return; }
+		fn_taps = 0;
+		fn_since = now;
+		sw_shot_game = game && !sw_game && !switch_at ? game : 0;
+		if (sw_shot_game) sw_shot = switch_shot(SW_SHOT);
+	} else if (value == 0) {
+		const int tap = fn_alone && now - fn_since <= FN_TWICE;
+		fn_alone = 0;
+		if (!tap) { fn_taps = 0; return; }
+		if (fn_taps == 2) { fn_taps = 0; switch_at = now + FN_SETTLE; }
+		else fn_taps = 1;
+	}
+}
+
+/* any other button: F is a combo's (F + START, F + R, F + volume), not a tap */
+static void fn_combo(void) { fn_alone = fn_taps = 0; }
+
+/* a switch under way, looked at each turn of the loop: once the game has gone, the menu is told */
+static void switcher_check(double now)
+{
+	if (!sw_game) return;
+	if (kill(sw_game, 0) == 0) {
+		if (now < sw_until) return;
+		if (!sw_termed) {
+			/* it didn't quit in time: as a shutdown would end it, and no resume state to trust */
+			say("the game switcher: the game hasn't quit, stopped");
+			kill(sw_pg > 0 ? -sw_pg : sw_game, SIGTERM);
+			sw_termed = 1;
+			sw_emu = NULL;
+			sw_until = now + 5;
+			return;
+		}
+		/* still there: the menu is told all the same (it takes the word when its game does end) */
+	}
+	int saved = 0;
+	if (sw_emu && sw_rom[0]) {
+		/* SuperDrastic, BananaDS and BananaFront: a resume state newer than the hold; RetroArch's QUIT waited for its
+		 * own save, and game_save_quit gave no emulator when its pipe was closed */
+		char rs[1400];
+		struct stat st;
+		resume_state_path(sw_emu, sw_rom, rs, sizeof rs);
+		saved = !rs[0] || (stat(rs, &st) == 0 && st.st_mtim.tv_sec >= sw_asked);
+	}
+	char m[1300];
+	snprintf(m, sizeof m, "rom=%s\nemulator=%s\nsaved=%d\n%s", sw_rom, sw_emu ? sw_emu : "", saved,
+		sw_shot && access(SW_SHOT, F_OK) == 0 ? "shot=" SW_SHOT "\n" : "");
+	put_run_file("/run/banana/switch-request", m);
+	unlink("/run/banana/switching");
+	say("the game switcher: %s %s", sw_rom, saved ? "saved" : "closed without a resume state");
+	rec("switcher", "the game gone, %s", saved ? "saved" : "no resume state");
+	sw_game = 0;
+	sw_shot = 0;	/* (the menu's now: it copies the picture and removes it) */
+}
+
 static void sleep_poweroff(pid_t game, pid_t pg, double asleep)
 {
 	sleep_log("asleep %.0f min: the game saved, then turning off", asleep / 60);
@@ -1410,6 +1762,8 @@ static void suspend_now(const char *why)
 {
 	/* (stopping: a TERM the loop took while it was busy, the stop next: no sleep before it) */
 	if (powering_off() || stopping) { static int told; if (!told++) say("no sleep (%s): shutting down", why); return; }
+	/* (a game switch saving: the game mustn't be stopped halfway through its save; the lid's check comes back to it) */
+	if (sw_game) { say("no sleep (%s): the game switcher is saving the game", why); return; }
 	term_to_loop = 0;	/* (a TERM while asleep or dark: gone at once, see on_term) */
 	double t0 = mono();
 	in_suspend = 1;
@@ -2836,7 +3190,7 @@ static void read_held(void)
 	}
 	if (!known) return;
 	if (power_down && !power) { power_down = 0; say("the power button's release was lost while the input devices were opened again: not held"); }
-	if (fn_held && !fn) fn_held = 0;
+	if (fn_held && !fn) { fn_held = 0; fn_combo(); }
 	if (sel_down && !sel) sel_down = 0;
 }
 
@@ -2968,8 +3322,9 @@ static void handle(const struct input_event *e)
 		if ((e->code != KEY_VOLUMEUP && e->code != KEY_VOLUMEDOWN) || now - last_repeat < 0.15) return;
 		last_repeat = now;
 	}
+	if (e->value == 1 && e->code != BTN_MODE) fn_combo();
 	switch (e->code) {
-	case BTN_MODE: fn_held = e->value; break;
+	case BTN_MODE: fn_held = e->value; fn_key(e->value, now); break;	/* (twice, alone: the game switcher) */
 	/* (with F held they are RetroArch's own hotkeys: F + L2 rewinds) */
 	/* (a release always: a fast-forward its press began ends, F held by then or not) */
 	case BTN_TL2: if ((e->value == 1 && !fn_held) || e->value == 0) ra_button("l2", e->value); break;
@@ -3306,6 +3661,9 @@ int main(int argc, char **argv)
 		if (wait > 1 && night_test_every() > 0) wait = 1;	/* (the night test's request for the next sleep looked for) */
 		if (pt_due >= 0 && pt_due < wait) wait = pt_due;	/* Parental controls: a game's time counted, its warnings, its end */
 		if (wait > 1 && access("/run/banana/panel-off", F_OK) == 0 && pid_of("/run/banana/game.pid")) wait = 1;	/* panel_follow, once a second */
+		/* the game switcher: its double tap's switch due, and a switch's game watched until it has gone */
+		if (switch_at > 0) { double d = switch_at - tnow; if (d < wait) wait = d > 0 ? d : 0; }
+		if (sw_game && wait > 0.1) wait = 0.1;
 		int timeout = wait <= 0 ? 20 : (int)(wait * 1000) + 20;
 		/* SIGHUP and SIGTERM are held back from the look at their flags until the wait itself has begun (ppoll lets
 		 * them in as it starts to wait). A SIGHUP that came while the loop was busy (alsactl storing the volume, the
@@ -3373,6 +3731,10 @@ int main(int argc, char **argv)
 		}
 
 		if (power_down && now - power_since >= cfg.power_long_ms / 1000.0) { power_down = 0; shutdown_now("power held"); }
+		if (switch_at > 0 && now >= switch_at) { switch_at = 0; switcher_start(); }
+		/* (a picture no second tap came for: out of /run, which is RAM) */
+		if (sw_shot && !sw_game && !switch_at && now - fn_since > 2 * FN_TWICE) { unlink(SW_SHOT); sw_shot = 0; sw_shot_game = 0; }
+		switcher_check(now);
 		if (recst.on && sel_down && !sel_marked && now - sel_since >= 2.0) { sel_marked = 1; rec_mark(); }
 
 		/* idle, in the menu and in games: the panels dim, then it sleeps, then it turns off (suspend_now counts the
