@@ -1,0 +1,211 @@
+From aa5cba8640584fc690f598ccb802c5b54d0e56f7 Mon Sep 17 00:00:00 2001
+From: swouapiy <swouapiy@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 11:43:00 -0600
+Subject: [PATCH] Fast-forward: a limit and its sound, as the launcher gives
+ them
+
+BANANAFRONT_FF_RATIO (RetroArch's fastforward_ratio: x2, x3, x4, 0 no limit) caps the frames a refresh at that many
+times the game's speed, the fraction carried; BANANAFRONT_FF_MUTE=false keeps the sound, played that many times faster
+(resampled once per refresh at the speed reached, so the buffer stays level). Without them: no limit, silent, as before.
+core-test: x3 and x2 measured.
+---
+ src/audio.c        | 25 +++++++++++++++++++++++++
+ src/audio.h        |  4 ++++
+ src/audio_null.c   |  2 ++
+ src/main.c         | 36 ++++++++++++++++++++++++++++++++----
+ tests/core-test.sh | 15 +++++++++++++++
+ 5 files changed, 78 insertions(+), 4 deletions(-)
+
+diff --git a/src/audio.c b/src/audio.c
+index 2c4dc2c..a70ce96 100644
+--- a/src/audio.c
++++ b/src/audio.c
+@@ -17,6 +17,12 @@ static snd_pcm_uframes_t buf_frames, period_frames;
+ static bf_resampler rs;
+ static double base_ratio = 1.0, cur_ratio = 1.0, drc_delta = 0.005;
+ static bool muted;
++// fast-forward with its sound: the core's sound kept as it comes (raw), resampled at the flush once the refresh's
++// speed is known (ff_speed: frames run x refresh / fps), so one refresh's sound is a refresh long whatever the speed
++static bool ff_on;
++static double ff_speed = 1.0;
++static int16_t* raw;
++static size_t raw_n, raw_cap;
+ static int16_t* acc;   // this refresh's sound, resampled, waiting for bf_audio_flush
+ static size_t acc_n, acc_cap;
+ static unsigned calls;
+@@ -92,6 +98,8 @@ void bf_audio_set_rate(double core_rate, double core_fps, double display_hz, boo
+ }
+ 
+ void bf_audio_mute(bool m) { muted = m; if (m) acc_n = 0; }
++void bf_audio_ff(bool on) { ff_on = on; }
++void bf_audio_ff_speed(double speed) { ff_speed = speed > 1.0 ? speed : 1.0; }
+ 
+ static void write_silence(snd_pcm_uframes_t n)
+ {
+@@ -120,6 +128,12 @@ static size_t audio_batch_(const int16_t* data, size_t frames)
+ {
+     if (!pcm || muted || !frames) return frames;
+     calls++;
++    if (ff_on) {
++        if (raw_n + frames > raw_cap) { raw_cap = (raw_n + frames) * 2; raw = realloc(raw, raw_cap * 4); }
++        memcpy(raw + raw_n * 2, data, frames * 4);
++        raw_n += frames;
++        return frames;
++    }
+     const size_t want = (size_t)(frames * cur_ratio) + 8;
+     if (acc_n + want > acc_cap) { acc_cap = (acc_n + want) * 2; acc = realloc(acc, acc_cap * 4); }
+     acc_n += bf_resample(&rs, data, frames, acc + acc_n * 2, want, cur_ratio);
+@@ -129,6 +143,14 @@ static size_t audio_batch_(const int16_t* data, size_t frames)
+ void bf_audio_flush(void)
+ {
+     const double t0 = bf_now_ms();
++    if (raw_n) {
++        // fast-forward's sound: played ff_speed times faster (the ratio divided by it), a refresh's worth
++        const double r = cur_ratio / ff_speed;
++        const size_t want = (size_t)(raw_n * r) + 8;
++        if (acc_n + want > acc_cap) { acc_cap = (acc_n + want) * 2; acc = realloc(acc, acc_cap * 4); }
++        if (pcm && !muted) acc_n += bf_resample(&rs, raw, raw_n, acc + acc_n * 2, want, r);
++        raw_n = 0;
++    }
+     if (!pcm || !acc_n) { acc_n = 0; return; }
+     snd_pcm_sframes_t avail = snd_pcm_avail(pcm);
+     if (avail < 0) {
+@@ -209,4 +231,7 @@ void bf_audio_close(void)
+     free(acc);
+     acc = NULL;
+     acc_cap = acc_n = 0;
++    free(raw);
++    raw = NULL;
++    raw_cap = raw_n = 0;
+ }
+diff --git a/src/audio.h b/src/audio.h
+index f4ff7fe..d695750 100644
+--- a/src/audio.h
++++ b/src/audio.h
+@@ -18,6 +18,10 @@ bool bf_audio_open(const char* device, int latency_ms);
+ // the core's sound rate and frame rate, and the display's refresh: vsync_locked when one core frame runs per refresh
+ void bf_audio_set_rate(double core_rate, double core_fps, double display_hz, bool vsync_locked);
+ void bf_audio_mute(bool m);  // fast-forward, menu: the core's sound dropped
++// fast-forward with its sound: on, the core's sound is kept as it comes; bf_audio_ff_speed then gives how many times
++// faster than real time this refresh's frames ran, and the flush plays it in one refresh's time (faster, its pitch up)
++void bf_audio_ff(bool on);
++void bf_audio_ff_speed(double speed);
+ void bf_audio_get_stats(bf_audio_stats* st, bool reset);
+ double bf_audio_delay_ms(void);
+ void bf_audio_flush(void);  // once per refresh, after the core's frames: their sound to the device
+diff --git a/src/audio_null.c b/src/audio_null.c
+index e9930e8..58e9e7d 100644
+--- a/src/audio_null.c
++++ b/src/audio_null.c
+@@ -11,6 +11,8 @@ static bf_audio_stats st;
+ bool bf_audio_open(const char* device, int latency_ms) { (void)device; (void)latency_ms; return true; }
+ void bf_audio_set_rate(double r, double f, double d, bool l) { (void)r; (void)f; (void)d; (void)l; }
+ void bf_audio_mute(bool m) { (void)m; }
++void bf_audio_ff(bool on) { (void)on; }
++void bf_audio_ff_speed(double s) { (void)s; }
+ size_t bf_audio_batch(const int16_t* data, size_t frames)
+ {
+     const uint8_t* b = (const uint8_t*)data;
+diff --git a/src/main.c b/src/main.c
+index d839c4c..47926cc 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -81,6 +81,11 @@ bf_paths g_paths;
+ static volatile sig_atomic_t sig_quit, sig_state;
+ static bool quit;
+ static bool ff, ff_hold, paused;
++// fast-forward as the launcher gives it (Settings > Other systems: RetroArch's fastforward_ratio and
++// audio_fastforward_mute): at most this many times the game's speed (0: as fast as it goes), and silent or its sound
++// sped up. Without them, as before: no limit, silent
++static double ff_ratio = 0;
++static bool ff_mute = true;
+ static int slot;
+ static uint32_t job_mask;
+ static char jobs[16][12];   // RETRO_DEVICE_ID_JOYPAD_* -> job name (PR #151's ra_btn_*)
+@@ -715,6 +720,14 @@ int main(int argc, char** argv)
+     bf_audio_set_rate(g_core.av.timing.sample_rate, fps, refresh, locked);
+     bf_input_open(on_button);
+     if (getenv("BANANAFRONT_LOWLAT") && atoi(getenv("BANANAFRONT_LOWLAT"))) A.lowlat = true;
++    {
++        const char* r = getenv("BANANAFRONT_FF_RATIO");
++        if (r && *r) { ff_ratio = atof(r); if (ff_ratio < 0 || ff_ratio > 16) ff_ratio = 0; }
++        const char* m = getenv("BANANAFRONT_FF_MUTE");
++        if (m && *m) ff_mute = strcmp(m, "false") != 0;
++        if (ff_ratio > 0) bf_log("fast-forward: x%.1f at most, %s", ff_ratio, ff_mute ? "silent" : "its sound sped up");
++        else bf_log("fast-forward: no limit, %s", ff_mute ? "silent" : "its sound sped up");
++    }
+     if (A.cpugov || (getenv("BANANAFRONT_CPUGOV") && atoi(getenv("BANANAFRONT_CPUGOV")))) bf_cpugov_start(g_paths.game, refresh);
+     else if (!getenv("BANANAFRONT_FLOOR") || atoi(getenv("BANANAFRONT_FLOOR"))) bf_cpugov_start_floor(refresh);  // (the default)
+ 
+@@ -748,6 +761,7 @@ int main(int argc, char** argv)
+     // sharp-bilinear 220 fps fast-forward vs 780 without; tester, 0.5.1 dev). So it adapts: a flip a refresh late takes
+     // 1.5 ms off at once, each one on time gives 0.02 ms back (up to 80 %), never under 25 %
+     double ff_budget = 1000.0 / refresh * 0.8;
++    double ff_due = 0;  // fast-forward with a limit: the frames this refresh may run (x ratio, the fraction carried)
+     bool want_frame = true;
+     while (!quit && !sig_quit) {
+         // wait: for the flip (the next refresh), input, commands
+@@ -861,16 +875,30 @@ int main(int argc, char** argv)
+         }
+         if (ff && ra_hardcore()) ff = false;  // (hardcore: no fast-forward)
+         bf_env_fastforward = ff;
+-        bf_audio_mute(ff);
++        bf_audio_mute(ff && ff_mute);
++        bf_audio_ff(ff && !ff_mute);
+         frame_new = frame_dupe = false;
+         const double t0 = bf_now_ms();
+         if (ff) {
+-            // as many frames as fit in most of a refresh (the last one shown)
++            // as many frames as fit in most of a refresh (the last one shown); with a limit, no more than ratio x the
++            // game's rate: x3 is 3 frames a refresh for a 60 fps game, the fraction carried to the next refresh, and
++            // what didn't fit is let go (no burst afterwards to catch up)
+             const double budget = ff_budget;
++            int most = 16;
++            if (ff_ratio > 0) {
++                ff_due += ff_ratio * (locked ? 1.0 : fps / refresh);  // (locked: one frame a refresh is x1)
++                most = (int)ff_due;
++                if (most < 1) most = 1;
++                if (most > 16) most = 16;
++            }
+             nrun = 0;
+-            do { g_core.run(); frontend_core_frame(); nrun++; } while (bf_now_ms() - t0 < budget && nrun < 16);
+-        } else
++            do { g_core.run(); frontend_core_frame(); nrun++; } while (nrun < most && bf_now_ms() - t0 < budget);
++            if (ff_ratio > 0) { ff_due -= nrun; if (ff_due < 0) ff_due = 0; if (ff_due > 1) ff_due = 1; }
++            bf_audio_ff_speed(locked ? nrun : nrun * refresh / fps);
++        } else {
++            ff_due = 0;
+             for (int i = 0; i < nrun; i++) { g_core.run(); frontend_core_frame(); }
++        }
+         const double t1 = bf_now_ms();
+         frames_run += nrun;
+         S.frames += nrun;
+diff --git a/tests/core-test.sh b/tests/core-test.sh
+index 2163a9e..77991c0 100755
+--- a/tests/core-test.sh
++++ b/tests/core-test.sh
+@@ -25,6 +25,21 @@ TESTCORE_FRAME_MS=9 TESTCORE_SPIKE_EVERY=60 ASAN_OPTIONS=detect_leaks=0 BANANAFR
+     build/host/testcore.so "$T/game.tst" < /dev/null > /dev/null 2> "$T/err3"
+ c=$(grep -o "END .*caught-up [0-9]*" "$T/err3" | grep -o "caught-up [0-9]*" | grep -o "[0-9]*$")
+ [ "${c:-0}" -ge 4 ] && echo "ok   a heavy core's owed frames caught up ($c)" || { echo "FAIL catch-up: $(grep END "$T/err3")"; f=1; }
++# fast-forward with a limit (BANANAFRONT_FF_RATIO: Settings > Other systems > Fast-forward speed): x3 and x2 run that
++# many frames a refresh, no more (0.5 s at x1, then 3 s fast-forwarded: the END average); with none, many more
++ffrun() {
++    mkfifo "$T/ff$1"
++    BANANAFRONT_FF_RATIO=$1 BANANAFRONT_FF_MUTE=false ASAN_OPTIONS=detect_leaks=0 BANANAFRONT_INPUT=/dev/null BANANAFRONT_FLOOR=0 \
++        ./build/host/bananafront --saves "$T/s" --states "$T/st" --shots "$T/sh" --config "$T/c" build/host/testcore.so "$T/game.tst" \
++        < "$T/ff$1" > /dev/null 2> "$T/fferr$1" &
++    exec 7> "$T/ff$1"; sleep 0.5; echo FAST_FORWARD >&7; sleep 3; echo QUIT >&7; sleep 0.5; exec 7>&-; wait
++    grep -o "END fps [0-9]*" "$T/fferr$1" | grep -o "[0-9]*$"
++}
++f3=$(ffrun 3); f2=$(ffrun 2); f0=$(ffrun 0)
++[ "${f3:-0}" -ge 145 ] && [ "${f3:-0}" -le 180 ] && echo "ok   fast-forward x3: $f3 fps on average (163 expected)" || { echo "FAIL fast-forward x3: $f3 fps"; f=1; }
++[ "${f2:-0}" -ge 98 ] && [ "${f2:-0}" -le 125 ] && echo "ok   fast-forward x2: $f2 fps on average (111 expected)" || { echo "FAIL fast-forward x2: $f2 fps"; f=1; }
++[ "${f0:-0}" -ge 300 ] && echo "ok   fast-forward with no limit: $f0 fps" || { echo "FAIL fast-forward with no limit: $f0 fps"; f=1; }
++grep -q "fast-forward: x3.0 at most, its sound sped up" "$T/fferr3" && echo "ok   the launcher's fast-forward settings read" || { echo "FAIL fast-forward settings not read"; f=1; }
+ # #219: Quick settings > Picture size is kept per system ($BANANAFRONT_DATA/picture.conf, scale.<system>) and the
+ # next start of any game of that system uses it, over the launcher's --scale; another system keeps the launcher's
+ mkdir -p "$T/d"; printf 'scale.gba = integer\nscale.snes = stretch\n' > "$T/d/picture.conf"
+-- 
+2.40.0
+
