@@ -2558,7 +2558,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				unlink((testRun + "/resume-once").c_str());	// (its launcher's to remove)
 				gamePlays();
 			}
-			lib.dropOffRow();	// (launchOffRow's shelf: this start's only)
+			if (lib.dropOffRow()) logf("launch: the off-row shelf gone");	// (launchOffRow's: this start's only)
 		}
 		else if (gate.active())
 		{

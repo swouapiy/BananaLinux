@@ -716,6 +716,15 @@ sed "s#/usr/share/banana/apps/retroarch#$RAFX/ra#" "$HERE/../system/rootfs/etc/b
 ux_check ra-tile "homeid retroarch: app"
 ra_c=$(convert "$OUT/$size-ux-ra-tile-top.png" -crop "$(awk -v k=$ux_k 'BEGIN { printf "%dx%d+%d+%d", 20 * k, 20 * k, 70 * k, 165 * k }')" -format '%[fx:mean]' info: 2>/dev/null)
 ux_lt "${ra_c:-1}" 0.3 || { echo "FAIL $size: the RetroArch tile isn't RetroArch's dark icon (mean $ra_c)"; fail=1; }
+# Open RetroArch with RetroArch hidden in Shown systems: its entry still starts (a shelf of its own for that start,
+# off the row, gone after it), and the row is as it was
+RAD=$RAFX/data-hidden; rm -rf "$RAD"; cp -R "$UXFX/data" "$RAD"; echo "shelf.retroarch = hide" >> "$RAD/settings.conf"
+"$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --banana "$HERE/assets/banana" \
+    --systems "$RAFX/systems.conf" --roms "$UXFX/roms" --data "$RAD" --script "home nds; launchpath $RAFX/ra/RetroArch.app; wait 300; homeid retroarch" \
+    2> "$OUT/$size-ra-hidden.log" && { echo "FAIL $size: RetroArch hidden: homeid found it on the row"; fail=1; } || :    # (2: as it should)
+ux_check ra-hidden "launch 0: $RAFX/ra/RetroArch.app (system retroarch)"
+ux_check ra-hidden "launch: the off-row shelf gone"
+ux_check ra-hidden "homeid retroarch: not on the shelf"
 
 # RetroArch kept off the row (Shown systems > RetroArch: never): Open RetroArch starts it all the same, on a shelf of
 # its own for that start, and the row stays without it (it did nothing: the entry wasn't in the library)

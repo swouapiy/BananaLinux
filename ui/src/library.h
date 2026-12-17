@@ -61,6 +61,8 @@ namespace banana
 		// a group's tile (SystemDef::group): its systems' games as copies (sysOf), for the tile's counts and last game;
 		// A on it shows the group's own row (Library::enterGroup), it never opens as a list
 		std::string group;
+		// launchOffRow's: an entry of a system Shown systems keeps off the row, for one start; never on the row
+		bool offRow = false;
 	};
 
 	class Library : public rnds::Source
@@ -71,7 +73,7 @@ namespace banana
 		void scan();	// (re)read everything from disk
 		// an entry of a system Shown systems keeps off the row (never shown), started all the same: Settings > Other
 		// systems > Open RetroArch with RetroArch hidden. A shelf of its own after the others, open for this start only;
-		// dropOffRow takes it away once the game is over (the row never shows it: systemCount leaves it out)
+		// dropOffRow takes it away once the game is over (a scan meanwhile already did: Shelf::offRow says which it is)
 		bool launchOffRow(const std::string& path);
 		bool dropOffRow();	// (true: there was one)
 		std::map<std::string, std::string> shelfModes() const;	// settings.conf's shelf.<id>: auto, hide, show
@@ -212,8 +214,7 @@ namespace banana
 		boxart::Prefs artPrefs;				// which source's cover each screen shows (Settings > System > Box art)
 		std::set<std::string> matched;				// "<system>/<file name without .ext>": a cover picked by name (#28)		// "<system>/<rel>": the game page's name and sort title
 		int lib = 0, home = 0, launchGame = -1;
-		bool offRow = false;	// the last shelf is launchOffRow's
-		int offRowFrom = 0;		// the shelf open before it
+		int offRowFrom = 0;		// the shelf open before launchOffRow's
 		bool changed = false;
 		std::string query;
 		// the groups (above): the shelves on the row, the group open ("" the home row), where its tile was, the system

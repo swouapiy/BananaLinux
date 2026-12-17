@@ -1085,7 +1085,7 @@ namespace banana
 	void Library::groupRows()
 	{
 		const int n = (int)shelves.size();
-		rows = n;
+		rows = n - (n > 0 && shelves.back().offRow ? 1 : 0);	// (launchOffRow's shelf: never on the row)
 		std::map<std::string, int> count;
 		for (auto& s : shelves)
 			if (!s.favorites && !s.def.group.empty() && !loose.count(s.def.group)) count[s.def.group]++;
@@ -1099,6 +1099,7 @@ namespace banana
 		for (int i = 0; i < n; i++)
 		{
 			const Shelf& s = shelves[i];
+			if (s.offRow) { rest.push_back(i); continue; }	// (last of all, as it was)
 			if (!inGroup.empty()) { (tiled(s) && s.def.group == inGroup ? row : rest).push_back(i); continue; }
 			if (!tiled(s)) { row.push_back(i); continue; }
 			if (std::find(tiles.begin(), tiles.end(), s.def.group) == tiles.end())
@@ -1496,9 +1497,11 @@ namespace banana
 			if (hidden.count(def.id)) continue;	// (the Store took it off: not there at all)
 			auto m = modes.find(def.id);
 			if (m == modes.end() || m->second != "hide" || folderPath(romRoot, def.folder) != dir) continue;
+			if (access(path.c_str(), F_OK) != 0) return false;
 			Shelf sh;
 			sh.def = def;
 			sh.order = 1 << 23;
+			sh.offRow = true;
 			Game g;
 			g.rel = path.substr(sl + 1);
 			g.path = path;
@@ -1506,7 +1509,6 @@ namespace banana
 			sh.games.push_back(g);
 			offRowFrom = lib;
 			shelves.push_back(sh);
-			offRow = true;
 			lib = (int)shelves.size() - 1;
 			launchGame = 0;
 			return true;
@@ -1516,9 +1518,8 @@ namespace banana
 
 	bool Library::dropOffRow()
 	{
-		if (!offRow) return false;
+		if (shelves.empty() || !shelves.back().offRow) return false;
 		shelves.pop_back();
-		offRow = false;
 		lib = offRowFrom < (int)shelves.size() ? offRowFrom : 0;
 		return true;
 	}
