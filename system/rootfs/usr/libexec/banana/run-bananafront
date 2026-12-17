@@ -117,6 +117,19 @@ if [ -n "$u" ] && [ "$(ra_cfg cheevos_enable)" != false ]; then
     [ "$(ra_cfg cheevos_hardcore_mode_enable)" = true ] && export BANANAFRONT_RA_HARDCORE=1
 fi
 export BANANAFRONT_DATA=/data/bananafront
+# fast-forward as Settings > Other systems sets it for RetroArch (#517): how fast at most (0: no limit) and its sound
+# (audio_fastforward_mute: false, sped up; true, silent); x3 with its sound when the card has none yet. Once on a card
+# from before BananaFront read them (.banana-defaults-ff-2, run-retroarch's too): x3 with its sound again, as a choice
+# made while they did nothing here (a GBA game unlimited and silent) wasn't one
+M=/data/retroarch/.banana-defaults-ff-2
+if [ ! -f $M ] && [ -f $CFG ]; then
+    sed -i '/^fastforward_ratio = /d; /^audio_fastforward_mute = /d; /^audio_fastforward_speedup = /d' $CFG
+    printf 'fastforward_ratio = "3.000000"\naudio_fastforward_mute = "false"\naudio_fastforward_speedup = "true"\n' >> $CFG
+    sync
+    touch $M
+fi
+r=$(ra_cfg fastforward_ratio); m=$(ra_cfg audio_fastforward_mute)
+export BANANAFRONT_FF_RATIO="${r:-3}" BANANAFRONT_FF_MUTE="${m:-false}"
 # the panel without a lease: RetroArch's video_monitor_index (2 the top, 1 the bottom); the other one dark
 L=/data/banana/logs; mkdir -p $L
 [ -f $L/bananafront.log ] && mv -f $L/bananafront.log $L/bananafront.1.log
