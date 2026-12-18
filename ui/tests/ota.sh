@@ -104,8 +104,12 @@ done
 ur repo-missing Some-One/missing check && bad "repo-missing: a repository with no list wasn't an error"
 has repo-missing "error=GitHub (Some-One/missing) answered HTTP 404"
 
-# the download: into .partial, checked, then in banana/updates where Update lists it
-B=rgds V=0.4.2 u newer download || bad "download: exit $? $(cat "$OUT/newer.err")"
+# the download: into .partial, checked, then in banana/updates where Update lists it; Wi-Fi's power saving held off
+# while it ran and given back (#535: a stand-in for wifi-busy that writes what it was asked)
+printf '#!/bin/sh\necho "$1 $2" >> "%s/wifi-busy.log"\n' "$OUT" > "$OUT/wifi-busy"; chmod +x "$OUT/wifi-busy"
+BANANA_WIFI_BUSY=$OUT/wifi-busy B=rgds V=0.4.2 u newer download || bad "download: exit $? $(cat "$OUT/newer.err")"
+[ "$(cat "$OUT/wifi-busy.log" 2>/dev/null | tr '\n' ' ')" = "hold update release update " ] ||
+    bad "download: Wi-Fi's power saving not held off and given back: $(cat "$OUT/wifi-busy.log" 2>/dev/null | tr '\n' ' ')"
 P=$OUT/newer/data/updates/banana-rgds-0.4.3.update.tar
 [ "$(st newer)" = "ready $P" ] || bad "download: status '$(st newer)'"
 cmp -s "$P" "$OUT/web/good/files/v0.4.3/banana-rgds-0.4.3.update.tar" || bad "download: the package isn't the release's"

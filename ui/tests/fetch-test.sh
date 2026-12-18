@@ -14,6 +14,9 @@ A=$HERE/tests/archives
 rm -rf "$OUT"; mkdir -p "$OUT"
 export BANANA_FETCH_TEST=1 BANANA_DATA="$OUT/data" BANANA_RUN="$OUT/run"
 mkdir -p "$BANANA_DATA" "$BANANA_RUN"
+# (#535: a stand-in for wifi-busy that writes what it was asked)
+printf '#!/bin/sh\necho "$1 $2" >> "%s/wifi-busy.log"\n' "$OUT" > "$OUT/wifi-busy"; chmod +x "$OUT/wifi-busy"
+export BANANA_WIFI_BUSY=$OUT/wifi-busy
 pass=0 fail=0
 ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "FAIL: $*"; }
@@ -263,6 +266,7 @@ check "the job finished, its outcomes beside it" '[ -f "$J/1-basic.finished" ] &
 check "the menu told, once the job is .finished" '[ "$(cat "$BANANA_RUN/fetch.finished")" = 1-basic.finished ]'
 check "the log" 'grep -q "downloaded /Games/NDS/Banana Kart.nds" "$BANANA_DATA/logs/downloads.log"'
 check "the runner let go of transfer.pid" '[ ! -e "$BANANA_RUN/transfer.pid" ]'
+check "#535: Wi-Fi's power saving held off for the job, and given back" '[ "$(tr "\n" " " < "$OUT/wifi-busy.log")" = "hold fetch release fetch " ]'
 # the connection drops, then goes quiet: both waited out, the file whole
 rm -f "$T/Banana Kart.nds"
 job 2-flaky "$id" no no "get|100000|/Games/NDS/Banana Kart.nds|$T/Banana Kart.nds"

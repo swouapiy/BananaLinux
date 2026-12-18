@@ -56,6 +56,7 @@
 #include "pbp.h"
 
 #include "artsystems.h"
+#include "wifihold.h"
 
 namespace
 {
@@ -866,6 +867,7 @@ int main(int argc, char** argv)
 	// for --search and --match above, which are short and would take the file away from a scrape running beside them)
 	if (FILE* f = fopen((RUN + "/awake.pid").c_str(), "w")) { fprintf(f, "%d\n", (int)getpid()); fclose(f); }
 	struct Unlink { ~Unlink() { unlink((RUN + "/awake.pid").c_str()); } } awake;
+	banana::WifiHold wifi("scrape");	// (and Wi-Fi at full speed for it: wifihold.h)
 	if (!cu.load()) { status("error libcurl is missing"); return 1; }
 	// the site's root answers even with an empty listing; when even that fails, GitHub's API says whether there is a
 	// connection at all (the collections' repositories serve the index and pictures then)

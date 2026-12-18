@@ -1,6 +1,6 @@
 #!/bin/sh
 # wifi-busy (#535): the Wi-Fi's power saving off while File sharing, a Bshare transfer or USB network's Share Wi-Fi
-# holds it, back on a moment after the last lets go; a hold of a process that died doesn't keep it off. Against a
+# holds it, back on a moment after the last lets go; a hold of a process that died, or was killed, doesn't keep it off. Against a
 # made-up iw (first on PATH) and a made-up /sys/class/net.
 #   sh system/tests/wifi-busy-test.sh
 cd "$(dirname "$0")/../.." || exit 1
@@ -48,6 +48,15 @@ check "$(ps)" off "off, on and off again quickly: off (the release's pause found
 check "$(wc -l < "$T/sets" | tr -d ' ')" 0 "apply when it is already as wanted: iw not asked to set it"
 rmdir "$T/net/wlan0"; sh "$W" release share; sleep 0.6
 check "$(ps)" off "no Wi-Fi interface (Wi-Fi off): nothing done, no error"
+# a holder killed outright (it never says release): wifi-busy's watcher gives its hold back once it has gone
+mkdir -p "$T/net/wlan0"; sh "$W" apply
+sleep 30 & K=$!
+sh "$W" hold sync $K; sh "$W" hold sync $K
+check "$(ps)" "off" "a sync running: power saving off"
+check "$(ls -a "$T/run/wifi-busy" | grep -c '^.watch-sync$')" 1 "one watcher for it, however often it holds"
+kill -9 $K; wait $K 2>/dev/null; sleep 3
+check "$(ps)" "on" "the sync killed: its hold given back, power saving on again"
+check "$(ls -a "$T/run/wifi-busy" | grep -c 'sync')" 0 "nothing of it left"
 sh "$W" hold 'bad/name' 2>/dev/null
 check "$?" 2 "a name with a slash refused"
 echo "wifi-busy: $passed passed, $failed failed"

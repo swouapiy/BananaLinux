@@ -71,6 +71,7 @@
 #include "sync_core.h"
 #include "sync_romm.h"
 #include "sync_util.h"
+#include "wifihold.h"
 #include <arpa/inet.h>
 #include <cerrno>
 #include <dirent.h>
@@ -1373,6 +1374,7 @@ namespace
 		bool roms = !savesOnly && (romm ? !chosen.empty() : get("homesync_roms", "on") == "on");
 		Awake awake;
 		if (roms) awake.take();
+		banana::WifiHold wifi("sync");	// (every run: saves too go faster with Wi-Fi's power saving off)
 		// (the line before the server's first answer: the menu's wait before a game gives that answer 5 s from it)
 		const std::string first = "running 0 0 |" + (c.serverName.empty() ? c.server : c.serverName);
 		status(first);

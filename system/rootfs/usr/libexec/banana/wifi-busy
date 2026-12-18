@@ -5,7 +5,8 @@
 # it does, and power saving comes back 5 s after the last one lets go (one Bshare file after another doesn't switch it
 # each time); in a game or the menu it stays on, as the battery wants.
 #   wifi-busy hold <who> [pid]   off while <who> holds it (with a pid: only while that process lives, so a helper that
-#                                died doesn't keep it off): File sharing, Bshare's transfers, USB network's Share Wi-Fi
+#                                died doesn't keep it off): File sharing, Bshare's transfers, USB network's Share Wi-Fi,
+#                                Home server syncs, Downloads, box-art scraping, update downloads, the Store
 #   wifi-busy release <who>      <who> is done
 #   wifi-busy apply              power saving as the holds want it now (the wifi script, once connected)
 # (system/tests/wifi-busy-test.sh points these elsewhere, with an iw of its own first on PATH)
@@ -18,8 +19,8 @@ mkdir -p $D 2>/dev/null
 # 0 when something still holds it (a hold whose process is gone is taken away)
 held() {
     for f in $D/*; do
-        [ -e "$f" ] || continue
-        p=$(cat "$f" 2>/dev/null)
+        # (a hold gone since the list was read, as a watcher takes one away: no hold, not one without a process)
+        p=$(cat "$f" 2>/dev/null) || continue
         case $p in
         ''|0) return 0 ;;
         *[!0-9]*) rm -f "$f" ;;
@@ -46,6 +47,21 @@ esac
 case $1 in
 hold)
     echo "${3:-0}" > "$D/$2"
+    # a hold for a process: a watcher gives it back once that process has gone, however it went (killed, it never
+    # says release), one watcher a name
+    case ${3:-0} in
+    0|*[!0-9]*) ;;
+    *)
+        w=$(cat "$D/.watch-$2" 2>/dev/null)
+        if [ -z "$w" ] || ! kill -0 "$w" 2>/dev/null; then
+            p=$3 who=$2
+            ( while [ -d /proc/$p ]; do sleep 2; done
+              [ "$(cat "$D/$who" 2>/dev/null)" = "$p" ] && rm -f "$D/$who"
+              rm -f "$D/.watch-$who"; sleep $DELAY; exec 9> $D.lock; flock 9; apply ) </dev/null >/dev/null 2>&1 &
+            echo $! > "$D/.watch-$2"
+        fi
+        ;;
+    esac
     exec 9> $D.lock; flock 9; apply
     ;;
 release)
