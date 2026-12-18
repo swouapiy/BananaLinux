@@ -665,6 +665,10 @@ ux_check kbcursor 'keyboard: "xqz|"'
 # L2 and R2 (as L and R to the menu): the symbols, the cursor stays
 ux_check kbcursor 'keyboard: "xqz\[|"'
 ux_check kbcursor 'keyboard: "xqz\[q|"'
+# a slide along the text: the cursor follows the finger (to the start, then back to the end), and stays where it let go
+ux_run kbslide "home nds; press start; row Nintendo DS ds_name; press a; type abcdef; touchdown 1 300 40; kbstate; touchmove 1 200 40; touchmove 1 39 40; kbstate; touchmove 1 300 40; touchup 1 300 40; kbstate"
+ux_check kbslide 'keyboard: "|abcdef"'
+[ "$(grep -c 'keyboard: "abcdef|"' "$OUT/$size-kbslide.log")" = 2 ] || { echo "FAIL $size: the cursor didn't follow the finger along the text: $(grep 'keyboard:' "$OUT/$size-kbslide.log" | tr '\n' ' ')"; fail=1; }
 # Developer options > Button & motion test: a stand-in sensor (BANANA_IIO: the accelerometer's and gyroscope's IIO
 # devices), read through its mount matrix; buttons light while held (L2 told from L by its code), B held a second leaves
 IIO=$OUT/ux-iio-$size; rm -rf "$IIO"; mkdir -p "$IIO/iio:device0" "$IIO/iio:device1"

@@ -635,6 +635,7 @@ namespace banana
 		wifi::Network target;			// the network the keyboard is for
 		std::string pw;
 		int kcol = 0, krow = 1, layer = 0;	// the keyboard's selection (column 0..9, row 0..4), lower / upper / symbols
+		bool caretDrag = false;	// the finger went down on the text: the cursor follows it until it lets go
 		size_t pwAt = std::string::npos;	// the text cursor in pw, a byte offset on a character's start (npos: at the end)
 		size_t caret() const { return std::min(pwAt, pw.size()); }
 		void typeAtCaret(const std::string& s);	// s typed at the cursor (as much of it as entryMax leaves room for)
