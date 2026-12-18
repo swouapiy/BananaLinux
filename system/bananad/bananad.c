@@ -102,6 +102,8 @@ static struct {
 
 static int devfd[MAXDEV], ndev;
 static void leds_update(void);
+#define NPWM_LEDS_MAX 3	/* (PWM_LEDS below: power, charging, status) */
+static void leds_hold(const int on[]);
 static void leds_unhold(void);
 extern int leds_last;	/* (leds_update's, below) */
 static int leds_asleep;	/* asleep: the upper LED as led_sleep says (suspend_now, until the wake) */
@@ -2784,6 +2786,9 @@ static int charge_mode(void)
 	/* the LEDs are all it shows, and at full: asleep, a PWM LED stays lit only at 100% (retain-state-suspended) */
 	int level = 255;
 	led_set(red, "off", level);
+	/* asleep, the deep sleep powers the PWMs off: their pins held as GPIOs from the first sleep on (leds_hold), the
+	 * lights then set there too, and given back to the PWMs once charging while off is over */
+	int pins = 0;
 	/* the power button: every input device that has it */
 	struct pollfd pf[16];
 	int n = 0;
@@ -2865,6 +2870,7 @@ static int charge_mode(void)
 				unplugged = now;
 				led_set(amber, "off", level);
 				led_set(green, "off", level);
+				if (pins) { const int off[NPWM_LEDS_MAX] = { 0 }; leds_hold(off); }
 				full = -1;	/* (back: the lights set again) */
 				charge_log("the charger pulled out: off in 10 s unless it comes back");
 			} else if (now - unplugged >= 10) { r = 3; break; }
@@ -2880,6 +2886,7 @@ static int charge_mode(void)
 			full = f;
 			led_set(amber, f ? "off" : "on", level);
 			led_set(green, f ? "on" : "off", level);
+			if (pins) { const int on[NPWM_LEDS_MAX] = { f, !f, 0 }; leds_hold(on); }
 			if (f) charge_log("full after %.0f min", (now - t0) / 60);
 		}
 		/* nothing to wait for awake: asleep, as a phone charging while off, until the power button, the cable
@@ -2901,6 +2908,7 @@ static int charge_mode(void)
 		/* the next look in 20 s: the cable's going wakes it at once (the RK817's interrupt), but should that ever be
 		 * missed, the lights still go out within 20 s. On the charger the looks cost the battery nothing */
 		rtc_alarm(20);
+		if (!pins) { const int on[NPWM_LEDS_MAX] = { full == 1, full == 0, 0 }; leds_hold(on); pins = 1; }
 		wake_sources_snapshot();
 		int sr = write_file("/sys/power/state", "mem");
 		int err = errno;
@@ -2950,6 +2958,7 @@ static int charge_mode(void)
 	charge_log("%s after %.0f min: battery %d%%%s%s%s", r ? "the charger pulled out: turning off" : "the power button: starting",
 		(mono() - t0) / 60, pct, r && slept ? " (the last wake: " : "", r && slept ? (woke[0] ? woke : "not known") : "",
 		r && slept ? ")" : "");
+	if (pins) leds_unhold();
 	led_set(amber, "off", level);
 	led_set(green, r ? "off" : "on", level);
 	if (!r) cpus_low(0);	/* (the boot's banana-perf sets the governor it wants) */
@@ -2969,6 +2978,7 @@ static const struct { const char *function; int line; const char *pwm; } PWM_LED
 	{ "power", 20, "fe6e0010.pwm" }, { "charging", 21, "fe6e0020.pwm" }, { "status", 22, "fe6e0030.pwm" },
 };
 #define NPWM_LEDS (int)(sizeof PWM_LEDS / sizeof PWM_LEDS[0])
+_Static_assert(sizeof PWM_LEDS / sizeof PWM_LEDS[0] == NPWM_LEDS_MAX, "NPWM_LEDS_MAX: charge_mode's lights");
 static int led_gpio_fd = -1;	/* the lines' handle while asleep (GPIO's v1 interface: the toolchain's headers predate v2) */
 static int led_gpio_n, led_gpio_which[NPWM_LEDS];	/* (which PWM_LEDS each line of the handle is) */
 
@@ -2985,7 +2995,7 @@ static int led_is_pwm(const char *led)
 }
 
 /* asleep: the PWM LEDs' pins held as GPIO outputs, on[i] for PWM_LEDS[i] (taken the first time, set after) */
-static void leds_hold(const int on[NPWM_LEDS])
+static void leds_hold(const int on[])
 {
 	if (led_gpio_fd < 0) {
 		struct gpiohandle_request r;

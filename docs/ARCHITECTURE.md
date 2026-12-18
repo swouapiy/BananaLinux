@@ -704,7 +704,7 @@ above against a made-up `/sys` in its own namespaces (a FIFO for `/sys/power/sta
 
 The RG DS Plus's deep sleep (BL31's `sleep-mode-config` 0x5ec, `vdd_logic` off) powers off the PWM block the green
 and amber LEDs (and the RG DS's red) are driven by. So asleep, bananad holds those pins as plain GPIO0 outputs (the PMU
-domain stays powered): lit at full where the LED should be (LED while asleep, the charging light), dark where not. On
+domain stays powered): lit at full where the LED should be (LED while asleep, the charging light), dark where not; charging while off holds them the same way from its first sleep. On
 waking it lets them go and binds `rockchip-pwm` and `pwm-leds` again, because the block's registers were lost while the
 kernel still thought it was on (`leds_hold`, `leds_unhold`).
 
