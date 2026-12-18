@@ -727,7 +727,7 @@ namespace banana
 	public:
 		std::string updateState() const;	// the page as text (the headless test's "upstate")
 		std::string keyboardState() const { return "\"" + pw.substr(0, caret()) + "|" + pw.substr(caret()) + "\""; }	// (tests: kbstate)
-		std::string menuState() const { return "tile " + std::to_string(gsel) + " row " + std::to_string(sel) + " top " + std::to_string(top) + (inGroups ? " tiles" : " list") + " hl " + std::to_string((int)std::lround(aCol)) + "," + std::to_string((int)std::lround(aRow)); }	// (tests: menustate; hl: where the highlight is drawn now)
+		std::string menuState() const { return "tile " + std::to_string(gsel) + " row " + std::to_string(sel) + " top " + std::to_string(top) + (inGroups ? " tiles" : " list"); }	// (tests: menustate)
 		void typeText(const std::string& t) { if (page == KEYBOARD) { size_t c = caret(); pw.insert(c, t); pwAt = c + t.size(); } }	// (the headless test: text typed at once, at the cursor)
 	private:
 

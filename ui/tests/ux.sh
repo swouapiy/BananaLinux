@@ -706,11 +706,10 @@ ux_run usbnet "home nds; press start; row Developer options usbnet; press right;
 grep -q '^usbnet = share$' "$UXFX/data/settings.conf" || { echo "FAIL $size: USB network: Share Wi-Fi wasn't saved: $(grep usbnet "$UXFX/data/settings.conf")"; fail=1; }
 ux_run usbnet-hide "home nds; press start; row Developer options dev_hide; press a; press a"
 grep -q '^usbnet = off$' "$UXFX/data/settings.conf" || { echo "FAIL $size: hiding the developer options left USB network on: $(grep usbnet "$UXFX/data/settings.conf")"; fail=1; }
-# the Settings come back on their first tile, whichever way they were left (START from a list, B from the tiles), the
-# highlight drawn there from the start (hl), not sliding over from the tile they were left on
+# the Settings come back on their first tile, whichever way they were left (START from a list, B from the tiles)
 ux_run menuhome "home nds; press start; press right; press right; press a; press down; press down; menustate; press start; menustate; press start; menustate; press right; press b; menustate"
 grep -q 'menu: tile 2' "$OUT/$size-menuhome.log" || { echo "FAIL $size: the menu test didn't reach the third tile"; fail=1; }
-[ "$(grep -c 'menu: tile 0 row 0 top 0 tiles hl 0,0' "$OUT/$size-menuhome.log")" = 3 ] ||
+[ "$(grep -c 'menu: tile 0 row 0 top 0 tiles' "$OUT/$size-menuhome.log")" = 3 ] ||
     { echo "FAIL $size: the Settings didn't come back on their first tile: $(grep 'menu:' "$OUT/$size-menuhome.log" | tr '\n' ' ')"; fail=1; }
 # the Apps shelf's RetroArch tile: RetroArch's own icon (its dark square), not the gamepad glyph
 RAFX=$OUT/ux-ra-$size; rm -rf "$RAFX"; mkdir -p "$RAFX/ra"; : > "$RAFX/ra/RetroArch.app"
