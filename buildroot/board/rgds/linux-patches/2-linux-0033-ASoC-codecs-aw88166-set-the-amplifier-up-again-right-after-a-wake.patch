@@ -1,0 +1,103 @@
+From: swouapiy <swouapiy@gmail.com>
+Subject: [PATCH] ASoC: codecs: aw88166: set the amplifier up again right after a wake
+
+The RK3568's deep sleep cuts the amplifiers' supply. They come back with
+their registers and DSP memory lost, and the first stream after a wake
+found the DSP's CRC wrong ("dsp crc check failed", "device start failed.
+retry = 0"): its start wrote the firmware again, ~0.3 s of I2C per
+amplifier, and the first sound after the wake came late.
+
+The component's resume queues the probe's own setup (registers, DSP
+firmware and config, then muted and powered down) on a work item, under
+the lock: a stream that starts meanwhile waits for it, and one already
+playing is left alone. Suspend cancels it.
+---
+--- a/sound/soc/codecs/aw88166.c
++++ b/sound/soc/codecs/aw88166.c
+@@ -29,6 +29,7 @@
+ 	struct delayed_work fw_work;
+ 	struct work_struct stop_work;	/* a stop's DSP reload and power-down, after POST_PMD */
+ 	bool reload_pending;	/* stopped with SYSINT set: the DSP reload still to do (under lock) */
++	struct work_struct resume_work;	/* after a system sleep: registers and DSP set up again */
+ 	unsigned int fw_retries;
+ 	struct regmap *regmap;
+ 	struct aw_container *aw_cfg;
+@@ -1859,6 +1860,37 @@
+ 	else
+ 		dev_dbg(aw88166->aw_pa->dev, "firmware loaded after %u retries\n",
+ 			aw88166->fw_retries);
++}
++
++/*
++ * After a system sleep: a deep sleep cuts the amplifier's supply, and it
++ * comes back with its registers and DSP memory lost. The first stream then
++ * found the DSP's CRC wrong ("device start failed. retry = 0") and wrote the
++ * firmware again inside its start, ~0.3 s per amplifier: the first sound
++ * after a wake came late. Done here instead, as the probe's setup does it,
++ * right after the wake and with the amplifier left powered down; a stream
++ * that starts meanwhile waits on the lock, and one already playing (it
++ * started first and did its own retry) is left alone.
++ */
++static void aw88166_resume_work(struct work_struct *work)
++{
++	struct aw88166 *aw88166 = container_of(work, struct aw88166, resume_work);
++	struct aw_device *aw_dev = aw88166->aw_pa;
++
++	mutex_lock(&aw88166->lock);
++	if (aw_dev->fw_status == AW88166_DEV_FW_OK && aw_dev->status == AW88166_DEV_PW_OFF) {
++		aw88166->reload_pending = false;	/* (the full setup covers a stop's reload) */
++		if (aw88166_dev_fw_update(aw88166, AW88166_DSP_FW_UPDATE_ON, AW88166_FORCE_UPDATE_ON)) {
++			dev_err(aw_dev->dev, "fw update after resume failed\n");
++		} else {
++			aw88166_dev_mute(aw_dev, true);
++			aw_dev_i2s_tx_enable(aw_dev, false);
++			aw_dev_amppd(aw_dev, true);
++			aw_dev_dsp_enable(aw_dev, false);
++		}
++		aw_dev_pwd(aw_dev, true);
++	}
++	mutex_unlock(&aw88166->lock);
+ }
+ 
+ static int aw88166_codec_probe(struct snd_soc_component *component)
+@@ -1868,6 +1900,7 @@
+ 
+ 	INIT_DELAYED_WORK(&aw88166->start_work, aw88166_startup_work);
+ 	INIT_WORK(&aw88166->stop_work, aw88166_stop_work);
++	INIT_WORK(&aw88166->resume_work, aw88166_resume_work);
+ 	INIT_DELAYED_WORK(&aw88166->fw_work, aw88166_fw_work);
+ 
+ 	ret = aw88166_request_firmware_file(aw88166);
+@@ -1895,6 +1928,7 @@
+ 	cancel_delayed_work_sync(&aw88166->fw_work);
+ 	cancel_delayed_work_sync(&aw88166->start_work);
+ 	flush_work(&aw88166->stop_work);
++	cancel_work_sync(&aw88166->resume_work);
+ }
+ 
+ /* (a stop's work done before the system sleeps: no I2C once the bus is suspended) */
+@@ -1902,14 +1936,24 @@
+ {
+ 	struct aw88166 *aw88166 = snd_soc_component_get_drvdata(component);
+ 
++	cancel_work_sync(&aw88166->resume_work);
+ 	flush_work(&aw88166->stop_work);
+ 	return 0;
+ }
+ 
++static int aw88166_codec_resume(struct snd_soc_component *component)
++{
++	struct aw88166 *aw88166 = snd_soc_component_get_drvdata(component);
++
++	queue_work(system_dfl_wq, &aw88166->resume_work);
++	return 0;
++}
++
+ static const struct snd_soc_component_driver soc_codec_dev_aw88166 = {
+ 	.probe = aw88166_codec_probe,
+ 	.remove = aw88166_codec_remove,
+ 	.suspend = aw88166_codec_suspend,
++	.resume = aw88166_codec_resume,
+ 	.dapm_widgets = aw88166_dapm_widgets,
+ 	.num_dapm_widgets = ARRAY_SIZE(aw88166_dapm_widgets),
+ 	.dapm_routes = aw88166_audio_map,
