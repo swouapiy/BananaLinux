@@ -3231,17 +3231,26 @@ namespace banana
 		SPal p = pal(light);
 		box("face", false, x, 422, w, 40);
 		float kw = 12 + text(key, true, 16, 0, 0, p.ink, false, 0, true);
-		box("kbd", false, x + 15, 430.5f, kw, 23);
+		// (a face wider than its key and label, as the game switcher's all alike: them in its middle)
+		const float in = std::max(0.f, (w - faceWidth(key, label)) / 2);
+		box("kbd", false, x + in + 15, 430.5f, kw, 23);
 		// (a Glass theme's chip is the text's colour: its letter the screen's)
-		text(key, true, 16, x + 21, 432.5f, glassLook.blur > 0 ? (light ? Color::hex(0xffffff) : Color::hex(0x1e1e24)) : p.kbdInk);
-		textFit(label, true, 19, x + 15 + kw + 8, 431, w - (15 + kw + 8) - 18, p.ink, true);
+		text(key, true, 16, x + in + 21, 432.5f, glassLook.blur > 0 ? (light ? Color::hex(0xffffff) : Color::hex(0x1e1e24)) : p.kbdInk);
+		textFit(label, true, 19, x + in + 15 + kw + 8, 431, w - 2 * in - (15 + kw + 8) - 18, p.ink, true);
 	}
 
-	// where each chip goes: the left ones from 18 on, 8 apart; the right ones from 622 back
+	// where each chip goes: the left ones from 18 on, 8 apart; the right ones from 622 back. The game switcher's: all
+	// alike, across the panel
 	std::vector<float> Settings::chipXs(const std::vector<Chip>& cs, std::vector<float>& ws)
 	{
 		std::vector<float> xs(cs.size());
 		ws.resize(cs.size());
+		if (page == SWITCHER && !cs.empty())
+		{
+			const float w = (604 - 8 * (cs.size() - 1)) / (float)cs.size();
+			for (size_t i = 0; i < cs.size(); i++) { ws[i] = w; xs[i] = 18 + i * (w + 8); }
+			return xs;
+		}
 		float left = 18, right = 622;
 		for (size_t i = 0; i < cs.size(); i++)
 		{
