@@ -860,19 +860,24 @@ namespace banana
 		add(O, "gamepad", "Game screen", "Which screen other systems' games play on.",
 			"/data/retroarch/retroarch.cfg", "video_monitor_index", { "Top", "Bottom" }, { "2", "1" });
 		items.back().hints = { "Games play on the top screen.", "Games play on the bottom screen." };
-		// fast-forward (#517): how fast at most, and its sound (RetroArch's own; run-retroarch sets x3 and the sound once:
-		// audio_fastforward_speedup always on, so the sound row is RetroArch's mute)
-		add(O, "gamepad", "Fast-forward speed", "How fast fast-forward goes, at most.",
-			"/data/retroarch/retroarch.cfg", "fastforward_ratio", { "x2", "x3", "x4", "As fast as it can" }, { "2.000000", "3.000000", "4.000000", "0.000000" });
-		items.back().hints = { "Twice the speed.", "Three times the speed.", "Four times the speed.",
-			"No limit: light games like the Game Boy's race far too fast, heavy ones barely speed up." };
-		add(O, "gamepad", "Fast-forward sound", "What you hear while a game is fast-forwarded.",
-			"/data/retroarch/retroarch.cfg", "audio_fastforward_mute", { "Sped up", "Off" }, { "false", "true" });
-		items.back().hints = { "The game's sound, played faster with it.", "Silent until fast-forward stops." };
-		// (ff_button: R2's Fast-forward job and F + R2, in RetroArch (run-retroarch, bananad) and BananaFront)
-		add(O, "gamepad", "Fast-forward button", "What fast-forward's button does.",
-			menu, "ff_button", { "Hold", "Toggle" }, { "hold", "toggle" });
-		items.back().hints = { "Fast-forwards while you hold it, stops when you let go.", "One press starts fast-forward, the next press stops it." };
+		// fast-forward (#517), a page of its own: what its button does, how fast at most, and its sound (RetroArch's own,
+		// BananaFront reading the same lines; run-retroarch sets x3 and the sound once: audio_fastforward_speedup always
+		// on, so the sound row is RetroArch's mute, Off silent)
+		add(O, "gamepad", "Fast-forward", "What fast-forward's button does, how fast it goes and its sound.", "", "ra_ff", {}, {}, Item::PAGE);
+		{
+			const char* FF = "Fast-forward";
+			// (ff_button: R2's Fast-forward job and F + R2, in RetroArch (run-retroarch, bananad) and BananaFront)
+			add(FF, "gamepad", "Fast-forward button", "What fast-forward's button does.",
+				menu, "ff_button", { "Hold", "Toggle" }, { "hold", "toggle" });
+			items.back().hints = { "Fast-forwards while you hold it, stops when you let go.", "One press starts fast-forward, the next press stops it." };
+			add(FF, "gamepad", "Fast-forward speed", "How fast fast-forward goes, at most.",
+				"/data/retroarch/retroarch.cfg", "fastforward_ratio", { "x2", "x3", "x4", "As fast as it can" }, { "2.000000", "3.000000", "4.000000", "0.000000" });
+			items.back().hints = { "Twice the speed.", "Three times the speed.", "Four times the speed.",
+				"No limit: light games like the Game Boy's race far too fast, heavy ones barely speed up." };
+			add(FF, "gamepad", "Fast-forward sound", "What you hear while a game is fast-forwarded.",
+				"/data/retroarch/retroarch.cfg", "audio_fastforward_mute", { "Off", "On" }, { "true", "false" });
+			items.back().hints = { "Silent until fast-forward stops.", "The game's sound, played faster with it." };
+		}
 		add(O, "gamepad", "RetroAchievements", "How strict achievements are.",
 			"/data/retroarch/retroarch.cfg", "cheevos_hardcore_mode_enable", { "Softcore", "Hardcore" }, { "false", "true" });
 		items.back().hints = { "Save states, rewind and cheats still work.", "Those are locked, and unlocks count as hardcore on retroachievements.org." };
@@ -1090,23 +1095,23 @@ namespace banana
 			"", "homesync", {}, {}, Item::PAGE);
 		const char* S = "System";
 		{
-			// the languages there are files for, each in its own name; the help names who translated them
-			std::vector<std::string> names, codes;
-			// (each sentence translated on its own: the joined help has no line in a language file, so it stayed English)
-			std::string help = lang::tr("The language of the menu and the settings. Lines not yet translated stay in English.");
+			// the languages there are files for, each in its own name; each one's hint names who translated it (only the
+			// language picked: every translator at once was a wall of text)
+			std::vector<std::string> names, codes, by;
 			for (auto& l : lang::available(assets + "/../lang"))
 			{
 				names.push_back(l.name); codes.push_back(l.code);
+				std::string t;
 				if (!l.by.empty())
 				{
-					std::string t = lang::tr("{name} ({English name}): translated by {translator}.");
+					t = lang::tr("{name} ({English name}): translated by {translator}.");
 					for (auto [k, v] : { std::pair<std::string, std::string>{ "{name}", l.name }, { "{English name}", l.nameEn }, { "{translator}", l.by } })
 						for (size_t at = t.find(k); at != std::string::npos; at = t.find(k, at + v.size())) t.replace(at, k.size(), v);
-					help += " " + t;
 				}
+				by.push_back(t);
 			}
-			langHelp = help;
-			if (names.size() > 1) add(S, "gear", "Language", langHelp.c_str(), menu, "language", names, codes);
+			langHelp = lang::tr("The language of the menu and the settings. Lines not yet translated stay in English.");
+			if (names.size() > 1) { add(S, "gear", "Language", langHelp.c_str(), menu, "language", names, codes); items.back().hints = by; }
 		}
 		{
 			std::vector<std::string> names, tzs;
@@ -1429,7 +1434,7 @@ namespace banana
 			// (what runs the games first, as in Other systems)
 			{ "Nintendo DS", { "Emulator", "Buttons", "Quick resume", "DS language", "DS name", "Emulator configurations" } },
 			{ "Emulator configurations", { "SuperDrastic", "BananaDS" } },
-			{ "Other systems", { "Frontend", "Game screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward speed", "Fast-forward sound", "RetroAchievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
+			{ "Other systems", { "Frontend", "Game screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward", "RetroAchievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
 			// (the menu's own look first, then the screens and the sound)
 			{ "Look & sound", { "Theme", "Theme options", "Home row", "Scrape artworks", "Screens", "Sound", "Clock", "Date", "Battery", "Boot animation" } },
 			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Endless row" } },
@@ -1445,6 +1450,7 @@ namespace banana
 			{ "Game switcher", { "Game switcher", "Games in the switcher" } },
 			{ "SuperDrastic", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Threaded 3D", "Microphone", "Low latency (experimental)", "Hotkeys", "Reset buttons", "Reset DraStic" } },
 			{ "BananaDS", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Timing", "DS CPU speed", "Microphone", "Mic sensitivity", "Edge marking", "Fog", "Low latency (experimental)", "Hotkeys", "Reset BananaDS" } },
+			{ "Fast-forward", { "Fast-forward button", "Fast-forward speed", "Fast-forward sound" } },
 			{ "Picture & sound", { "Shader", "Screen border", "Picture size", "Integer scaling", "VSync", "Audio latency", "Game Boy colours", "GBC colour correction" } },
 		};
 		auto place = [&](const std::string& section, const std::string& name)
@@ -1948,7 +1954,9 @@ namespace banana
 
 	// the subpages: a section with no tile on the groups' grid, opened by A (or RIGHT) on a PAGE row of another
 	// section (its key), B there going back to that row. A new subpage is a line here and its rows in build(). summary:
-	// a row on the page whose value its row shows, the thing most worth knowing without opening it ("" none)
+	// a row on the page whose value its row shows, the thing most worth knowing without opening it ("" none): only the
+	// page's own on/off (Bluetooth, File sharing...), never its first setting (Picture & sound's row said "Off" for its
+	// Shader, as if the page were off)
 	struct Subpage { std::string key, section, summary; };
 	static const std::vector<Subpage>& subpages()
 	{
@@ -1963,7 +1971,8 @@ namespace banana
 				{ "hotkeys_sd", "SuperDrastic hotkeys" },
 				{ "hotkeys_bds", "BananaDS hotkeys" },
 					{ "ra_second", "Second screen", "retroarch_panel" },
-				{ "ra_picture", "Picture & sound", "ra_shader" },
+				{ "ra_picture", "Picture & sound" },
+				{ "ra_ff", "Fast-forward" },
 				{ "ra_systems", "Per system configurations" },
 				{ "net_wifi", "Wi-Fi" },
 				{ "net_bt", "Bluetooth", "bluetooth" },
@@ -1975,9 +1984,9 @@ namespace banana
 				{ "pw_battery", "Battery" },
 				{ "sys_reset", "Reset options" },
 				{ "sys_parental", "Parental controls", "parental" },
-				{ "theme_options", "Theme options", "accent" },
+				{ "theme_options", "Theme options" },
 				{ "screens_page", "Screens" },
-				{ "sound_page", "Sound", "sounds" },
+				{ "sound_page", "Sound" },
 				{ "home_row", "Home row" },
 				{ "boxart_top_sys", "Top screen per system" },
 				{ "boxart_bottom_sys", "Bottom screen per system" },
@@ -3720,7 +3729,7 @@ namespace banana
 		pgGuide.clear();
 		one("Game page > Box art, top screen", gameHelpOf(PG_ART_TOP));
 		one("Game page > Box art, bottom screen", gameHelpOf(PG_ART_BOTTOM));
-		one("Game page > Emulator (Game Boy Advance, GBA DS on the card)", gameHelpOf(PG_GBA));
+		one("Game page > Dual screen (Game Boy Advance, GBA DS on the card)", gameHelpOf(PG_GBA));
 		pgRom = rom;
 		return n;
 	}
@@ -8191,9 +8200,8 @@ namespace banana
 		const bool plus = board_() == "rgds-plus";
 		if (row >= PG_RA && row - PG_RA < (int)pgRa.size()) return pgRa[row - PG_RA].help;
 		return row == PG_GBA
-				? "GBA DS: kyannon's emulator, its map or HUD on the bottom screen for the games it supports. BananaOS's: RetroArch "
-				  "on one screen and the game panel on the other, with the Pokémon and game companions. As the list: the Game Boy "
-				  "Advance list's own way; with GBA DS switched on there, a game a companion is for still gets BananaOS's."
+				? "GBA DS: kyannon's emulator, with a map or HUD on the bottom screen. BananaOS's: RetroArch with the game panel "
+				  "and the companions. As the list: as the Game Boy Advance list says."
 				: row == PG_EMU
 				? "SuperDrastic: DraStic onto both panels, the fastest. BananaDS: Banana's own emulator (melonDS's core), the most "
 				  "accurate. The choice is for this game only; the others follow Settings > Nintendo DS > Emulator."
@@ -8212,8 +8220,7 @@ namespace banana
 				  "loses its 3D world): if this one goes wrong, set it back. Fast, DSi CPU also runs the game's main CPU at the DSi's "
 				  "133 MHz: a game that slows down by itself on a DS (Origin HeartGold's busy towns) keeps its speed, for more of "
 				  "the handheld's power. The others follow Settings > Nintendo DS > BananaDS > Timing."
-				: row == PG_NAME ? "The name the menu shows for this game. A types it; an empty one goes back to the scraped name. Kept in "
-				  "banana/game-titles.tsv, which scraping the box art again leaves alone."
+				: row == PG_NAME ? "The name the menu shows for this game. A types it; an empty one goes back to the scraped name."
 				: row == PG_SORT ? "The library's order goes by this instead of the name: Dragon Quest 04, 05 and 09 keep IV, V and IX in their order. "
 				  "A types it; an empty one sorts by the name again."
 				: row == PG_SYNC && !message.empty() ? message
@@ -8223,9 +8230,8 @@ namespace banana
 				  "game, no BIOS. A asks first; A again deletes.")
 				: row == PG_GUIDE ? (!message.empty() ? message : "A text file beside the game with its name: " + pgGuide.substr(pgGuide.rfind('/') + 1) +
 				  ". A reads it on both panels: L and R turn its pages, B comes back here, and it opens where you left it while the menu runs.")
-				: row == PG_ACH ? lang::tr("Every achievement of this game on RetroAchievements: which are unlocked (when, and softcore or hardcore) and which "
-				  "are still locked, with their points and what each asks for. A shows the list. It is read from the site with the account in "
-				  "Settings > System > First-time setup, and kept on the card for when there is no connection.")
+				: row == PG_ACH ? lang::tr("This game's achievements on RetroAchievements, unlocked and locked, with their points. A shows the list, "
+				  "kept on the card for when you're offline.")
 				: row == PG_ART_TOP || row == PG_ART_BOTTOM ? (!message.empty() ? message : std::string(row == PG_ART_TOP
 					? "Which cover the top screen shows for this game: the one Fetch artworks got, or libretro's, TwilightBoxart's or IGDB's. "
 					: "Which cover this game's cartridge shows on the bottom screen: the one Fetch artworks got, or libretro's, TwilightBoxart's or IGDB's. ")
@@ -8273,7 +8279,7 @@ namespace banana
 		const int n = (int)pgRows.size();
 		const PgRow row = n ? pgRows[std::min(pgRow, n - 1)] : PG_NAME;
 		const std::string nameValue = gameName.empty() ? "As scraped" : gameName, sortValue = gameSort.empty() ? "By its name" : gameSort;
-		auto label = [&](PgRow r) -> std::string { if (r >= PG_RA && r - PG_RA < (int)pgRa.size()) return pgRa[r - PG_RA].label; return r == PG_EMU || r == PG_GBA ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
+		auto label = [&](PgRow r) -> std::string { if (r >= PG_RA && r - PG_RA < (int)pgRa.size()) return pgRa[r - PG_RA].label; return r == PG_EMU ? "Emulator" : r == PG_GBA ? "Dual screen" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
 			: r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_SYNC ? "Save sync" : r == PG_ACH ? "Achievements" : r == PG_GUIDE ? "Guide"
 			: r == PG_ART_TOP ? "Box art, top screen" : r == PG_ART_BOTTOM ? "Box art, bottom screen" : "Box art"; };
 		auto artValue = [&](int at, const std::string& of) { return at ? lang::tr(GAME_ART_NAMES[at]) : lang::tr("System") + ": " + lang::tr(of); };
@@ -8287,7 +8293,7 @@ namespace banana
 		box("screen", false, 0, 0, 640, 480);
 		box("hero", false, 18, 20, 604, 436);
 		icon(pgNds ? "nds" : "gamepad", 50, HEAD_ICON_Y, 3);
-		text(row >= PG_RA && row - PG_RA < (int)pgRa.size() ? pgRa[row - PG_RA].head : row == PG_EMU || row == PG_GBA ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_SYNC ? "This game's saves" : row == PG_ACH ? "This game's achievements" : row == PG_GUIDE ? "This game's guide" : row == PG_ART_TOP ? "This game's top screen cover" : row == PG_ART_BOTTOM ? "This game's bottom screen cover" : "This game's box art",
+		text(row >= PG_RA && row - PG_RA < (int)pgRa.size() ? pgRa[row - PG_RA].head : row == PG_EMU ? "This game's emulator" : row == PG_GBA ? "This game's dual screen" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_SYNC ? "This game's saves" : row == PG_ACH ? "This game's achievements" : row == PG_GUIDE ? "This game's guide" : row == PG_ART_TOP ? "This game's top screen cover" : row == PG_ART_BOTTOM ? "This game's bottom screen cover" : "This game's box art",
 			true, 17, 170, HEAD_SECTION_Y, p.muted, true, 1.4f);
 		{ AsNamed named(*this); textFit(pgTitle, true, 30, 170, HEAD_LABEL_Y, 420, p.ink, true); }
 		textFit(value(row), true, 22, 170, HEAD_VALUE_Y, 420, row == PG_DELETE && pgDelArmed ? Color::hex(0xff8a96) : p.accent, true);

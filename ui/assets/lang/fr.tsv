@@ -1194,6 +1194,9 @@ settings		Sort title	Titre de tri
 settings		Fetched	Récupéré
 settings		Find it by name	Le trouver par son nom
 settings		This game's emulator	L'émulateur de ce jeu
+settings		Dual screen	Double écran
+settings		This game's dual screen	Le double écran de ce jeu
+settings		What fast-forward's button does, how fast it goes and its sound.	Ce que fait le bouton d'avance rapide, à quelle vitesse elle va et ce qu'on entend.
 settings		This game's shader	Le shader de ce jeu
 settings		This game's 3D	La 3D de ce jeu
 settings		This game's microphone	Le microphone de ce jeu
@@ -1202,7 +1205,7 @@ settings		SuperDrastic: DraStic onto both panels, the fastest. BananaDS: Banana'
 settings		The picture's shader for this game only, in either emulator; the others follow Settings > Nintendo DS > Shader. None scales smoothly and costs no GPU work.{PLUS_SHADER_NOTE}	Le shader de l'image pour ce jeu seul, dans les deux émulateurs ; les autres suivent Paramètres > Nintendo DS > Shader. Aucun met à l'échelle en lissant, sans travail du GPU.{PLUS_SHADER_NOTE}
 settings		SuperDrastic (DraStic) only. On draws the DS's 3D beside the game, the faster way; Off draws it in step with the game, for a game whose 3D shows on the wrong screen or a frame late (the Dragon Quest games). The others follow Settings > Nintendo DS > Threaded 3D.	SuperDrastic (DraStic) uniquement. Activé affiche la 3D de la DS à côté du jeu, la méthode la plus rapide ; Désactivé l'affiche en même temps que le jeu, pour un jeu dont la 3D s'affiche sur le mauvais écran ou avec une image de retard (les jeux Dragon Quest). Les autres suivent Paramètres > Nintendo DS > 3D en parallèle.
 settings		How loud a word or a blow must be to reach this game, in either emulator: High hears a quiet voice, Low only a loud one, Off none. For a game that needs the microphone (Nintendogs) or one it bothers.	La force qu'un mot ou un souffle doit avoir pour atteindre ce jeu, dans les deux émulateurs : Élevée entend une voix douce, Faible seulement une voix forte, Désactivé rien. Pour un jeu qui a besoin du microphone (Nintendogs) ou que le micro dérange.
-settings		The name the menu shows for this game. A types it; an empty one goes back to the scraped name. Kept in banana/game-titles.tsv, which scraping the box art again leaves alone.	Le nom que le menu affiche pour ce jeu. A permet de le taper ; un nom vide revient au nom récupéré. Gardé dans banana/game-titles.tsv, qu'une nouvelle récupération des pochettes ne touche pas.
+settings		The name the menu shows for this game. A types it; an empty one goes back to the scraped name.	Le nom que le menu affiche pour ce jeu. A permet de le taper ; un nom vide revient au nom récupéré.
 settings		The library's order goes by this instead of the name: Dragon Quest 04, 05 and 09 keep IV, V and IX in their order. A types it; an empty one sorts by the name again.	L'ordre de la bibliothèque suit ce titre au lieu du nom : Dragon Quest 04, 05 et 09 gardent IV, V et IX dans l'ordre. A permet de le taper ; un titre vide trie de nouveau par le nom.
 settings		For a game the box art scrape got wrong or didn't find (a translation, a hack, another name): A types its name as libretro's collection has it, then you pick the right one from what it finds. Wi-Fi needed.	Pour un jeu dont la pochette est fausse ou introuvable (une traduction, un hack, un autre nom) : A permet de taper son nom tel que la collection de libretro l'a, puis vous choisissez le bon parmi ce qu'elle trouve. Wi-Fi nécessaire.
 settings		This game	Ce jeu
@@ -2791,7 +2794,7 @@ settings		{lvl} dB	{lvl} dB
 settings		Show the list	Afficher la liste
 settings		None for this system	Aucun pour ce système
 settings		BananaDS only. How fast the DS's own CPU runs for this game, over Settings' and its Timing's. Faster stops a game's own slowdown in busy places (Origin HeartGold's towns). Above 67 MHz isn't a DS's speed: if this game hangs or goes wrong, set it back.	BananaDS uniquement. La vitesse du CPU de la DS pour ce jeu, au-dessus de celle des Paramètres et de sa Synchronisation. Plus rapide supprime les ralentissements d'un jeu dans les endroits chargés (les villes d'Origin HeartGold). Au-delà de 67 MHz, ce n'est plus la vitesse d'une DS : si ce jeu se bloque ou se comporte mal, remettez-le.
-settings		Every achievement of this game on RetroAchievements: which are unlocked (when, and softcore or hardcore) and which are still locked, with their points and what each asks for. A shows the list. It is read from the site with the account in Settings > System > First-time setup, and kept on the card for when there is no connection.	Tous les succès de ce jeu sur RetroAchievements : ceux qui sont débloqués (quand, et en softcore ou hardcore) et ceux encore verrouillés, avec leurs points et ce que chacun demande. A affiche la liste. Elle est lue sur le site avec le compte de Paramètres > Système > Première configuration, et gardée sur la carte pour quand il n'y a pas de connexion.
+settings		This game's achievements on RetroAchievements, unlocked and locked, with their points. A shows the list, kept on the card for when you're offline.	Les succès de ce jeu sur RetroAchievements, débloqués et verrouillés, avec leurs points. A affiche la liste, gardée sur la carte pour quand vous êtes hors ligne.
 settings		As in Settings ({gcpu} MHz)	Comme dans les Paramètres ({gcpu} MHz)
 settings		This game's DS CPU speed	La vitesse du CPU DS de ce jeu
 settings		This game's achievements	Les succès de ce jeu
@@ -3376,7 +3379,7 @@ settings		Counted	Compté
 settings		Dark whatever the menu's theme is: less light beside the game.	Sombre quel que soit le thème du menu : moins de lumière à côté du jeu.
 settings		Four shades of grey.	Quatre nuances de gris.
 settings		GBA DS	GBA DS
-settings		GBA DS: kyannon's emulator, its map or HUD on the bottom screen for the games it supports. BananaOS's: RetroArch on one screen and the game panel on the other, with the Pokémon and game companions. As the list: the Game Boy Advance list's own way; with GBA DS switched on there, a game a companion is for still gets BananaOS's.	GBA DS : l'émulateur de kyannon, avec sa carte ou son HUD sur l'écran du bas pour les jeux qu'il prend en charge. Celui de BananaOS : RetroArch sur un écran et le panneau de jeu sur l'autre, avec les compagnons Pokémon et de jeu. Comme la liste : le réglage de la liste Game Boy Advance ; si GBA DS y est activé, un jeu qui a un compagnon garde celui de BananaOS.
+settings		GBA DS: kyannon's emulator, with a map or HUD on the bottom screen. BananaOS's: RetroArch with the game panel and the companions. As the list: as the Game Boy Advance list says.	GBA DS : l'émulateur de kyannon, avec une carte ou un HUD sur l'écran du bas. Celui de BananaOS : RetroArch avec le panneau de jeu et les compagnons. Comme la liste : comme le dit la liste Game Boy Advance.
 settings		GBC	GBC
 settings		GBC colour correction	Correction des couleurs GBC
 settings		GBC only	GBC seulement
