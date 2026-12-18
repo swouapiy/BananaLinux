@@ -2589,6 +2589,7 @@ namespace banana
 	// row a 64 px); on the scrollbar, the list goes where it is. Up or down past the ends, a little give
 	bool Settings::touchMove(float x, float y)
 	{
+		if (page == SWITCHER && mOpen && downOnRow) return swTouchMove(x / s, y / s);
 		if (caretDrag && downOnRow)
 		{
 			size_t at = caretAt(24, kbRoom(), x / s - 38);
@@ -2656,7 +2657,7 @@ namespace banana
 		float cx = x / s, cy = y / s;
 		if (down)
 		{
-			downX = cx; downY = cy; downOnRow = true; listDrag = barDrag = false;
+			downX = cx; downY = cy; downOnRow = true; listDrag = barDrag = swDrag = false;
 			// the keyboard's text: the cursor under the finger at once, and following it as it slides (touchMove)
 			caretDrag = page == KEYBOARD && !pw.empty() && cy >= 12 && cy <= 68;
 			if (caretDrag) pwAt = caretAt(24, kbRoom(), cx - 38);
@@ -2672,6 +2673,7 @@ namespace banana
 		if (!downOnRow) return NONE;
 		downOnRow = false;
 		if (listDrag || barDrag) return endListDrag();
+		if (swDrag) return swEndDrag();
 		if (hotAsk)
 		{
 			if (downY >= 418 && downY <= 466) return pressHotAsk(downX < 320 ? Key::B : Key::A);
@@ -3456,6 +3458,7 @@ namespace banana
 	bool Settings::animating() const
 	{
 		if (mOpen && mqMoving) return true;	// a marquee scrolling
+		if (mOpen && page == SWITCHER) return swOpt < 0 && (swDrag || (swAt >= 0 && swAt != swSel));	// the shelf sliding
 		if (!mOpen || page != LIST) return false;
 		if (inGroups) return aCol != gsel % 3 || aRow != gsel / 3;
 		return aPick != sel || aTop != top || listDrag || barDrag;
@@ -3468,7 +3471,8 @@ namespace banana
 		aLast = t;
 		float k = 1 - (float)std::exp(-dt / 55.0);
 		auto ease = [&](float& v, float to) { if (v < -0.5f) v = to; v += (to - v) * k; if (std::fabs(to - v) < 0.01f) v = to; };
-		if (inGroups) { ease(aCol, (float)(gsel % 3)); ease(aRow, (float)(gsel / 3)); }
+		if (mOpen && page == SWITCHER) { if (swDrag) swAt = swDragPos; else ease(swAt, (float)swSel); }
+		else if (inGroups) { ease(aCol, (float)(gsel % 3)); ease(aRow, (float)(gsel / 3)); }
 		else
 		{
 			int g = groupOf(sel);

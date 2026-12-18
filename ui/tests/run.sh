@@ -431,6 +431,15 @@ EOF
     [ -n "$px" ] && [ $g -gt $((r + 60)) ] && [ $g -gt $b ] || { echo "FAIL $size: switcher: the game's picture isn't behind the top panel (got '$px' where its green is)"; fail=1; }
     px=$(swpx bot 320 120); swrgb "$px"
     [ -n "$px" ] && [ $r -gt $((g + 60)) ] && [ $r -gt $b ] || { echo "FAIL $size: switcher: the game's picture isn't behind the bottom panel (got '$px' where its orange is)"; fail=1; }
+    # the shelf under a finger: dragged two covers' worth to the left (held still before letting go: no flick), the third
+    # game is picked; a tap on the cover left of the middle picks that one
+    "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
+        --roms "$FX/roms" --data "$SW" --script "home nds; launchpath $FX/roms/gba/Orchard Tactics.gba; gameend 30; \
+            launchpath $FX/roms/nds/Banana Kart DS.nds; gameend 30; launchpath $FX/roms/gba/Tiny Fruit Advance.gba; gameend 30; \
+            ftwice; touchdown 1 500 320; touchmove 1 480 320; touchmove 1 400 320; touchmove 1 300 320; touchmove 1 172 320; sleep 200; touchup 1 172 320; \
+            switcherstate; touchdown 1 166 320; touchup 1 166 320; switcherstate" 2>> "$slog" || { echo "FAIL $size: banana-ui (switcher swipe) exited $?"; fail=1; }
+    grep -q "ftwice: switcher 0 4 -1 0" "$slog" && grep -q "switcher: 2 4 -1 0" "$slog" && grep -q "switcher: 1 4 -1 0" "$slog" ||
+        { echo "FAIL $size: switcher: the shelf didn't follow the finger, or a tap didn't pick: $(grep 'ftwice: switcher\|switcher: [0-9]' "$slog" | tail -n 3 | tr '\n' ' ')"; fail=1; }
     printf 'game_switcher = off\n' > "$SW/bananad.conf"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
         --roms "$FX/roms" --data "$SW" --script "home nds; ftwice; launchpath $FX/roms/nds/Peel Quest.nds; gameend 30" 2>> "$slog" || { echo "FAIL $size: banana-ui (game switcher off) exited $?"; fail=1; }

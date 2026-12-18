@@ -438,6 +438,13 @@ namespace banana
 		bool swFromGame = false, swArmed = false;
 		std::string swNow;	// the game left as the switcher opened (B goes back into it), "" opened from the menu
 		std::map<std::string, rnds::TexPtr> swTex;
+		// the shelf's place (covers from the first, eased towards swSel; -1 none yet) and a finger dragging it: where it
+		// started, where it is, how fast it went (covers a second) and when it last moved
+		float swAt = -1, swDragFrom = 0, swDragPos = 0, swDragVel = 0;
+		bool swDrag = false;
+		double swDragAt = 0;
+		bool swTouchMove(float cx, float cy);
+		Result swEndDrag();
 		struct SwOpt { int id; std::string label, sub; };
 		std::vector<SwOpt> swOptions() const;
 		rnds::TexPtr swArt(const std::string& path);
