@@ -426,9 +426,10 @@ EOF
     [ "$(ls "$SW/switcher-shots" 2>/dev/null | wc -l)" = 1 ] && [ ! -e "$SR/switch-shot.ppm" ] ||
         { echo "FAIL $size: switcher: the game's picture not kept: $(ls "$SW/switcher-shots" "$SR" 2>&1 | tr '\n' ' ')"; fail=1; }
     swpx() { convert "$OUT/$size-switcher-now-$1.png" -crop 1x1+$(( ${size%x*} * $2 / 640 ))+$(( ${size#*x} * $3 / 480 )) -depth 8 txt:- 2>/dev/null | grep -o '#[0-9A-F]\{6\}' | head -n 1; }
-    px=$(swpx top 320 300); px=${px:-#000000}; r=$((16#${px:1:2})) g=$((16#${px:3:2})) b=$((16#${px:5:2}))
+    swrgb() { set -- $(printf '%s\n' "${1:-#000000}" | sed 's/^#\(..\)\(..\)\(..\)$/\1 \2 \3/'); r=$((0x$1)) g=$((0x$2)) b=$((0x$3)); }
+    px=$(swpx top 320 300); swrgb "$px"
     [ -n "$px" ] && [ $g -gt $((r + 60)) ] && [ $g -gt $b ] || { echo "FAIL $size: switcher: the game's picture isn't behind the top panel (got '$px' where its green is)"; fail=1; }
-    px=$(swpx bot 320 120); px=${px:-#000000}; r=$((16#${px:1:2})) g=$((16#${px:3:2})) b=$((16#${px:5:2}))
+    px=$(swpx bot 320 120); swrgb "$px"
     [ -n "$px" ] && [ $r -gt $((g + 60)) ] && [ $r -gt $b ] || { echo "FAIL $size: switcher: the game's picture isn't behind the bottom panel (got '$px' where its orange is)"; fail=1; }
     printf 'game_switcher = off\n' > "$SW/bananad.conf"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
