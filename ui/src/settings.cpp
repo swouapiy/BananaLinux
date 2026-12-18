@@ -1828,8 +1828,7 @@ namespace banana
 		if (!devOn && (items[sel].key == "developer" || items[sel].section == "Developer options")) sel = 0;
 		gsel = std::min(groupOf(sel), gridCount() - 1);	// (Power has no tile: back on the first)
 		// the highlight already on that tile as the Settings show, not sliding there from where they were left
-		aCol = (float)(gsel % 3); aRow = (float)(gsel / 3);
-		aGroup = groupOf(sel); aPick = (float)sel; aTop = (float)top;
+		aCol = (float)(gsel % 3); aRow = (float)(gsel / 3);	// (a list's own place resets as its group opens: advance)
 		loadAll();
 		refreshInfo();
 		armed = -1;
