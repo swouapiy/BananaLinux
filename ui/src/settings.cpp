@@ -1827,6 +1827,9 @@ namespace banana
 		aboutTaps = 0;
 		if (!devOn && (items[sel].key == "developer" || items[sel].section == "Developer options")) sel = 0;
 		gsel = std::min(groupOf(sel), gridCount() - 1);	// (Power has no tile: back on the first)
+		// the highlight already on that tile as the Settings show, not sliding there from where they were left
+		aCol = (float)(gsel % 3); aRow = (float)(gsel / 3);
+		aGroup = groupOf(sel); aPick = (float)sel; aTop = (float)top;
 		loadAll();
 		refreshInfo();
 		armed = -1;
@@ -2587,6 +2590,13 @@ namespace banana
 	// row a 64 px); on the scrollbar, the list goes where it is. Up or down past the ends, a little give
 	bool Settings::touchMove(float x, float y)
 	{
+		if (caretDrag && downOnRow)
+		{
+			size_t at = caretAt(24, kbRoom(), x / s - 38);
+			if (at == caret()) return false;
+			pwAt = at;
+			return true;
+		}
 		if (!downOnRow || !listDraggable()) return false;
 		float cx = x / s, cy = y / s;
 		int gb = groupStart(groupOf(sel)), ge = groupEnd(groupOf(sel));
@@ -2648,6 +2658,9 @@ namespace banana
 		if (down)
 		{
 			downX = cx; downY = cy; downOnRow = true; listDrag = barDrag = false;
+			// the keyboard's text: the cursor under the finger at once, and following it as it slides (touchMove)
+			caretDrag = page == KEYBOARD && !pw.empty() && cy >= 12 && cy <= 68;
+			if (caretDrag) pwAt = caretAt(24, kbRoom(), cx - 38);
 			// on the scrollbar (the right edge beside the rows, a list longer than fits): the list jumps to that place
 			int gb = groupStart(groupOf(sel)), ge = groupEnd(groupOf(sel));
 			if (listDraggable() && ge - gb > ROWS && cx >= BAR_HIT && cy >= LIST_Y && cy <= LIST_Y + ROWS * 64)
@@ -4602,7 +4615,8 @@ namespace banana
 	{
 		(void)cx; (void)cy;
 		if (downY >= 418 && downY <= 466) return pressKeyboard(chipAt(keyboardChips(), downX));
-		// a tap on the text: the cursor there
+		// a tap on the text: the cursor there (a slide along it moved it already: it stays where the finger left it)
+		if (caretDrag) { caretDrag = false; return MOVED; }
 		if (downY >= 12 && downY <= 68)
 		{
 			if (pw.empty()) return NONE;

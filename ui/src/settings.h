@@ -635,6 +635,7 @@ namespace banana
 		wifi::Network target;			// the network the keyboard is for
 		std::string pw;
 		int kcol = 0, krow = 1, layer = 0;	// the keyboard's selection (column 0..9, row 0..4), lower / upper / symbols
+		bool caretDrag = false;	// the finger went down on the text: the cursor follows it until it lets go
 		size_t pwAt = std::string::npos;	// the text cursor in pw, a byte offset on a character's start (npos: at the end)
 		size_t caret() const { return std::min(pwAt, pw.size()); }
 		void typeAtCaret(const std::string& s);	// s typed at the cursor (as much of it as entryMax leaves room for)
@@ -726,7 +727,7 @@ namespace banana
 	public:
 		std::string updateState() const;	// the page as text (the headless test's "upstate")
 		std::string keyboardState() const { return "\"" + pw.substr(0, caret()) + "|" + pw.substr(caret()) + "\""; }	// (tests: kbstate)
-		std::string menuState() const { return "tile " + std::to_string(gsel) + " row " + std::to_string(sel) + " top " + std::to_string(top) + (inGroups ? " tiles" : " list"); }	// (tests: menustate)
+		std::string menuState() const { return "tile " + std::to_string(gsel) + " row " + std::to_string(sel) + " top " + std::to_string(top) + (inGroups ? " tiles" : " list") + " hl " + std::to_string((int)std::lround(aCol)) + "," + std::to_string((int)std::lround(aRow)); }	// (tests: menustate; hl: where the highlight is drawn now)
 		void typeText(const std::string& t) { if (page == KEYBOARD) { size_t c = caret(); pw.insert(c, t); pwAt = c + t.size(); } }	// (the headless test: text typed at once, at the cursor)
 	private:
 

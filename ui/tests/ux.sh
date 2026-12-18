@@ -665,6 +665,10 @@ ux_check kbcursor 'keyboard: "xqz|"'
 # L2 and R2 (as L and R to the menu): the symbols, the cursor stays
 ux_check kbcursor 'keyboard: "xqz\[|"'
 ux_check kbcursor 'keyboard: "xqz\[q|"'
+# a slide along the text: the cursor follows the finger (to the start, then back to the end), and stays where it let go
+ux_run kbslide "home nds; press start; row Nintendo DS ds_name; press a; type abcdef; touchdown 1 300 40; kbstate; touchmove 1 200 40; touchmove 1 39 40; kbstate; touchmove 1 300 40; touchup 1 300 40; kbstate"
+ux_check kbslide 'keyboard: "|abcdef"'
+[ "$(grep -c 'keyboard: "abcdef|"' "$OUT/$size-kbslide.log")" = 2 ] || { echo "FAIL $size: the cursor didn't follow the finger along the text: $(grep 'keyboard:' "$OUT/$size-kbslide.log" | tr '\n' ' ')"; fail=1; }
 # Developer options > Button & motion test: a stand-in sensor (BANANA_IIO: the accelerometer's and gyroscope's IIO
 # devices), read through its mount matrix; buttons light while held (L2 told from L by its code), B held a second leaves
 IIO=$OUT/ux-iio-$size; rm -rf "$IIO"; mkdir -p "$IIO/iio:device0" "$IIO/iio:device1"
@@ -702,10 +706,11 @@ ux_run usbnet "home nds; press start; row Developer options usbnet; press right;
 grep -q '^usbnet = share$' "$UXFX/data/settings.conf" || { echo "FAIL $size: USB network: Share Wi-Fi wasn't saved: $(grep usbnet "$UXFX/data/settings.conf")"; fail=1; }
 ux_run usbnet-hide "home nds; press start; row Developer options dev_hide; press a; press a"
 grep -q '^usbnet = off$' "$UXFX/data/settings.conf" || { echo "FAIL $size: hiding the developer options left USB network on: $(grep usbnet "$UXFX/data/settings.conf")"; fail=1; }
-# the Settings come back on their first tile, whichever way they were left (START from a list, B from the tiles)
+# the Settings come back on their first tile, whichever way they were left (START from a list, B from the tiles), the
+# highlight drawn there from the start (hl), not sliding over from the tile they were left on
 ux_run menuhome "home nds; press start; press right; press right; press a; press down; press down; menustate; press start; menustate; press start; menustate; press right; press b; menustate"
 grep -q 'menu: tile 2' "$OUT/$size-menuhome.log" || { echo "FAIL $size: the menu test didn't reach the third tile"; fail=1; }
-[ "$(grep -c 'menu: tile 0 row 0 top 0 tiles' "$OUT/$size-menuhome.log")" = 3 ] ||
+[ "$(grep -c 'menu: tile 0 row 0 top 0 tiles hl 0,0' "$OUT/$size-menuhome.log")" = 3 ] ||
     { echo "FAIL $size: the Settings didn't come back on their first tile: $(grep 'menu:' "$OUT/$size-menuhome.log" | tr '\n' ' ')"; fail=1; }
 # the Apps shelf's RetroArch tile: RetroArch's own icon (its dark square), not the gamepad glyph
 RAFX=$OUT/ux-ra-$size; rm -rf "$RAFX"; mkdir -p "$RAFX/ra"; : > "$RAFX/ra/RetroArch.app"
