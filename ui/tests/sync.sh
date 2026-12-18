@@ -25,6 +25,9 @@ waitport() { for i in $(seq 50); do curl -s "http://127.0.0.1:$1$2" >/dev/null &
 card() { mkdir -p "$OUT/$1/banana" "$OUT/$1/run" "$OUT/$1/roms"; }
 # (the image's systems.conf, and no RetroArch cores: the systems whose save folder is a core's are said, not synced)
 export BANANA_SYSTEMS="$HERE/../system/rootfs/etc/banana/systems.conf" BANANA_LIBRETRO="$OUT/no-cores"
+# (#535: a stand-in for wifi-busy that writes what it was asked: Wi-Fi's power saving held off for each run)
+printf '#!/bin/sh\necho "$1 $2" >> "%s/wifi-busy.log"\n' "$OUT" > "$OUT/wifi-busy"; chmod +x "$OUT/wifi-busy"
+export BANANA_WIFI_BUSY=$OUT/wifi-busy
 # (RomM's games come only by Get games: before a sync run by hand, every game the server lists for a system the card
 # syncs is asked for, as the cases here were written for a card holding them all, unless GETALL=0, a case asking for
 # its own)
@@ -1611,5 +1614,9 @@ if [ -x "$HERE/banana-ui" ]; then
     grep -qx -- "$NDSROM --played" "$SL" && sed -E 's/gameend-[0-9]+\.status/gameend-N.status/' "$SL" | grep -qxF -- "--run $RUNG --report $RUNG/gameend-N.status sync --auto quit --rom $NDSROM" ||
         bad "a DS game's end: $(cat "$SL")"
 fi
+# every sync run held Wi-Fi's power saving off and gave it back (but the few this test kills outright: wifi-busy's own
+# watcher gives theirs back, system/tests/wifi-busy-test.sh)
+h=$(grep -c '^hold sync$' "$OUT/wifi-busy.log" 2>/dev/null); r=$(grep -c '^release sync$' "$OUT/wifi-busy.log" 2>/dev/null)
+[ "${h:-0}" -gt 0 ] && [ "${r:-0}" -ge $((h - 3)) ] || bad "#535: Wi-Fi's power saving: ${h:-0} holds, ${r:-0} releases by sync runs"
 [ $fail = 0 ] && echo "banana-sync: all checks passed"
 exit $fail

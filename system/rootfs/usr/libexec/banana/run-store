@@ -9,4 +9,8 @@ mkdir -p $S/data $S/apps $S/tiles
 cd $S
 export DK_DATA=$S/data DK_TOP=${BANANA_TOP:-DSI-2} DK_TOUCH_BOTTOM=${BANANA_TOUCH:-fe5e0000.i2c}
 export RNDS_STORE_CLI=/usr/share/banana/apps/store/rocknixds-store RNDS_STORE_DATA=$S/data RNDS_STORE_PLATFORM=banana
+# Wi-Fi's power saving off while it is open (#535: its downloads at full speed): held for this pid, which the Store
+# keeps (exec); wifi-busy gives it back once it has gone
+WIFI_BUSY=${BANANA_WIFI_BUSY:-/usr/libexec/banana/wifi-busy}
+[ -x "$WIFI_BUSY" ] && "$WIFI_BUSY" hold store $$ </dev/null >/dev/null 2>&1
 exec /usr/bin/rocknixds-store-ui --backend kms

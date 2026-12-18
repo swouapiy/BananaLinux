@@ -229,7 +229,11 @@ if [ -z "${BANANA_UPDATE_FEED:-}" ] && [ $CHANNEL = github ]; then
     esac
 fi
 dl() { echo "$*" > $DL.new && mv -f $DL.new $DL; }
-dfail() { dl "failed: $*"; echo "update: $*" >&2; rm -f $DL.pid; unawake; exit 1; }
+dfail() { dl "failed: $*"; echo "update: $*" >&2; rm -f $DL.pid; unawake; wifi release; exit 1; }
+# Wi-Fi's power saving off while the download runs (#535: it costs a download most of its speed): wifi-busy, held for
+# this process (BANANA_WIFI_BUSY: the tests' own; without it, as on a host, nothing)
+WIFI_BUSY=${BANANA_WIFI_BUSY:-/usr/libexec/banana/wifi-busy}
+wifi() { [ -x "$WIFI_BUSY" ] && "$WIFI_BUSY" "$1" update $$ </dev/null >/dev/null 2>&1; :; }
 # bananad doesn't sleep for idleness while a download runs (its pid in awake.pid, as banana-scrape does it; taken
 # only when no one alive holds it, and given back only when it is still this one's)
 awake() { _p=$(cat $RUN/awake.pid 2>/dev/null); { [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null; } || echo $$ > $RUN/awake.pid; }
@@ -586,6 +590,7 @@ download)
     flock -n 9 || { echo "update: a download is already running" >&2; exit 1; }
     echo $$ > $DL.pid
     cpid=
+    wifi hold
     F=$(field file); URL=$(field url); SUMS=$(field sums); TOTAL=$(num "$(field size)"); TOTAL=${TOTAL:-0}
     [ "$(field state)" = newer ] || [ "$(field last_state)" = newer ] || dfail "there is no newer version to download: Check for updates first"
     [ "$(field board)" = "$BOARD" ] || dfail "that check was for the $(field board), this is the $BOARD"
@@ -609,7 +614,7 @@ download)
     sum=$(net $CURL -fL $AUTH $BANANA_UPDATE_CURL "$SUMS") || dfail "$(net_error $? "$SRC") (fetching SHA256SUMS-$BOARD.txt)"
     sum=$(printf '%s\n' "$sum" | awk -v f="$F" '$2 == f || $2 == "*" f { print $1; exit }')
     [ ${#sum} = 64 ] || dfail "the release's SHA256SUMS-$BOARD.txt doesn't list $F"
-    trap 'trap - TERM INT HUP; [ -n "$cpid" ] && kill $cpid 2>/dev/null; dl "cancelled $(size_of "$T") $TOTAL"; rm -f $DL.pid; unawake; exit 130' TERM INT HUP
+    trap 'trap - TERM INT HUP; [ -n "$cpid" ] && kill $cpid 2>/dev/null; dl "cancelled $(size_of "$T") $TOTAL"; rm -f $DL.pid; unawake; wifi release; exit 130' TERM INT HUP
     if [ "$TOTAL" = 0 ] || [ "$have" -lt "$TOTAL" ]; then
         for again in 1 2; do
             # resumed from what is there (-C -): GitHub's file host answers ranges
@@ -638,7 +643,7 @@ download)
     trap - TERM INT HUP
     mkdir -p $DATA/logs; echo "$(date '+%Y-%m-%d %H:%M:%S') downloaded $F (SHA-256 checked)" >> $DATA/logs/updates.log
     dl "ready $UPDATES/$F"
-    rm -f $DL.pid; unawake
+    rm -f $DL.pid; unawake; wifi release
     echo "$UPDATES/$F"
     ;;
 beta-login)

@@ -4,6 +4,7 @@
 #include "names.h"
 #include "servers.h"
 #include "transfer.h"
+#include "../wifihold.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -468,6 +469,7 @@ namespace banana
 					// what an unpacking cut short by a power cut left (no other runner is unpacking now)
 					if (!j.tempRoot.empty() && cleaned.insert(j.tempRoot).second) removeStaleTemp(j.tempRoot);
 					logLine(p, "job " + j.title);
+					WifiHold wifi("fetch");	// (Wi-Fi at full speed while it moves files: wifihold.h; the next job takes it again within 5 s)
 					Status done;
 					JobRun run(p, j, sf);
 					End e = run.run(done);
