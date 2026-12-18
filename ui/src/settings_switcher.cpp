@@ -1,16 +1,18 @@
 // banana-ui: the game switcher (Settings > System > Game switcher; switcher.h has the list and bananad's part). The last
-// games played, newest first: on the bottom panel a row of their pictures (where each was left, else its cover), the one
-// picked large on the start plate, its name under it; on the top panel its picture, its system, when it was left and its
-// play time.
+// games played, newest first, over the picture of where the newest was left (bananad's, both panels; a little dimmed):
+// on the top panel a glass banner over its top third with the picked game's cover, system, name, when it was left and its
+// play time; on the bottom panel a glass banner over its lower half with the games' covers in a row, the picked one in the
+// middle (nothing left of the first), the next on its right and a piece of the one after when there is one.
 //   games     LEFT and RIGHT (UP and DOWN too) pick, L and R the first and last; A starts it where it was left (its
-//             resume state loaded once), X its options, Y takes it out of the switcher, B back into the game left
-//             (opened from a game) or back to the menu
+//             resume state loaded once), X its options, Y takes it out of the switcher, B back to where you were: into the
+//             game left (opened from a game, where it was) or to the menu (Onion OS's way)
 //   options   Resume (or Start), Start fresh (from the title screen), Remove from the switcher, Clear the switcher (A
 //             twice); B back to the games
 // The host (main.cpp) makes the games from banana/switcher and the library, and starts the one chosen.
 #include "settings.h"
 #include "settings_draw.h"
 #include "switcher.h"
+#include "glass.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -35,14 +37,11 @@ namespace banana
 			return b;
 		}
 
-		// the cards on the bottom panel: the picked one at the middle, two each side (CSS px of a 640x480 panel)
-		constexpr float PICK_X = 222, PICK_Y = 84, PICK_W = 196, PICK_H = 200;
-		constexpr float SIDE_W = 120, SIDE_H = 140, SIDE_Y = 114, GAP = 12;
-		float sideX(int off)	// off: -2, -1, 1, 2
-		{
-			if (off < 0) return PICK_X - (GAP + SIDE_W) * -off;
-			return PICK_X + PICK_W + GAP + (GAP + SIDE_W) * (off - 1);
-		}
+		// the banners (CSS px of a 640x480 panel): the top one over the top third, the bottom one over the lower half
+		constexpr float BAND_TOP_H = 160, BAND_BOT_Y = 240;
+		// the covers on the bottom banner: square, the picked one in the middle, the others a step each way
+		constexpr float TILE = 136, TILE_Y = 252, STEP = TILE + 18, MID_X = 320 - TILE / 2;
+		const Color INK(1, 1, 1), SUB = Color::hex(0xe8e2d2), MUTED = Color::hex(0xd8d2c2);	// (on the banners' dark glass, in any theme)
 	}
 
 	void Settings::openSwitcher(const std::vector<SwitchGame>& games, bool fromGame)
@@ -50,8 +49,8 @@ namespace banana
 		swGames = games;
 		swFromGame = fromGame && !games.empty();
 		swNow = swFromGame ? games[0].rom : "";
-		// (from a game: the one before it, so F twice then A goes back and forth between two games)
-		swSel = swFromGame && games.size() > 1 ? 1 : 0;
+		// (on the newest: the game left when opened from one, in the middle with the one before it on its right)
+		swSel = 0;
 		swOpt = -1;
 		swArmed = false;
 		switchResume = switchFresh = false;
@@ -87,7 +86,7 @@ namespace banana
 	{
 		if (swOpt >= 0) return { { Key::B, "B", "Back" }, { Key::A, "A", "Choose", true } };
 		bool resumable = !swGames.empty() && swGames[swSel].resumable;
-		return { { Key::B, "B", swNow.empty() ? "Close" : "Back to game" }, { Key::X, "X", "Options" }, { Key::Y, "Y", "Remove" },
+		return { { Key::B, "B", "Back" }, { Key::X, "X", "Options" }, { Key::Y, "Y", "Remove" },
 			{ Key::A, "A", resumable ? "Resume" : "Start", true } };
 	}
 
@@ -185,14 +184,16 @@ namespace banana
 			if (r != swOpt) { swOpt = r; swArmed = false; }
 			return pressSwitcher(Key::A);
 		}
-		// the picked card starts its game; another card is picked
-		if (downX >= PICK_X && downX <= PICK_X + PICK_W && downY >= PICK_Y && downY <= PICK_Y + PICK_H) return pressSwitcher(Key::A);
-		if (downY < SIDE_Y || downY > SIDE_Y + SIDE_H) return NONE;
-		for (int off : { -2, -1, 1, 2 })
+		// the picked cover starts its game; another one is picked
+		if (downY < TILE_Y || downY > TILE_Y + TILE + 24) return NONE;
+		for (int off = -3; off <= 3; off++)
 		{
-			float x = sideX(off);
+			float x = MID_X + off * STEP;
 			int i = swSel + off;
-			if (downX >= x && downX <= x + SIDE_W && i >= 0 && i < (int)swGames.size()) { swSel = i; return MOVED; }
+			if (downX < x || downX > x + TILE || i < 0 || i >= (int)swGames.size()) continue;
+			if (!off) return pressSwitcher(Key::A);
+			swSel = i;
+			return MOVED;
 		}
 		return NONE;
 	}
@@ -208,13 +209,71 @@ namespace banana
 		return t;
 	}
 
-	// a game's picture as it was left (bananad's, through the switcher), else its cover, fitted into the box, its shape
+	// a picture filled to w x h device px (cut to its shape, centred): a cover on the shelf. A picture of both panels
+	// (bananad's) gives its top one
+	rnds::TexPtr Settings::swArtFill(const std::string& path, int w, int h)
+	{
+		if (path.empty() || w <= 0 || h <= 0) return nullptr;
+		const std::string key = "fill:" + std::to_string(w) + "x" + std::to_string(h) + ":" + path;
+		auto it = swTex.find(key);
+		if (it != swTex.end()) return it->second;
+		rnds::Bitmap b = rnds::decodeFile(path);
+		if (!b.empty() && path.find("/switcher-shots/") != std::string::npos && b.h > b.w) b = rnds::crop(b, 0, 0, b.w, b.h / 2);
+		b = rnds::cover(b, w, h);
+		rnds::TexPtr t = b.empty() ? nullptr : be->upload(b, true);
+		swTex[key] = t;
+		return t;
+	}
+
+	// the newest game's picture as it was left, split into its panels and filled to them, sharp and (the banner's part)
+	// blurred: made once as the switcher opens (swTex keeps them as "back:<file>:<panel>" and ":band<panel>")
+	void Settings::swBuildBack(const std::string& path)
+	{
+		const std::string mark = "back:" + path;
+		if (swTex.count(mark)) return;
+		swTex[mark] = nullptr;
+		rnds::Bitmap b = path.empty() ? rnds::Bitmap() : rnds::decodeFile(path);
+		if (b.empty()) return;
+		const int sw = (int)std::lround(X(640)), sh = (int)std::lround(X(480));
+		// (bananad's: the top panel over the bottom one, or one panel alone, shown on the top)
+		const bool both = b.h > b.w;
+		for (int k = 0; k < (both ? 2 : 1); k++)
+		{
+			rnds::Bitmap full = rnds::cover(both ? rnds::crop(b, 0, k ? b.h / 2 : 0, b.w, k ? b.h - b.h / 2 : b.h / 2) : b, sw, sh);
+			if (full.empty()) continue;
+			const int by = (int)std::lround(X(k ? BAND_BOT_Y : 0)), bh = (int)std::lround(X(k ? 480 - BAND_BOT_Y : BAND_TOP_H));
+			rnds::Bitmap band = rnds::crop(full, 0, by, sw, bh);
+			boxBlur(band, std::max(1, (int)std::lround(X(12))));
+			swTex[mark + ":" + std::to_string(k)] = be->upload(full, false);
+			swTex[mark + ":band" + std::to_string(k)] = be->upload(band, false);
+		}
+	}
+
+	// a panel's background: the picture (the theme's screen without one), dimmed a little, and its glass banner
+	void Settings::swBackdrop(int k)
+	{
+		const std::string path = swGames.empty() ? std::string() : swGames[0].shot;
+		swBuildBack(path);
+		auto get = [&](const std::string& key) { auto it = swTex.find(key); return it == swTex.end() ? nullptr : it->second; };
+		rnds::TexPtr full = get("back:" + path + ":" + std::to_string(k)), band = get("back:" + path + ":band" + std::to_string(k));
+		const float sw = std::round(X(640)), sh = std::round(X(480));
+		if (full) be->draw(full, 0, 0, (float)full->w, (float)full->h, Color(1, 1, 1, 1));
+		else box("screen", false, 0, 0, 640, 480);
+		be->fill(0, 0, sw, sh, Color(0.04f, 0.04f, 0.055f, 0.3f));
+		const float y = std::round(X(k ? BAND_BOT_Y : 0)), h = std::round(X(k ? 480 - BAND_BOT_Y : BAND_TOP_H));
+		if (band) be->draw(band, 0, y, (float)band->w, (float)band->h, Color(1, 1, 1, 1));
+		be->fill(0, y, sw, h, Color(23 / 255.f, 24 / 255.f, 29 / 255.f, band ? 0.6f : 0.82f));
+		const float line = std::max(1.f, std::round(s));
+		be->fill(0, k ? y : y + h - line, sw, line, Color(1, 1, 1, 0.22f));
+	}
+
+	// a game's cover, else its picture as it was left (bananad's, through the switcher), fitted into the box, its shape
 	// kept; without either, the box with the game's name
 	void Settings::swPicture(const SwitchGame& g, float x, float y, float w, float h, float alpha)
 	{
 		SPal p = pal(light);
-		rnds::TexPtr t = swArt(g.shot);
-		if (!t) t = swArt(g.art);
+		rnds::TexPtr t = swArt(g.art);
+		if (!t) t = swArt(g.shot);
 		if (t)
 		{
 			float k = std::min(w / t->w, h / t->h);
@@ -240,39 +299,45 @@ namespace banana
 		const int n = (int)swGames.size();
 		if (!n) return;
 		const SwitchGame& g = swGames[swSel];
-		const bool isNow = !swNow.empty() && g.rom == swNow;
-		auto when = [&](const SwitchGame& x) -> std::string
-		{
-			if (!swNow.empty() && x.rom == swNow) return "Just left";
-			return switcher::agoLine(x.saved, x.when, nowT);
-		};
+		const Color accent = Color::hex(rnds::accent.base);
 
-		// ---- top: the game picked, its cover and what it was ----
+		// ---- top: the picked game on the banner ----
 		beginScreen(0);
-		box("screen", false, 0, 0, 640, 480);
-		box("hero", false, 18, 20, 604, 436);
-		swPicture(g, 46, 56, 220, 340, 1);
-		text(g.system, true, 17, 296, 62, p.muted, true, 1.4f);
+		swBackdrop(0);
+		swPicture(g, 24, 18, 94, 124, 1);
+		const char* tag = g.resumable ? "Resume" : "Start";
+		const float tagW = text(tag, true, 16, 0, 0, p.onPick, true, 1.5f, true) + 28, tagX = 616 - tagW;
+		box("pick", true, tagX, 63, tagW, 34);
+		text(tag, true, 16, tagX + 14, 70, p.onPick, true, 1.5f);
+		const float tx = 140, tw = tagX - 16 - tx;
+		text(fit(g.system, true, 15, tw, true, 1.6f), true, 15, tx, 24, MUTED, true, 1.6f);
 		{
 			AsNamed an(*this);
-			wrapped(g.title, 28, 296, 90, 300, 3, p.ink);
+			wrapped(g.title, 28, tx, 46, tw, 2, INK);
 		}
-		std::string w = when(g);
-		if (!w.empty()) text(fit(w, true, 22, 300), true, 22, 296, 214, p.accent);
+		// when it was left, then its play time (each its own line for the translations)
+		std::string w = !swNow.empty() && g.rom == swNow ? std::string("Just left") : switcher::agoLine(g.saved, g.when, nowT);
 		std::string pt = playTime(g.seconds);
-		if (!pt.empty()) text(fit(pt, false, 18, 300), false, 18, 296, 248, p.muted);
-		const char* say = !g.resumable ? "This game can't be saved halfway: it starts from its title screen."
-			: isNow ? "B goes back into it, where you left it."
-			: g.saved ? "A goes back to where you left it."
-			: "A starts it from its last resume state, or from its title screen without one.";
-		wrapped(say, 18, 296, 300, 300, 4, p.muted);
+		float lx = tx;
+		if (!w.empty())
+		{
+			std::string f = fit(w, false, 17, tw);
+			text(f, false, 17, lx, 120, SUB);
+			lx += text(f, false, 17, 0, 0, SUB, false, 0, true);
+		}
+		if (!pt.empty() && lx < tx + tw - 40)
+		{
+			if (!w.empty()) { AsNamed an(*this); text("  ·  ", false, 17, lx, 120, MUTED); lx += text("  ·  ", false, 17, 0, 0, MUTED, false, 0, true); }
+			text(fit(pt, false, 17, tx + tw - lx), false, 17, lx, 120, SUB);
+		}
 		be->endScreen();
 
-		// ---- bottom: the games, or the picked one's options ----
+		// ---- bottom: the games on the banner, or the picked one's options ----
 		beginScreen(1);
-		box("screen", false, 0, 0, 640, 480);
+		swBackdrop(1);
 		if (swOpt >= 0)
 		{
+			be->fill(0, 0, std::round(X(640)), std::round(X(480)), Color(0.04f, 0.04f, 0.055f, 0.55f));
 			auto o = swOptions();
 			for (int r = 0; r < (int)o.size(); r++)
 			{
@@ -283,48 +348,37 @@ namespace banana
 				text(fit(o[r].label, true, 19, 560), true, 19, 36, y + 8, c);
 				text(fit(o[r].sub, false, 15, 560), false, 15, 36, y + 33, on ? p.onPickAccent : p.muted);
 			}
+			box("bubble", false, 18, 14, 604, 54);
+			AsNamed an(*this);
+			text(fit(g.title, true, 22, 560), true, 22, 38, 28, p.ink);
 		}
 		else
 		{
-			for (int off : { -2, -1, 1, 2 })
+			const int tile = (int)std::lround(X(TILE));
+			for (int off = -3; off <= 3; off++)
 			{
-				int i = swSel + off;
-				if (i < 0 || i >= n) continue;
-				float x = sideX(off);
-				box("slot", false, x, SIDE_Y, SIDE_W, SIDE_H);
-				swPicture(swGames[i], x + 10, SIDE_Y + 12, SIDE_W - 20, SIDE_H - 24, std::abs(off) == 2 ? 0.45f : 1);
-				if (!swNow.empty() && swGames[i].rom == swNow)
+				const int i = swSel + off;
+				const float x = MID_X + off * STEP;
+				if (i < 0 || i >= n || x <= -TILE || x >= 640) continue;
+				const SwitchGame& e = swGames[i];
+				const bool on = !off;
+				if (on)
 				{
-					float tw = text("Now", true, 15, 0, 0, p.accent, true, 1.4f, true);
-					text("Now", true, 15, x + (SIDE_W - tw) / 2, SIDE_Y + SIDE_H + 8, p.accent, true, 1.4f);
+					// (the picked one: a frame in the accent, a little away from the cover)
+					const float o = 7, t = 4;
+					be->fill(std::round(X(x - o)), std::round(X(TILE_Y - o)), std::round(X(TILE + 2 * o)), std::round(X(t)), accent);
+					be->fill(std::round(X(x - o)), std::round(X(TILE_Y + TILE + o - t)), std::round(X(TILE + 2 * o)), std::round(X(t)), accent);
+					be->fill(std::round(X(x - o)), std::round(X(TILE_Y - o)), std::round(X(t)), std::round(X(TILE + 2 * o)), accent);
+					be->fill(std::round(X(x + TILE + o - t)), std::round(X(TILE_Y - o)), std::round(X(t)), std::round(X(TILE + 2 * o)), accent);
 				}
-			}
-			box("pick", true, PICK_X, PICK_Y, PICK_W, PICK_H);
-			swPicture(g, PICK_X + 14, PICK_Y + 12, PICK_W - 28, PICK_H - 52, 1);
-			const char* plate = !g.resumable ? "Start" : isNow ? "Now" : "Resume";
-			float pw = text(plate, true, 17, 0, 0, p.onPick, true, 2, true);
-			text(plate, true, 17, PICK_X + (PICK_W - pw) / 2, PICK_Y + PICK_H - 32, p.onPick, true, 2);
-			{
+				rnds::TexPtr t = swArtFill(e.art, tile, tile);
+				if (!t) t = swArtFill(e.shot, tile, tile);
+				if (t) be->draw(t, std::round(X(x)), std::round(X(TILE_Y)), (float)t->w, (float)t->h, Color(1, 1, 1, 1));
+				else swPicture(e, x, TILE_Y, TILE, TILE, 1);
 				AsNamed an(*this);
-				float tw = std::min(600.f, text(g.title, true, 22, 0, 0, p.ink, false, 0, true));
-				textFit(g.title, true, 22, 320 - tw / 2, 300, tw, p.ink, true);
+				textFit(e.title, true, 15, x, TILE_Y + TILE + 6, TILE, on ? accent : SUB, on);
 			}
-			// (the system alone: when it was played is on the top panel, a line of its own a translation finds)
-			float sw = std::min(600.f, text(g.system, false, 17, 0, 0, p.muted, false, 0, true));
-			textFit(g.system, false, 17, 320 - sw / 2, 334, sw, p.muted, false);
-			// where the picked one is in the list: a bar with its part lit
-			float bx = 40, bw = 560, seg = bw / n;
-			be->fill(std::round(X(bx)), std::round(X(378)), std::round(X(bw)), std::round(X(6)), p.line);
-			be->fill(std::round(X(bx + seg * swSel)), std::round(X(378)), std::round(X(std::max(6.f, seg))), std::round(X(6)), p.accent);
 		}
-		box("bubble", false, 18, 14, 604, 54);
-		{
-			AsNamed an(*this, swOpt >= 0);
-			text(swOpt >= 0 ? fit(g.title, true, 22, 440) : std::string("Game switcher"), true, 22, 38, 28, p.ink);
-		}
-		std::string count = std::to_string(swSel + 1) + " / " + std::to_string(n);
-		float cw = text(count, true, 17, 0, 0, p.muted, false, 0, true);
-		text(count, true, 17, 602 - cw, 31, p.muted);
 		drawChips(swChips());
 		be->endScreen();
 	}

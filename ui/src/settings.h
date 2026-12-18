@@ -74,7 +74,7 @@ namespace banana
 		// The host gives the games, the list's that the library has; A on one is LAUNCH with launchPath, and switchResume
 		// (its resume state loaded this once: the host writes resume-once) or switchFresh (from its title screen: the host
 		// sets BANANA_FRESH=1 for that start). fromGame: opened as a game was left (F tapped twice in it): that game is first,
-		// marked Now, the one before it picked, and B goes back into it
+		// picked, the one before it on its right, and B goes back into it
 		struct SwitchGame
 		{
 			std::string rom, title, system, art;	// art: its box art's file ("" none)
@@ -442,6 +442,9 @@ namespace banana
 		std::vector<SwOpt> swOptions() const;
 		rnds::TexPtr swArt(const std::string& path);
 		void swPicture(const SwitchGame& g, float x, float y, float w, float h, float alpha);
+		rnds::TexPtr swArtFill(const std::string& path, int w, int h);
+		void swBuildBack(const std::string& path);
+		void swBackdrop(int panel);
 		Result swLaunch(int i, bool fresh);
 		Result swRemove(int i);
 		Result pressSwitcher(Key k);

@@ -395,8 +395,8 @@ EOF
     done
     rm -rf "$PT"
     # the game switcher: every game that ends goes first in banana/switcher, an app never; bananad's switch-request for
-    # the game that ended opens it (the game left first, the one before it picked; A resumes that one, its resume state
-    # once), one for another game doesn't; F twice in the menu opens it; Y takes a game out of the list; with
+    # the game that ended opens it (the game left first and picked, the one before it on its right; A on that one resumes
+    # it, its resume state once), one for another game doesn't; F twice in the menu opens it; Y takes a game out of the list; with
     # game_switcher = off in bananad.conf F twice is nothing
     slog=$OUT/$size-switcher.log; SW=$OUT/switcher-data; SR=$OUT/$size-run
     rm -rf "$SW" "$SR/switch-request"; cp -r "$FX/data" "$SW"; rm -f "$SW/switcher"
@@ -414,19 +414,23 @@ EOF
     grep -q "ftwice: switcher empty" "$slog" || { echo "FAIL $size: switcher: F twice with no games: $(grep 'ftwice' "$slog" | head -n 1)"; fail=1; }
     grep -q "switcher: closed" "$slog" && [ "$(grep -c 'gameend: switcher open' "$slog")" = 1 ] ||
         { echo "FAIL $size: switcher: a request for another game opened it: $(grep 'switcher' "$slog" | head -n 3)"; fail=1; }
-    grep -q "gameend: switcher open: 1 2 -1 1" "$slog" || { echo "FAIL $size: switcher: not open on the game before: $(grep 'gameend' "$slog" | tail -n 1)"; fail=1; }
+    grep -q "gameend: switcher open: 0 2 -1 1" "$slog" || { echo "FAIL $size: switcher: not open on the game left: $(grep 'gameend' "$slog" | tail -n 1)"; fail=1; }
     grep -q "launch: .*/gba/Orchard Tactics.gba (fresh)" "$slog" || { echo "FAIL $size: switcher: Start fresh: $(grep 'launch:' "$slog" | head -n 1)"; fail=1; }
     grep -q "ftwice: switcher 0 2 -1 0" "$slog" || { echo "FAIL $size: switcher: F twice in the menu: $(grep 'ftwice' "$slog" | tail -n 2)"; fail=1; }
     grep -q "^.*switcher: 0 1 -1 0$" "$slog" || { echo "FAIL $size: switcher: Y didn't take the game out: $(grep 'switcher:' "$slog" | tail -n 2)"; fail=1; }
     [ "$swl" = "Peel Quest.nds|" ] || { echo "FAIL $size: switcher: banana/switcher holds '$swl' (want Peel Quest alone, no app)"; fail=1; }
     [ -e "$SR/switch-request" ] && { echo "FAIL $size: switcher: switch-request not taken"; fail=1; }
-    # the picture: kept for Peel Quest (its file in switcher-shots, the one from /run taken), shown on the top panel in
-    # place of its cover with Peel Quest picked (the band's green at the cover's place), and dropped when its game was
-    # played on another way
+    # the picture: kept for Peel Quest (its file in switcher-shots, the one from /run taken), behind both panels a little
+    # dimmed (the top band's green under the top banner, the bottom band's orange above the bottom one), and dropped when
+    # its game was played on another way
     [ "$(ls "$SW/switcher-shots" 2>/dev/null | wc -l)" = 1 ] && [ ! -e "$SR/switch-shot.ppm" ] ||
         { echo "FAIL $size: switcher: the game's picture not kept: $(ls "$SW/switcher-shots" "$SR" 2>&1 | tr '\n' ' ')"; fail=1; }
-    px=$(convert "$OUT/$size-switcher-now-top.png" -crop 1x1+$(( ${size%x*} * 150 / 640 ))+$(( ${size#*x} * 150 / 480 )) -depth 8 txt:- 2>/dev/null | grep -o '#[0-9A-F]\{6\}' | head -n 1)
-    [ "$px" = "#28B478" ] || { echo "FAIL $size: switcher: the game's picture isn't on the top panel (got '$px' where its green is)"; fail=1; }
+    swpx() { convert "$OUT/$size-switcher-now-$1.png" -crop 1x1+$(( ${size%x*} * $2 / 640 ))+$(( ${size#*x} * $3 / 480 )) -depth 8 txt:- 2>/dev/null | grep -o '#[0-9A-F]\{6\}' | head -n 1; }
+    swrgb() { set -- $(printf '%s\n' "${1:-#000000}" | sed 's/^#\(..\)\(..\)\(..\)$/\1 \2 \3/'); r=$((0x$1)) g=$((0x$2)) b=$((0x$3)); }
+    px=$(swpx top 320 300); swrgb "$px"
+    [ -n "$px" ] && [ $g -gt $((r + 60)) ] && [ $g -gt $b ] || { echo "FAIL $size: switcher: the game's picture isn't behind the top panel (got '$px' where its green is)"; fail=1; }
+    px=$(swpx bot 320 120); swrgb "$px"
+    [ -n "$px" ] && [ $r -gt $((g + 60)) ] && [ $r -gt $b ] || { echo "FAIL $size: switcher: the game's picture isn't behind the bottom panel (got '$px' where its orange is)"; fail=1; }
     printf 'game_switcher = off\n' > "$SW/bananad.conf"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
         --roms "$FX/roms" --data "$SW" --script "home nds; ftwice; launchpath $FX/roms/nds/Peel Quest.nds; gameend 30" 2>> "$slog" || { echo "FAIL $size: banana-ui (game switcher off) exited $?"; fail=1; }
