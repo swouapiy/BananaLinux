@@ -14,6 +14,7 @@
 #include "switcher.h"
 #include "glass.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -53,6 +54,8 @@ namespace banana
 		swSel = 0;
 		swOpt = -1;
 		swArmed = false;
+		swAt = (float)swSel;
+		swDrag = false;
 		switchResume = switchFresh = false;
 		swTex.clear();
 		mOpen = true;
@@ -186,16 +189,61 @@ namespace banana
 		}
 		// the picked cover starts its game; another one is picked
 		if (downY < TILE_Y || downY > TILE_Y + TILE + 24) return NONE;
+		const float at = swAt >= 0 ? swAt : (float)swSel;
 		for (int off = -3; off <= 3; off++)
 		{
-			float x = MID_X + off * STEP;
 			int i = swSel + off;
+			float x = MID_X + (i - at) * STEP;
 			if (downX < x || downX > x + TILE || i < 0 || i >= (int)swGames.size()) continue;
 			if (!off) return pressSwitcher(Key::A);
 			swSel = i;
 			return MOVED;
 		}
 		return NONE;
+	}
+
+	namespace { double swClock() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); } }
+
+	// a finger on the bottom banner moving sideways, further than a tap wanders: the covers follow it (a cover a STEP),
+	// the one in the middle picked as they go; past the ends, a little give
+	bool Settings::swTouchMove(float cx, float cy)
+	{
+		(void)cy;
+		const int n = (int)swGames.size();
+		if (swOpt >= 0 || n < 2 || downY < BAND_BOT_Y || downY >= 418) return false;
+		const double t = swClock();
+		if (!swDrag)
+		{
+			float ax = std::fabs(cx - downX), ay = std::fabs(cy - downY);
+			if (ax <= 16 || ax < ay) return false;
+			swDrag = true;
+			swDragFrom = swDragPos = swAt >= 0 ? swAt : (float)swSel;
+			swDragVel = 0;
+			swDragAt = t;
+			downX = cx;	// (no jump by the distance it took to tell)
+		}
+		const float hi = (float)(n - 1);
+		float at = swDragFrom - (cx - downX) / STEP;
+		if (at < 0) at /= 3; else if (at > hi) at = hi + (at - hi) / 3;
+		const double dt = std::max(1.0, t - swDragAt);
+		swDragVel += ((at - swDragPos) * 1000.0f / (float)dt - swDragVel) * 0.5f;
+		swDragVel = std::max(-12.0f, std::min(12.0f, swDragVel));	// (a jittery reading can't throw the shelf)
+		swDragPos = at;
+		swDragAt = t;
+		swSel = std::max(0, std::min(n - 1, (int)std::lround(at)));
+		return true;
+	}
+
+	// the finger let go of the shelf: it settles on a whole cover (a flick carries it on, a third of a second's worth)
+	Settings::Result Settings::swEndDrag()
+	{
+		const int n = (int)swGames.size();
+		float to = swDragPos;
+		if (swClock() - swDragAt < 100) to += swDragVel * 0.3f;	// (a finger that stopped before letting go: no flick)
+		swSel = std::max(0, std::min(n - 1, (int)std::lround(to)));
+		swAt = swDragPos;	// (it eases on from where the finger left it)
+		swDrag = false;
+		return MOVED;
 	}
 
 	rnds::TexPtr Settings::swArt(const std::string& path)
@@ -355,13 +403,13 @@ namespace banana
 		else
 		{
 			const int tile = (int)std::lround(X(TILE));
-			for (int off = -3; off <= 3; off++)
+			const float at = swAt >= 0 ? swAt : (float)swSel;
+			for (int i = std::max(0, (int)std::floor(at) - 3); i < n && i <= (int)std::ceil(at) + 3; i++)
 			{
-				const int i = swSel + off;
-				const float x = MID_X + off * STEP;
-				if (i < 0 || i >= n || x <= -TILE || x >= 640) continue;
+				const float x = std::round(MID_X + (i - at) * STEP);
+				if (x <= -TILE || x >= 640) continue;
 				const SwitchGame& e = swGames[i];
-				const bool on = !off;
+				const bool on = i == swSel;
 				if (on)
 				{
 					// (the picked one: a frame in the accent, a little away from the cover)
