@@ -46,7 +46,7 @@ namespace bsync
 	// the disc systems: a game of several files is a disc set, its discs listed in an .m3u (the cores' way to change discs)
 	const std::set<std::string> DISC_SYSTEMS = { "psx", "megacd", "pcenginecd", "dreamcast", "saturn" };
 	// the folder on the card a system's games go to (systems.conf's folder: ColecoVision's is coleco, Odyssey 2's odyssey)
-	std::string dirOf(const std::string& system) { std::string f = romFolder(system); return f.empty() ? system : f; }
+	std::string systemDir(const std::string& system) { std::string f = romFolder(system); return f.empty() ? system : f; }
 	// one more thing for the sync's note (its last line, and the menu's status when nothing failed)
 	void addNote(std::string& note, const std::string& s) { note += (note.empty() ? "" : "; ") + s; }
 	// a server ROM: its system (our folder), its stem and file name as RomM has them, the file the ROM sync writes for
@@ -179,7 +179,7 @@ namespace bsync
 			if (!list(skip, err)) return false;
 			std::map<std::string, MSystem> by;
 			std::map<std::string, std::vector<std::pair<std::string, std::string>>> alt;	// per game as by has them: its regions, its file's stem
-			for (auto& f : platforms) by[f.second].folder = dirOf(f.second);
+			for (auto& f : platforms) by[f.second].folder = systemDir(f.second);
 			// Game & Watch: the games' MAME artwork zips, in the platform's artwork folder, which RomM lists as one ROM of
 			// several files (its files only on its own page): each zip goes with its game (gameandwatch/artwork/<game>.zip,
 			// run-gw's place for it), so a chosen game brings its artwork and the folder is no game of its own
@@ -206,7 +206,7 @@ namespace bsync
 			}
 			for (auto& it : romJson)
 			{
-				std::string folder = platforms[(long long)it->num("platform_id")], fsName = it->str("fs_name"), dir = dirOf(folder);
+				std::string folder = platforms[(long long)it->num("platform_id")], fsName = it->str("fs_name"), dir = systemDir(folder);
 				long long id = (long long)it->num("id");
 				if (folder == "gameandwatch" && fsName == "artwork") continue;	// (its zips go with their games: above)
 				if (!safeRel(dir + "/" + fsName) || it->flag("missing_from_fs")) { m.skipped++; continue; }
@@ -521,7 +521,7 @@ namespace bsync
 				std::string sd2 = sd2Roms();
 				for (auto* r : c1)
 				{
-					std::string rel = dirOf(r->folder) + "/" + r->fsName;
+					std::string rel = systemDir(r->folder) + "/" + r->fsName;
 					if (exists(ROMS + "/" + rel) || (!sd2.empty() && exists(sd2 + "/" + rel)))
 					{
 						c2.push_back(r);
