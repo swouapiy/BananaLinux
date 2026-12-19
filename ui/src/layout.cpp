@@ -173,7 +173,7 @@ namespace banana
 		float scrollFrom = 0, scrollTo = 0; double scrollT0 = -1e9;
 		std::vector<std::pair<std::string, double>> cues;
 		bool wrap = false, debug = false;
-		// the theme's wrap, but not on the home row when Settings' Endless row is off
+		// the theme's wrap, but not on the home row when Settings' Infinite scroll is off
 		bool wraps() const { return wrap && (m->mView != rnds::UI::HOME || rnds::endlessHome); }
 		int serials = 0;
 		// behavior.zoom: { "steps": 3, "start": 1 }: the "zoom" hook 0..steps-1 (a grid's columns, the theme's), changed by
@@ -1454,7 +1454,7 @@ namespace banana
 			float pageW = paged ? (float)num(c, K("pageW"), w) : 0;
 			float stepX = (float)num(c, K("stepX"), itemW + gap), stepY = (float)num(c, K("stepY"), itemH + gap);
 			std::string mode = str(c, K("scrollMode"), "center");
-			bool loop = flag(c, K("loop")) && n > 0 && (source != "systems" || rnds::endlessHome);	// (Endless row off: two ends)
+			bool loop = flag(c, K("loop")) && n > 0 && (source != "systems" || rnds::endlessHome);	// (Infinite scroll off: two ends)
 			// the list the cursor is on scrolls with its eased position; another one stands at its selection
 			bool active = (source == "systems" && m->mView == rnds::UI::HOME) || (source == "games" && m->mView != rnds::UI::HOME);
 			float pos0 = active ? scroll : (float)std::max(0, cur);

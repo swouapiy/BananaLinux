@@ -3008,7 +3008,7 @@ settings		In an Apps tile	Dans une tuile Applis
 settings		With the systems	Avec les systèmes
 settings		One Apps tile at the end of the row holds every app.	Une tuile Applis au bout de la rangée contient toutes les applis.
 settings		Each app has its own tile on the row, among the systems.	Chaque appli a sa propre tuile sur la rangée, parmi les systèmes.
-settings		Endless row	Rangée sans fin
+settings		Infinite scroll	Défilement infini
 settings		Whether the home row goes round, the first system after the last.	Si la rangée d'accueil tourne en boucle, le premier système après le dernier.
 settings		The row goes round: right on the last is the first again.	La rangée tourne en boucle : droite sur le dernier revient au premier.
 settings		The row has two ends, as a game list. Plaza's pages always do.	La rangée a deux bouts, comme une liste de jeux. Les pages de Plaza en ont toujours.
