@@ -1598,5 +1598,39 @@ check "$(gwr "$GWL/roms/GNW_BALL.ZIP")" "0 mame gnw_ball" "run-gw: uppercase MAM
 check "$(gwr "$GWL/roms/Unknown.zip")" "1 " "run-gw: unknown .zip (neither MAME nor .mgw) fails with exit 1"
 check "$(grep -c "MAME doesn't know Unknown" "$GWL/err")" "1" "run-gw: unknown .zip writes error to stderr for banana-ui"
 
+echo "flycast-art: the box art Flycast fetched, as the menu's covers (#589)"
+FA=$(mktemp -d); mkdir -p "$FA/easy/userdata/boxart" "$FA/roms/media/box"
+printf 'png' > "$FA/easy/userdata/boxart/T1.png"; printf 'jpg' > "$FA/easy/userdata/boxart/T2.jpg"; printf 'png' > "$FA/easy/userdata/boxart/T3.png"
+printf 'own' > "$FA/roms/media/box/Kept.png"; : > "$FA/roms/Crazy Taxi.chd"; : > "$FA/roms/Kept.cue"; : > "$FA/roms/Odd.gdi"
+cat > "$FA/easy/userdata/boxart/flycast-gamedb.json" <<'JSON'
+[
+    {
+        "arcade": false,
+        "boxart_path": "T1.png",
+        "file_name": "Crazy Taxi.chd",
+        "name": "Crazy Taxi"
+    },
+    {
+        "boxart_path": "T3.png",
+        "file_name": "Kept.cue"
+    },
+    {
+        "boxart_path": "T2.jpg",
+        "file_name": "Not Here.chd"
+    },
+    {
+        "boxart_path": "",
+        "file_name": "Odd.gdi"
+    }
+]
+JSON
+FLYCAST_ART_WHERE="$FA/easy" sh "$L/flycast-art" "$FA/roms" 2>/dev/null
+check "$(cat "$FA/roms/media/box/Crazy Taxi.png" 2>/dev/null)" "png" "flycast-art: a game's art becomes its cover"
+check "$(cat "$FA/roms/media/box/Kept.png")" "own" "flycast-art: a cover already there is kept"
+check "$(ls "$FA/roms/media/box" | tr '\n' ' ')" "Crazy Taxi.png Kept.png " "flycast-art: nothing for games not in the folder, or with no art"
+check "$(FLYCAST_ART_WHERE="$FA/none" sh "$L/flycast-art" "$FA/roms"; echo $?)" "0" "flycast-art: no Flycast list, nothing done"
+grep -q 'flycast-art" "$(dirname "$ROM")"' "$L/run-easy"; check "$?" "0" "run-easy: calls flycast-art as a Dreamcast game ends"
+rm -rf "$FA"
+
 echo "launchers-test: $passed passed, $failed failed"
 [ $failed = 0 ]
