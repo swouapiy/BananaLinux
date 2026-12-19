@@ -1726,6 +1726,9 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		else if (op == "wait") { double ms = 0; cs >> ms; now += ms; }
 		// sleep <ms>: as wait, but the time really passes (a helper process working meanwhile: the update download)
 		else if (op == "sleep") { double ms = 0; cs >> ms; usleep((useconds_t)(ms * 1000)); now += ms; settings.update(now); }
+		// frames N: N frames of an open Settings page drawn a refresh (16 ms) apart, as the device's loop would while it
+		// slides (a shot draws two, too soon after each other for an easing to get anywhere)
+		else if (op == "frames") { int k = 0; cs >> k; for (int i = 0; i < k && settings.isOpen(); i++) { usleep(16000); now += 16; settings.update(now); settings.render(); } }
 		else if (op == "levels") logf("levels: %s", settings.levelsLine().c_str());	// the Volume and brightness rows' steps
 		else if (op == "upstate") { settings.update(now); logf("upstate: %s", settings.updateState().c_str()); }
 		// type <text>: typed on the open keyboard at once (the rest of the command, spaces too; never logged)

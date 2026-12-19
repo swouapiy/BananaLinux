@@ -406,7 +406,7 @@ EOF
         --roms "$FX/roms" --data "$SW" --script "home nds; ftwice; launchpath $FX/roms/gba/Orchard Tactics.gba; gameend 60; \
             homeid activity; press a; wait 3000; wait 1; gameend; \
             launchpath $FX/roms/nds/Peel Quest.nds; switchreq 1 - $FX/roms/gba/Orchard Tactics.gba; gameend 30; switcherstate; \
-            launchpath $FX/roms/nds/Peel Quest.nds; switchreq 1 switch-shot.ppm $FX/roms/nds/Peel Quest.nds; gameend 30; shot switcher; press left; shot switcher-now; press right; \
+            launchpath $FX/roms/nds/Peel Quest.nds; switchreq 1 switch-shot.ppm $FX/roms/nds/Peel Quest.nds; gameend 30; shot switcher; press left; shot switcher-now; press right; frames 40; shot switcher-next; \
             press x; shot switcher-options; press down; press a; \
             ftwice; press right; press y; switcherstate; press b; ftwice; switcherstate" \
         2> "$slog" || { echo "FAIL $size: banana-ui (game switcher) exited $?"; fail=1; }
@@ -431,6 +431,12 @@ EOF
     [ -n "$px" ] && [ $g -gt $((r + 60)) ] && [ $g -gt $b ] || { echo "FAIL $size: switcher: the game's picture isn't behind the top panel (got '$px' where its green is)"; fail=1; }
     px=$(swpx bot 320 120); swrgb "$px"
     [ -n "$px" ] && [ $r -gt $((g + 60)) ] && [ $r -gt $b ] || { echo "FAIL $size: switcher: the game's picture isn't behind the bottom panel (got '$px' where its orange is)"; fail=1; }
+    # R: the shelf slides, the picked cover (Orchard Tactics) comes to the middle in its frame, where Peel Quest's frame
+    # was; and the picture behind is the picked game's (Orchard Tactics has none: no green behind the top panel)
+    swnow=$(swpx bot 245 320); px=$(convert "$OUT/$size-switcher-next-bot.png" -crop 1x1+$(( ${size%x*} * 245 / 640 ))+$(( ${size#*x} * 320 / 480 )) -depth 8 txt:- 2>/dev/null | grep -o '#[0-9A-F]\{6\}' | head -n 1)
+    [ -n "$px" ] && [ "$px" = "$swnow" ] || { echo "FAIL $size: switcher: the shelf didn't slide the picked game to the middle (got '$px', its frame '$swnow')"; fail=1; }
+    px=$(convert "$OUT/$size-switcher-next-top.png" -crop 1x1+$(( ${size%x*} * 320 / 640 ))+$(( ${size#*x} * 300 / 480 )) -depth 8 txt:- 2>/dev/null | grep -o '#[0-9A-F]\{6\}' | head -n 1); swrgb "$px"
+    [ -n "$px" ] && ! { [ $g -gt $((r + 60)) ] && [ $g -gt $b ]; } || { echo "FAIL $size: switcher: the picture behind isn't the picked game's (got '$px': the first game's green)"; fail=1; }
     # the shelf under a finger: dragged two covers' worth to the left (held still before letting go: no flick), the third
     # game is picked; a tap on the cover left of the middle picks that one
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \

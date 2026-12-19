@@ -440,6 +440,7 @@ namespace banana
 		std::map<std::string, rnds::TexPtr> swTex;
 		// the shelf's place (covers from the first, eased towards swSel; -1 none yet) and a finger dragging it: where it
 		// started, where it is, how fast it went (covers a second) and when it last moved
+		std::string swBack;	// (the picture behind the switcher: the picked game's, swBuildBack)
 		float swAt = -1, swDragFrom = 0, swDragPos = 0, swDragVel = 0;
 		bool swDrag = false;
 		double swDragAt = 0;
