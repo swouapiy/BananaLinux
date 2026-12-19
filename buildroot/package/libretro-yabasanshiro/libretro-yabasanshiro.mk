@@ -14,9 +14,12 @@ LIBRETRO_YABASANSHIRO_LICENSE_FILES = yabause/COPYING
 LIBRETRO_YABASANSHIRO_DEPENDENCIES = libegl libgles
 
 define LIBRETRO_YABASANSHIRO_BUILD_CMDS
-	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D)/yabause/src/libretro platform=arm64_cortex_a53_gles3 \
-		CC="$(TARGET_CC)" CXX="$(TARGET_CXX)" AS="$(TARGET_AS)" AR="$(TARGET_AR)" \
-		CFLAGS="$(TARGET_CFLAGS) -Wno-implicit-function-declaration" CXXFLAGS="$(TARGET_CXXFLAGS)"
+	# The flags go in the environment: on make's command line they'd replace the Makefile's own
+	# "CFLAGS += $(INCFLAGS)" (its include paths, libchdr's among them) instead of being added to.
+	$(TARGET_MAKE_ENV) CFLAGS="$(TARGET_CFLAGS) -Wno-implicit-function-declaration" \
+		CXXFLAGS="$(TARGET_CXXFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)" \
+		$(MAKE) -C $(@D)/yabause/src/libretro platform=arm64_cortex_a53_gles3 \
+		CC="$(TARGET_CC)" CXX="$(TARGET_CXX)" AS="$(TARGET_AS)" AR="$(TARGET_AR)"
 endef
 
 define LIBRETRO_YABASANSHIRO_INSTALL_TARGET_CMDS
