@@ -516,6 +516,7 @@ others are in Settings › Other systems › the system › Emulator.
 | `mastersystem`, `gamegear`, `sg-1000` | Master System, Game Gear, SG-1000 | PicoDrive, Genesis Plus GX, Gearsystem | none |
 | `megacd` | Mega CD | PicoDrive, Genesis Plus GX | `bios_CD_U.bin`, `bios_CD_E.bin`, `bios_CD_J.bin` (the games' region) |
 | `sega32x` | 32X | PicoDrive | none |
+| `saturn` | Saturn (#590) | YabaSanshiro (GPU renderer) | none needed; `saturn_bios.bin` used when there |
 | `fds` | Famicom Disk System | FCEUmm, Nestopia UE, Mesen | `disksys.rom` |
 | `ngp`, `ngpc` | Neo Geo Pocket and Color | RACE, Beetle NeoPop | none |
 | `wonderswan`, `wonderswancolor` | WonderSwan and Color | Beetle Cygne | none |

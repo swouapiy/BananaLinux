@@ -65,7 +65,7 @@ c64_vice_defaults() {
 # RetroArch: never. N64 and PlayStation always stay on RetroArch (their cores draw with the GPU).
 BF_SYSTEMS="gb gbc gba megadrive pico-8 nes snes"    # (checked 2026-11-01 on both handhelds: front in overnight-findings)
 case $BANANA_SYSTEM in
-n64|psx|gameandwatch|"") ;;
+n64|psx|saturn|gameandwatch|"") ;;
 *)
     case $(setting ra_frontend) in
     bananafront) bf=1 ;;

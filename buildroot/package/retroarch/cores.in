@@ -142,6 +142,12 @@ config BR2_PACKAGE_LIBRETRO_HANDY
 	help
 	  Atari Lynx (its BIOS, lynxboot.img, in bios/).
 
+config BR2_PACKAGE_LIBRETRO_YABASANSHIRO
+	bool "libretro-yabasanshiro"
+	default y
+	help
+	  Sega Saturn (YabaSanshiro, its GLES renderer and AArch64 dynarec).
+
 config BR2_PACKAGE_LIBRETRO_BEETLE_VB
 	bool "libretro-beetle-vb"
 	default y
