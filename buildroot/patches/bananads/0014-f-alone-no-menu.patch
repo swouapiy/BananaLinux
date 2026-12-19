@@ -1,10 +1,10 @@
 BananaDS: F alone opens no menu (BananaLinux: Back, HOME, opens it; F tapped twice is the game switcher's)
 
 diff --git a/bananads/src/frontend_kms.cpp b/bananads/src/frontend_kms.cpp
-index 22ae989..38c6bbb 100644
+index dcd233c..7fe6c21 100644
 --- a/bananads/src/frontend_kms.cpp
 +++ b/bananads/src/frontend_kms.cpp
-@@ -2711,13 +2711,10 @@ int run_kms(Emu& emu, const Config& cfg) {
+@@ -2806,13 +2806,10 @@ int run_kms(Emu& emu, const Config& cfg) {
                          continue;
                      }
                      if (is_hotkey(x.code)) {
