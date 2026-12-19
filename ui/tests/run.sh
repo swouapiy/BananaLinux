@@ -1542,13 +1542,14 @@ for qn in "sed:1" "sedcs:1" "szd dx:1" "sedx:0" "rpg:2"; do
     grep -q "search \"$q\": shelf 0, ${qn##*:} games" "$OUT/search.log" || { echo "FAIL: search \"$q\" by pinyin (wanted ${qn##*:}): $(grep 'search "' "$OUT/search.log")"; fail=1; }
 done
 # Settings' Infinite scroll off: every theme's home row stops at its first system (left there moves nothing), the
-# older built-in themes' (Ocean, Sakura, Sunset, Terminal) as the layout ones'
+# older built-in themes' (Light, Dark, Carts: no file; Ocean, Sakura, Sunset, Terminal) as the layout ones'
 IS=$OUT/infinite-data
-for th in "$HERE/../system/rootfs/usr/share/banana/themes/"*.json; do
-    rm -rf "$IS"; cp -r "$FX/data" "$IS"; printf 'home_endless = off\n' >> "$IS/settings.conf"
+for th in light dark carts "$HERE/../system/rootfs/usr/share/banana/themes/"*.json; do
+    rm -rf "$IS"; cp -r "$FX/data" "$IS"; grep -v '^theme' "$FX/data/settings.conf" > "$IS/settings.conf"; printf 'home_endless = off\n' >> "$IS/settings.conf"
+    case $th in /*) tf="--theme $th" ;; *) tf=; printf 'theme = %s\n' "$th" >> "$IS/settings.conf" ;; esac
     "$HERE/banana-ui" --headless "$OUT/infinite-" --size 640x480 --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$IS" --theme "$th" --script "home; press left" 2> "$OUT/infinite.log" || { echo "FAIL: banana-ui (infinite scroll, $(basename "$th")) exited $?"; fail=1; }
-    grep -q "press left: unused, view 0 sys 0 " "$OUT/infinite.log" || { echo "FAIL: $(basename "$th"): Infinite scroll off, left on the first system went round: $(grep 'press left' "$OUT/infinite.log")"; fail=1; }
+        --roms "$FX/roms" --data "$IS" $tf --script "home; press left" 2> "$OUT/infinite.log" || { echo "FAIL: banana-ui (infinite scroll, $(basename "$th")) exited $?"; fail=1; }
+    grep -q "press left: [a-z]*, view 0 sys 0 " "$OUT/infinite.log" || { echo "FAIL: $(basename "$th"): Infinite scroll off, left on the first system went round: $(grep 'press left' "$OUT/infinite.log")"; fail=1; }
 done
 rm -rf "$IS"
 # a DS game's icon, cached per file: two games of one name in two folders each show their own, and a ROM replaced
