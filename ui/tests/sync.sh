@@ -43,14 +43,14 @@ has() { [ -f "$OUT/$1" ] || bad "no $1"; }
 
 # ---------------------------------------------------------------- RomM
 L=$OUT/romm-lib
-mkdir -p "$L/nds" "$L/gba" "$L/psx/Disc Game (USA)" "$L/3ds" "$L/covers"
+mkdir -p "$L/nds" "$L/gba" "$L/psx/Disc Game (USA)" "$L/amiga" "$L/covers"
 head -c 300000 /dev/urandom > "$L/nds/Peel Quest (USA).nds"
 head -c 70000 /dev/urandom > "$L/gba/Banana Run (USA).gba"
 head -c 50000 /dev/urandom > "$L/gba/Old Game (USA).gba"
-head -c 5000 /dev/urandom > "$L/3ds/Not Ours (USA).3ds"
+head -c 5000 /dev/urandom > "$L/amiga/Not Ours (USA).adf"
 head -c 5000 /dev/urandom > "$L/psx/Disc Game (USA)/Disc Game (USA) (Disc 1).bin"
 printf 'FILE "Disc Game (USA) (Disc 1).bin" BINARY\n' > "$L/psx/Disc Game (USA)/Disc Game (USA) (Disc 1).cue"
-printf '\211PNG\r\n\032\nfake' > "$L/covers/102.png"          # Banana Run's cover (ids: 3ds 101, gba 102 103, nds 104, psx 105)
+printf '\211PNG\r\n\032\nfake' > "$L/covers/102.png"          # Banana Run's cover (ids: amiga 101, gba 102 103, nds 104, psx 105)
 P=$(port)
 python3 "$HERE/tests/fake-romm.py" "$P" "$L" & PIDS="$PIDS $!"
 waitport "$P" /api/heartbeat || bad "fake RomM didn't start"
@@ -78,7 +78,7 @@ has "ra/roms/nds/Peel Quest (USA).nds"; has "ra/roms/gba/Banana Run (USA).gba"; 
 has "ra/roms/psx/Disc Game (USA).m3u"; has "ra/roms/psx/.discs/Disc Game (USA)/Disc Game (USA) (Disc 1).bin"
 cmp -s "$L/nds/Peel Quest (USA).nds" "$OUT/ra/roms/nds/Peel Quest (USA).nds" || bad "the NDS ROM isn't the server's"
 [ "$(cat "$OUT/ra/roms/psx/Disc Game (USA).m3u")" = ".discs/Disc Game (USA)/Disc Game (USA) (Disc 1).cue" ] || bad "PS1 m3u: $(cat "$OUT/ra/roms/psx/Disc Game (USA).m3u")"
-[ -d "$OUT/ra/roms/3ds" ] && bad "a platform BananaOS has no system for was synced"
+[ -d "$OUT/ra/roms/amiga" ] && bad "a platform BananaOS has no system for was synced"
 [ "$(cat "$OUT/ra/roms/gba/Old Game (USA).gba")" = "the user's own" ] || bad "the user's own file was overwritten"
 grep -q "conflicts" "$OUT/romm-sync1.log" && grep -q "1 conflicts" "$OUT/romm-sync1.log" || bad "the user's file wasn't reported as a conflict"
 G=$OUT/ra/roms/gba/gamelist.xml
@@ -418,6 +418,26 @@ for t in "Pocket Hack [Hack by Someone v1.0]" "Pocket Hack" "Twin (USA)" "Twin (
 done
 grep -qF '<name>Pocket Hack [Hack by Someone v1.0]</name>' "$OUT/rz/roms/gba/gamelist.xml" && grep -qF '<name>Twin (Japan)</name>' "$OUT/rz/roms/gba/gamelist.xml" ||
     bad "gamelist names: $(grep '<name>' "$OUT/rz/roms/gba/gamelist.xml" | tr -d '\t' | tr '\n' ' ')"
+# (#583) the systems 0.8.0 added, by RomM's slugs: a Dreamcast disc set as an .m3u of its discs, as a PS1 one; a
+# ColecoVision game in the folder systems.conf names (coleco), its cover with it; Saturn's and Neo Geo's slugs
+LN=$OUT/romm-lib-new; mkdir -p "$LN/dc/Sky Game (USA)" "$LN/colecovision" "$LN/saturn" "$LN/neogeoaes"
+head -c 4000 /dev/urandom > "$LN/dc/Sky Game (USA)/Sky Game (USA) (Disc 1).chd"; head -c 4000 /dev/urandom > "$LN/dc/Sky Game (USA)/Sky Game (USA) (Disc 2).chd"
+head -c 3000 /dev/urandom > "$LN/colecovision/Cave Run (USA).col"; head -c 3000 /dev/urandom > "$LN/saturn/Night Flight (USA).chd"
+head -c 3000 /dev/urandom > "$LN/neogeoaes/kof98.zip"
+PN=$(port)
+python3 "$HERE/tests/fake-romm.py" "$PN" "$LN" & PIDS="$PIDS $!"
+waitport "$PN" /api/heartbeat || bad "the new systems' stand-in didn't start"
+UN=http://127.0.0.1:$PN
+card rn
+bs rn pair "$UN" "$(curl -s -XPOST "$UN/test/token" -d '{}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')" >/dev/null 2>&1 || bad "rn: pairing failed: $(st rn)"
+bs rn sync > "$OUT/new-systems-sync.log" 2>&1 || bad "the new systems' sync: $(tail -3 "$OUT/new-systems-sync.log")"
+has "rn/roms/dreamcast/Sky Game (USA).m3u"; has "rn/roms/dreamcast/.discs/Sky Game (USA)/Sky Game (USA) (Disc 2).chd"
+[ "$(cat "$OUT/rn/roms/dreamcast/Sky Game (USA).m3u" | tr '\n' '|')" = ".discs/Sky Game (USA)/Sky Game (USA) (Disc 1).chd|.discs/Sky Game (USA)/Sky Game (USA) (Disc 2).chd|" ] ||
+    bad "Dreamcast m3u: $(cat "$OUT/rn/roms/dreamcast/Sky Game (USA).m3u")"
+has "rn/roms/coleco/Cave Run (USA).col"; [ -d "$OUT/rn/roms/colecovision" ] && bad "ColecoVision's games went to colecovision/, not systems.conf's coleco/"
+grep -q '<path>./Cave Run (USA).col</path>' "$OUT/rn/roms/coleco/gamelist.xml" || bad "ColecoVision's gamelist isn't in coleco/"
+has "rn/roms/saturn/Night Flight (USA).chd"; has "rn/roms/neogeo/kof98.zip"
+bs rn games 2>/dev/null | cut -f1 | sort -u | tr '\n' ' ' | grep -qx "coleco dreamcast neogeo saturn " || bad "the new systems' games list: $(bs rn games 2>&1 | cut -f1 | sort -u | tr '\n' ' ')"
 # games to the second SD card (homesync_roms_to = sd2; its roms folder is the one run/sd2/roms names, as the sd2
 # script writes it): new games go there with their covers and gamelist, a game already on this card stays here, a
 # card that's out holds its games back (never this card instead), and back in nothing downloads twice

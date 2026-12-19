@@ -77,7 +77,7 @@ MAX_ROM_IDS = 500
 NAME_HOLD = timedelta(minutes=10)
 SCOPES = ["me.read", "roms.read", "platforms.read", "assets.read", "assets.write", "devices.read", "devices.write"]
 SYNC_MODES = ("api", "file_transfer", "push_pull")
-SLUGS = {"nds": "nds", "gba": "gba", "psx": "psx", "megadrive": "genesis", "3ds": "3ds"}
+SLUGS = {"nds": "nds", "gba": "gba", "psx": "psx", "megadrive": "genesis", "3ds": "3ds"}     # (else the folder's name)
 TAG = re.compile(r" \[\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\]")
 EXT = re.compile(r"\.(([a-z]+\.)*\w+)$")
 TAGS = re.compile(r"(?:\s*(?:\([^)]*\)|\[[^]]*\]))+\s*$")
