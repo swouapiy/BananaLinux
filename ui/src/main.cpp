@@ -1275,7 +1275,7 @@ static void switcherDrop(const std::string& data, const std::string& rom)
 }
 
 // a game's picture kept (bananad's, from /run: a copy, as /data is another file system), or dropped when there is none
-// for this end: a game played on and quit another way isn't where that picture shows any more. Its list's pictures
+// for this end: an older one isn't where the game was left any more. Its list's pictures
 // only: one for a game the list has let go (more than 20 since) is dropped as the list is written
 static void switcherShot(const std::string& data, const std::string& rom, const std::string& from, const std::vector<switcher::Entry>& list)
 {
@@ -1322,6 +1322,26 @@ static bool switcherFromMenu(Host& lib, Settings& st, const std::string& data)
 	return true;
 }
 
+// the game's picture now, before the menu closes it (the game panel's QUIT): bananad --shot reads the panels (as root,
+// as it does at an F press) into <run>/switch-shot.ppm for switcherAfterGame. At most a second; nothing when it fails
+static void gameShot()
+{
+	const char* bin = getenv("BANANA_BANANAD") ? getenv("BANANA_BANANAD") : "/usr/sbin/bananad";
+	if (access(bin, X_OK) != 0) return;
+	pid_t p = fork();
+	if (p == 0)
+	{
+		int nul = open("/dev/null", O_WRONLY);
+		if (nul >= 0) { dup2(nul, 1); close(nul); }
+		execl(bin, bin, "--shot", (char*)nullptr);
+		_exit(127);
+	}
+	if (p < 0) return;
+	for (int i = 0; i < 100; i++) { int st; if (waitpid(p, &st, WNOHANG) != 0) return; usleep(10000); }
+	kill(p, SIGKILL); waitpid(p, nullptr, 0);
+	logf("game panel: the game's picture took too long, left out");
+}
+
 // a game ended (runGame, the headless gameend): its line first in banana/switcher (not an app's: playtime.h); and when
 // bananad closed it for the switcher (F tapped twice: <run>/switch-request names it), the switcher opens with it first. True
 // when it opened
@@ -1333,7 +1353,17 @@ static bool switcherAfterGame(Host& lib, Settings& st, const std::string& data, 
 	bool asked = switcher::readRequest(req, q) && q.rom == rom;
 	unlink(req.c_str());	// (one for another game, an old one: not this game's to act on, nor the next's)
 	// (bananad's picture is under its run folder, and named by the request alone: one from elsewhere isn't read)
-	const std::string shot = asked && !q.shot.empty() && q.shot.compare(0, run.size() + 1, run + "/") == 0 && q.shot.find("..") == std::string::npos ? q.shot : "";
+	std::string shot = asked && !q.shot.empty() && q.shot.compare(0, run.size() + 1, run + "/") == 0 && q.shot.find("..") == std::string::npos ? q.shot : "";
+	// a game ended another way: its latest picture (bananad's game_shot: at an F press, Back held, a sleep, the game panel's
+	// QUIT) when it is of this game (switch-shot.rom names it); one of another game, an old one, is dropped
+	{
+		const std::string last = run + "/switch-shot.ppm", of = run + "/switch-shot.rom";
+		std::string r;
+		if (FILE* f = fopen(of.c_str(), "r")) { char ln[4200]; if (fgets(ln, sizeof ln, f)) { r = ln; while (!r.empty() && r.back() == '\n') r.pop_back(); } fclose(f); }
+		unlink(of.c_str());
+		if (shot.empty() && !rom.empty() && r == rom && access(last.c_str(), R_OK) == 0) shot = last;
+		else if (!r.empty() && shot != last) unlink(last.c_str());
+	}
 	if (rom.empty() || playtimeApp(sysId, rel)) { if (!shot.empty()) unlink(shot.c_str()); return false; }
 	auto list = switcher::read(data + "/switcher");
 	switcher::touch(list, rom, (long long)time(nullptr), asked && q.saved);
@@ -3906,6 +3936,7 @@ int main(int argc, char** argv)
 		// a tile's command: RetroArch's (its stdin), or PPSSPP's hotkey on the panel's keyboard
 		auto command = [&](Settings::GameAction a, const char* via)
 		{
+			if (a == Settings::G_QUIT) gameShot();	// (the switcher's picture of the game as it was left)
 			if (pspGame)
 			{
 				const char* what = a == Settings::G_SAVE ? "save state" : a == Settings::G_LOAD ? "load state" : a == Settings::G_MENU ? "menu" :

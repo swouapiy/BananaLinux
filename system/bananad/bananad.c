@@ -1627,6 +1627,25 @@ static void put_run_file(const char *path, const char *text)
 	rename(tmp, path);
 }
 
+/* the game's picture now, for the switcher's card and background whichever way the game ends: taken at each F press
+ * (before the emulator's menu, or the switcher's second tap), at Back held, as it goes to sleep (a power-off from sleep
+ * may follow) and for the game panel's QUIT (banana-ui runs bananad --shot). SW_SHOT_ROM names the game it is of; the
+ * menu keeps it as that game's when the game ends (switcherAfterGame) and removes both. 0: none (no panel read, the
+ * game switcher off, no game) */
+#define SW_SHOT_ROM "/run/banana/switch-shot.rom"
+static int game_shot(pid_t game)
+{
+	if (!cfg.switcher || !game) return 0;
+	char rom[1024], m[1100];
+	game_rom(game, rom, sizeof rom);
+	unlink(SW_SHOT_ROM);
+	if (!rom[0]) return 0;
+	if (!switch_shot(SW_SHOT)) return 0;
+	snprintf(m, sizeof m, "%s\n", rom);
+	put_run_file(SW_SHOT_ROM, m);
+	return 1;
+}
+
 static void switcher_start(void)
 {
 	pid_t game = pid_of("/run/banana/game.pid");
@@ -1665,7 +1684,7 @@ static void fn_key(int value, double now)
 			fn_alone = 1;
 			fn_since = now;
 			sw_shot_game = game && !sw_game ? game : 0;
-			if (sw_shot_game) { sw_shot = switch_shot(SW_SHOT); switch_at = now + FN_HOLD; }
+			if (sw_shot_game) { sw_shot = game_shot(sw_shot_game); switch_at = now + FN_HOLD; }
 		} else if (value == 0) { fn_alone = 0; switch_at = 0; }
 		return;
 	}
@@ -1676,7 +1695,7 @@ static void fn_key(int value, double now)
 		fn_taps = 0;
 		fn_since = now;
 		sw_shot_game = game && !sw_game && !switch_at ? game : 0;
-		if (sw_shot_game) sw_shot = switch_shot(SW_SHOT);
+		if (sw_shot_game) sw_shot = game_shot(sw_shot_game);
 	} else if (value == 0) {
 		const int tap = fn_alone && now - fn_since <= FN_TWICE;
 		fn_alone = 0;
@@ -1795,6 +1814,7 @@ static void suspend_now(const char *why)
 	in_sleep = 1; away_update();	/* (#338: from here to the wake, no play time) */
 	pid_t game = pid_of("/run/banana/game.pid");
 	pid_t pg = game ? getpgid(game) : 0;
+	if (game) game_shot(game);	/* (as it was left, lit: the game may be turned off from this sleep) */
 	if (pg > 0) game_signal(game, pg, SIGSTOP);	/* DraStic's dynarec mustn't run on while the clocks drop (ROCKNIX's finding) */
 	/* the panels dark at once: the kernel only turns them off once its suspend is under way, after the hooks (Wi-Fi
 	 * down) and the card's sync, which left the lid shut on lit screens for a while. Back at the wake (below) */
@@ -3673,6 +3693,13 @@ int main(int argc, char **argv)
 		load_timezone();
 		return charge_mode();
 	}
+	if (argc > 1 && !strcmp(argv[1], "--shot")) {	/* banana-ui's, before the game panel's QUIT: the game's picture (game_shot) */
+		load_conf("/etc/banana/bananad.conf");
+		load_conf("/data/banana/bananad.conf");
+		const int ok = game_shot(pid_of("/run/banana/game.pid"));
+		fputs(shot_log, stdout);
+		return ok ? 0 : 1;
+	}
 	test_keys = getenv("BANANAD_TEST_KEYS");
 	load_conf("/etc/banana/bananad.conf");
 	load_conf("/data/banana/bananad.conf");
@@ -3853,8 +3880,8 @@ int main(int argc, char **argv)
 
 		if (power_down && now - power_since >= cfg.power_long_ms / 1000.0) { power_down = 0; shutdown_now("power held"); }
 		if (switch_at > 0 && now >= switch_at) { switch_at = 0; switcher_start(); }
-		/* (a picture no second tap came for: out of /run, which is RAM) */
-		if (sw_shot && !sw_game && !switch_at && now - fn_since > 2 * FN_TWICE) { unlink(SW_SHOT); sw_shot = 0; sw_shot_game = 0; }
+		/* (a picture no second tap came for: kept, the game's latest, for the menu when the game ends: game_shot) */
+		if (sw_shot && !sw_game && !switch_at && now - fn_since > 2 * FN_TWICE) { sw_shot = 0; sw_shot_game = 0; }
 		switcher_check(now);
 		if (recst.on && sel_down && !sel_marked && now - sel_since >= 2.0) { sel_marked = 1; rec_mark(); }
 
@@ -3888,6 +3915,7 @@ int main(int argc, char **argv)
 			pid_t g = pid_of("/run/banana/game.pid"), pg = g ? getpgid(g) : 0;
 			if (g) {
 				double wait;
+				game_shot(g);	/* (the switcher's picture of it, as it was left) */
 				const char *emu = game_save_quit(g, pg, &wait);
 				sleep_log("back held: the game saves and quits (%s)", emu ? emu : "TERM");
 				back_kill_at = now + (emu ? wait : BACK_GRACE);

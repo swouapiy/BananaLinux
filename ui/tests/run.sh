@@ -450,6 +450,21 @@ EOF
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
         --roms "$FX/roms" --data "$SW" --script "home nds; ftwice; launchpath $FX/roms/nds/Peel Quest.nds; gameend 30" 2>> "$slog" || { echo "FAIL $size: banana-ui (game switcher off) exited $?"; fail=1; }
     [ "$(ls "$SW/switcher-shots" 2>/dev/null | wc -l)" = 0 ] || { echo "FAIL $size: switcher: a game played on keeps its old picture"; fail=1; }
+    # a game quit another way keeps its latest picture (bananad's game_shot: switch-shot.ppm, switch-shot.rom naming it);
+    # one of another game isn't kept, and both files go
+    rm -f "$SW/bananad.conf"
+    python3 -I -c 'import sys; w, h = 320, 480; sys.stdout.buffer.write(b"P6\n%d %d\n255\n" % (w, h) + bytes([40, 180, 120]) * (w * h))' > "$SR/switch-shot.ppm"
+    printf '%s\n' "$FX/roms/gba/Orchard Tactics.gba" > "$SR/switch-shot.rom"
+    "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
+        --roms "$FX/roms" --data "$SW" --script "home nds; launchpath $FX/roms/gba/Orchard Tactics.gba; gameend 30" 2>> "$slog" || { echo "FAIL $size: banana-ui (game quit, its picture) exited $?"; fail=1; }
+    [ "$(ls "$SW/switcher-shots" 2>/dev/null | wc -l)" = 1 ] && [ ! -e "$SR/switch-shot.ppm" ] && [ ! -e "$SR/switch-shot.rom" ] ||
+        { echo "FAIL $size: switcher: a game quit another way didn't keep its latest picture: $(ls "$SW/switcher-shots" "$SR" 2>&1 | tr '\n' ' ')"; fail=1; }
+    python3 -I -c 'import sys; sys.stdout.buffer.write(b"P6\n2 2\n255\n" + bytes(12))' > "$SR/switch-shot.ppm"
+    printf '%s\n' "$FX/roms/nds/Peel Quest.nds" > "$SR/switch-shot.rom"
+    "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
+        --roms "$FX/roms" --data "$SW" --script "home nds; launchpath $FX/roms/gba/Orchard Tactics.gba; gameend 30" 2>> "$slog" || { echo "FAIL $size: banana-ui (game quit, another's picture) exited $?"; fail=1; }
+    [ "$(ls "$SW/switcher-shots" 2>/dev/null | wc -l)" = 0 ] && [ ! -e "$SR/switch-shot.ppm" ] && [ ! -e "$SR/switch-shot.rom" ] ||
+        { echo "FAIL $size: switcher: another game's picture was kept, or left in the run folder: $(ls "$SW/switcher-shots" "$SR" 2>&1 | tr '\n' ' ')"; fail=1; }
     grep -q "ftwice: the switcher is off" "$slog" || { echo "FAIL $size: switcher: off, F twice still opened it: $(grep 'ftwice' "$slog" | tail -n 1)"; fail=1; }
     # Hold Home (game_switcher = hold): F held in the menu opens it, F twice doesn't
     printf 'game_switcher = hold\n' > "$SW/bananad.conf"
