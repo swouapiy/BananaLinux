@@ -15,6 +15,7 @@ namespace banana
 			{ "snes", "Nintendo - Super Nintendo Entertainment System" }, { "megadrive", "Sega - Mega Drive - Genesis" },
 			{ "c64", "Commodore - 64" }, { "zxspectrum", "Sinclair - ZX Spectrum" },
 			{ "psx", "Sony - PlayStation" }, { "n64", "Nintendo - Nintendo 64" }, { "psp", "Sony - PlayStation Portable" },
+			{ "dreamcast", "Sega - Dreamcast" }, { "3ds", "Nintendo - Nintendo 3DS" },
 			{ "arcade", "FBNeo - Arcade Games" }, { "neogeo", "FBNeo - Arcade Games" }, { "cps1", "FBNeo - Arcade Games" },
 			{ "cps2", "FBNeo - Arcade Games" }, { "cps3", "FBNeo - Arcade Games" },
 			{ "dos", "DOS" }, { "fds", "Nintendo - Family Computer Disk System" },
