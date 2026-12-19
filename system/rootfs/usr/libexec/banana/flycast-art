@@ -1,0 +1,33 @@
+#!/bin/sh
+# Flycast's box art for the menu (#589): what Flycast's own game list fetched (TheGamesDB, its "Fetch Boxart"), kept in
+# its boxart folder and listed in flycast-gamedb.json there, copied as the menu's covers: <folder>/media/box/<stem>.<ext>
+# for each game in that folder with one. A cover already there (the scrape's, Get games', your own) is left alone.
+#   flycast-art <the games' folder>
+# run-easy calls it as a Dreamcast game ends. The list is JSON as Flycast writes it: an object's keys one a line, in
+# order, so boxart_path comes before file_name. A name with an escape in it (\" \u...) is passed over.
+DIR=$1
+[ -d "$DIR" ] || exit 0
+WHERE=${FLYCAST_ART_WHERE:-/data/banana/easycast /data/home/.local/share/flycast /data/home/.config/flycast}
+for w in $WHERE; do
+    [ -d "$w" ] || continue
+    find "$w" -maxdepth 6 -name flycast-gamedb.json 2>/dev/null
+done | while IFS= read -r DB; do
+    BASE=${DB%/*}/
+    awk '
+        function val(s) { sub(/^[^:]*: *"/, "", s); sub(/",? *$/, "", s); return s }
+        /"boxart_path":/ { art = val($0) }
+        /"file_name":/ { f = val($0); if (art != "" && f != "" && art !~ /\\/ && f !~ /\\/) print art "\t" f; art = "" }
+    ' "$DB" | while IFS='	' read -r ART FILE; do
+        case $FILE in */*|.*) continue ;; esac
+        [ -e "$DIR/$FILE" ] || continue
+        case $ART in /*) SRC=$ART ;; *) SRC=$BASE$ART ;; esac
+        [ -s "$SRC" ] || continue
+        EXT=${SRC##*.}
+        case $EXT in png|PNG) EXT=png ;; jpg|JPG|jpeg|JPEG) EXT=jpg ;; *) continue ;; esac
+        STEM=${FILE%.*}
+        [ -e "$DIR/media/box/$STEM.png" ] || [ -e "$DIR/media/box/$STEM.jpg" ] && continue
+        mkdir -p "$DIR/media/box" && cp "$SRC" "$DIR/media/box/.$STEM.$EXT.tmp" && mv "$DIR/media/box/.$STEM.$EXT.tmp" "$DIR/media/box/$STEM.$EXT" &&
+            echo "flycast-art: $STEM's cover, from Flycast" >&2
+    done
+done
+exit 0

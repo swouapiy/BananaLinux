@@ -125,4 +125,6 @@ if p=$(emu); then    # (the emulator outlived run.py: the Mali module can't go w
     p=$(emu) && kill -KILL $p 2>/dev/null && sleep 0.3
 fi
 restore
+# (#589: the box art Flycast fetched in its own game list, as the menu's covers)
+[ $ID = easycast ] && "$(dirname "$0")/flycast-art" "$(dirname "$ROM")"
 exit $S
