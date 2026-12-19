@@ -13,10 +13,21 @@
 #include "settings_draw.h"
 #include "switcher.h"
 #include "glass.h"
+#include "theme.h"
 #include <algorithm>
 #include <chrono>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <atomic>
+#include <condition_variable>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 
 using rnds::Color;
@@ -42,7 +53,10 @@ namespace banana
 		constexpr float BAND_TOP_H = 160, BAND_BOT_Y = 240;
 		// the covers on the bottom banner: square, the picked one in the middle, the others a step each way
 		constexpr float TILE = 136, TILE_Y = 252, STEP = TILE + 18, MID_X = 320 - TILE / 2;
-		const Color INK(1, 1, 1), SUB = Color::hex(0xe8e2d2), MUTED = Color::hex(0xd8d2c2);	// (on the banners' dark glass, in any theme)
+		const Color INK(1, 1, 1), SUB = Color::hex(0xe8e2d2), MUTED = Color::hex(0xd8d2c2);	// (on the banners' dark glass)
+		// the banners as frosted glass in a glass theme (its Settings' "glass"), else the theme's own boxes (its bubble,
+		// as Settings' header: a pixel theme's border and colours), the picture behind them sharp
+		bool glassy() { return glassLook.blur > 0; }
 	}
 
 	void Settings::openSwitcher(const std::vector<SwitchGame>& games, bool fromGame)
@@ -55,7 +69,8 @@ namespace banana
 		swOpt = -1;
 		swArmed = false;
 		swAt = (float)swSel;
-		swBack = games.empty() ? std::string() : games[0].shot;
+		swBack.clear(); swBackPrev.clear(); swBackAt = 0; swWaiting = false;
+		swMaker.reset();	// (a thread of its own each opening: the last one's let go)
 		swDrag = false;
 		switchResume = switchFresh = false;
 		swTex.clear();
@@ -115,7 +130,7 @@ namespace banana
 		swGames.erase(swGames.begin() + i);
 		swOpt = -1;
 		swArmed = false;
-		if (swGames.empty()) { mOpen = false; page = LIST; swTex.clear(); return CLOSED; }
+		if (swGames.empty()) { mOpen = false; page = LIST; swTex.clear(); swMaker.reset(); return CLOSED; }
 		swSel = std::min(swSel, (int)swGames.size() - 1);
 		return ACTED;
 	}
@@ -123,7 +138,7 @@ namespace banana
 	Settings::Result Settings::pressSwitcher(Key k)
 	{
 		const int n = (int)swGames.size();
-		if (k == Key::START || !n) { mOpen = false; page = LIST; swTex.clear(); return CLOSED; }
+		if (k == Key::START || !n) { mOpen = false; page = LIST; swTex.clear(); swMaker.reset(); return CLOSED; }
 		if (swOpt >= 0)
 		{
 			auto o = swOptions();
@@ -145,7 +160,7 @@ namespace banana
 				if (!swArmed) { swArmed = true; return MOVED; }
 				if (switchDrop) switchDrop("");
 				swGames.clear();
-				mOpen = false; page = LIST; swTex.clear();
+				mOpen = false; page = LIST; swTex.clear(); swMaker.reset();
 				return CLOSED;
 			}
 			return NONE;
@@ -163,7 +178,7 @@ namespace banana
 		case Key::B:
 			// back into the game left, where it was (its resume state, as A on it); from the menu, back to the menu
 			for (int i = 0; i < n; i++) if (!swNow.empty() && swGames[i].rom == swNow) return swLaunch(i, false);
-			mOpen = false; page = LIST; swTex.clear();
+			mOpen = false; page = LIST; swTex.clear(); swMaker.reset();
 			return CLOSED;
 		default: return NONE;
 		}
@@ -274,46 +289,253 @@ namespace banana
 		return t;
 	}
 
-	// the picked game's picture as it was left, split into its panels and filled to them, sharp and (the banner's part)
-	// blurred: made once the shelf stops on it (swTex keeps them as "back:<file>:<panel>" and ":band<panel>")
-	void Settings::swBuildBack(const std::string& path)
+	namespace
 	{
-		const std::string mark = "back:" + path;
-		if (swTex.count(mark)) return;
-		swTex[mark] = nullptr;
-		rnds::Bitmap b = path.empty() ? rnds::Bitmap() : rnds::decodeFile(path);
-		if (b.empty()) return;
-		const int sw = (int)std::lround(X(640)), sh = (int)std::lround(X(480));
-		// (bananad's: the top panel over the bottom one, or one panel alone, shown on the top)
-		const bool both = b.h > b.w;
-		for (int k = 0; k < (both ? 2 : 1); k++)
+		struct BackOut { rnds::Bitmap full[2], band[2]; int panels = 0; };
+		struct BackGeo { int sw = 640, sh = 480, by[2] = { 0, 0 }, bh[2] = { 0, 0 }, blur = 12; };
+
+		// a picture as P6, its colours (RGBA8 in), written beside and renamed over (never read half written)
+		bool writePpm(const std::string& path, const rnds::Bitmap& b)
 		{
-			rnds::Bitmap full = rnds::cover(both ? rnds::crop(b, 0, k ? b.h / 2 : 0, b.w, k ? b.h - b.h / 2 : b.h / 2) : b, sw, sh);
-			if (full.empty()) continue;
-			const int by = (int)std::lround(X(k ? BAND_BOT_Y : 0)), bh = (int)std::lround(X(k ? 480 - BAND_BOT_Y : BAND_TOP_H));
-			rnds::Bitmap band = rnds::crop(full, 0, by, sw, bh);
-			boxBlur(band, std::max(1, (int)std::lround(X(12))));
-			swTex[mark + ":" + std::to_string(k)] = be->upload(full, false);
-			swTex[mark + ":band" + std::to_string(k)] = be->upload(band, false);
+			if (b.empty() || b.alpha) return false;
+			static std::atomic<unsigned> serial{ 0 };
+			const std::string tmp = path + ".new" + std::to_string(getpid()) + "-" + std::to_string(serial++);
+			FILE* f = fopen(tmp.c_str(), "wb");
+			if (!f) return false;
+			fprintf(f, "P6\n%d %d\n255\n", b.w, b.h);
+			std::vector<unsigned char> row((size_t)b.w * 3);
+			bool ok = true;
+			for (int y = 0; y < b.h && ok; y++)
+			{
+				const unsigned char* px = &b.px[(size_t)y * b.w * 4];
+				for (int x = 0; x < b.w; x++) { row[x * 3] = px[x * 4]; row[x * 3 + 1] = px[x * 4 + 1]; row[x * 3 + 2] = px[x * 4 + 2]; }
+				ok = fwrite(row.data(), 1, row.size(), f) == row.size();
+			}
+			ok = fclose(f) == 0 && ok;
+			if (ok && rename(tmp.c_str(), path.c_str()) == 0) return true;
+			unlink(tmp.c_str());
+			return false;
 		}
+
+		// a game's background, ready to draw: its picture split into its panels and filled to them, sharp, and the
+		// banner's part blurred at half size (drawn at full size: a blur loses nothing to it). A picture of the
+		// switcher's (switcher-shots/<name>.ppm) keeps them made beside it (<name>.ppm.b<panel>, .g<panel>), read
+		// back in place of the making (half a second for a DS game's two panels on the RG DS, the reading a few
+		// hundredths): made as the game ends (switcherPrepare), or the first time it is shown
+		// the backgrounds being made: the program's exit waits for them (a thread still in the picture code as the
+		// program's own objects go crashed it), a few seconds at most. Registered at the first one, so it runs before
+		// what was made before it is undone
+		std::atomic<int> making{ 0 };
+		void waitMaking() { for (int i = 0; i < 300 && making.load() > 0; i++) usleep(10000); }
+		struct Making
+		{
+			Making() { static const bool once = (std::atexit(waitMaking), true); (void)once; making++; }
+			~Making() { making--; }
+		};
+
+		std::shared_ptr<BackOut> makeBack(const std::string& p, const BackGeo& g)
+		{
+			Making busy;
+			auto o = std::make_shared<BackOut>();
+			const bool kept = p.find("/switcher-shots/") != std::string::npos;
+			struct stat ps;
+			if (kept && stat(p.c_str(), &ps) == 0)
+			{
+				for (int k = 0; k < 2; k++)
+				{
+					struct stat bs, gs;
+					const std::string b = p + ".b" + std::to_string(k), gl = p + ".g" + std::to_string(k);
+					if (stat(b.c_str(), &bs) != 0 || stat(gl.c_str(), &gs) != 0 || bs.st_mtime < ps.st_mtime || gs.st_mtime < ps.st_mtime) break;
+					rnds::Bitmap full = rnds::decodeFile(b), band = rnds::decodeFile(gl);
+					if (full.w != g.sw || full.h != g.sh || band.w != std::max(1, g.sw / 2) || band.h != std::max(1, g.bh[k] / 2)) break;
+					o->full[k] = std::move(full); o->band[k] = std::move(band); o->panels = k + 1;
+				}
+				// (one panel kept, and the picture has only the one: as good as made)
+				if (o->panels == 2 || (o->panels == 1 && access((p + ".b1").c_str(), F_OK) != 0)) return o;
+				o = std::make_shared<BackOut>();
+			}
+			rnds::Bitmap b = rnds::decodeFile(p);
+			// (bananad's: the top panel over the bottom one, or one panel alone, shown on the top)
+			const bool both = !b.empty() && b.h > b.w;
+			for (int k = 0; !b.empty() && k < (both ? 2 : 1); k++)
+			{
+				rnds::Bitmap full = rnds::cover(both ? rnds::crop(b, 0, k ? b.h / 2 : 0, b.w, k ? b.h - b.h / 2 : b.h / 2) : b, g.sw, g.sh);
+				if (full.empty()) break;
+				rnds::Bitmap band = rnds::resize(rnds::crop(full, 0, g.by[k], g.sw, g.bh[k]), std::max(1, g.sw / 2), std::max(1, g.bh[k] / 2));
+				boxBlur(band, std::max(1, g.blur / 2));
+				if (kept) { writePpm(p + ".b" + std::to_string(k), full); writePpm(p + ".g" + std::to_string(k), band); }
+				o->full[k] = std::move(full); o->band[k] = std::move(band); o->panels = k + 1;
+			}
+			if (kept && o->panels == 1) { unlink((p + ".b1").c_str()); unlink((p + ".g1").c_str()); }
+			return o;
+		}
+	}
+
+	// the switcher's backgrounds, made on a thread of their own (a DS game's two panels were half a second of the menu's
+	// frames on the RG DS): a game's picture as it was left, split into its panels and filled to them, sharp, and the
+	// banner's part blurred at half size (drawn at full size: a blur loses nothing to it). Asked for nearest first;
+	// what is made waits in done for the menu's thread to upload. The thread lives on its state, let go with it
+	struct Settings::SwMaker
+	{
+		using Out = BackOut;
+		struct State
+		{
+			std::mutex m;
+			std::condition_variable cv;
+			std::vector<std::string> want;
+			std::map<std::string, std::shared_ptr<Out>> done;
+			std::string busy;
+			bool stop = false;
+			BackGeo g;
+		};
+		std::shared_ptr<State> st = std::make_shared<State>();
+		SwMaker(int sw, int sh, int by0, int bh0, int by1, int bh1, int blur)
+		{
+			st->g.sw = sw; st->g.sh = sh; st->g.by[0] = by0; st->g.bh[0] = bh0; st->g.by[1] = by1; st->g.bh[1] = bh1; st->g.blur = blur;
+			std::thread([s = st] {
+				for (;;)
+				{
+					std::string p;
+					{
+						std::unique_lock<std::mutex> l(s->m);
+						s->cv.wait(l, [&] { return s->stop || !s->want.empty(); });
+						if (s->stop) return;
+						p = s->want.front();
+						s->want.erase(s->want.begin());
+						if (s->done.count(p)) continue;
+						s->busy = p;
+					}
+					auto o = makeBack(p, s->g);
+					std::lock_guard<std::mutex> l(s->m);
+					s->done[p] = o;
+					s->busy.clear();
+				}
+			}).detach();
+		}
+		~SwMaker() { { std::lock_guard<std::mutex> l(st->m); st->stop = true; st->want.clear(); } st->cv.notify_all(); }
+		// the pictures wanted now, nearest first (what is made already, or kept, left out)
+		void ask(const std::vector<std::string>& paths)
+		{
+			{ std::lock_guard<std::mutex> l(st->m); st->want = paths; }
+			st->cv.notify_all();
+		}
+		std::shared_ptr<Out> take(const std::string& p)
+		{
+			std::lock_guard<std::mutex> l(st->m);
+			auto it = st->done.find(p);
+			if (it == st->done.end()) return nullptr;
+			auto o = it->second;
+			st->done.erase(it);
+			return o;
+		}
+	};
+
+	// a game's picture just kept (its game ended): its background made ahead and kept beside it, on a thread of its own,
+	// so the switcher shows it at once
+	void Settings::switcherPrepare(const std::string& shot)
+	{
+		if (shot.empty()) return;
+		BackGeo g;
+		g.sw = (int)std::lround(X(640)); g.sh = (int)std::lround(X(480));
+		g.by[0] = 0; g.bh[0] = (int)std::lround(X(BAND_TOP_H)); g.by[1] = (int)std::lround(X(BAND_BOT_Y)); g.bh[1] = (int)std::lround(X(480 - BAND_BOT_Y));
+		g.blur = std::max(1, (int)std::lround(X(12)));
+		auto busy = std::make_shared<Making>();	// (counted from here: an exit right now waits for it too)
+		std::thread([shot, g, busy] { makeBack(shot, g); }).detach();
+	}
+
+	// each frame: the pictures behind the picked game and the two either side asked for, what came uploaded (swTex's
+	// "back:<file>:<panel>" and ":band<panel>"; the ones further off let go), and the picked one shown once the shelf
+	// has stopped on it and it is there; till then the one before stays
+	void Settings::swBackdrops()
+	{
+		const int n = (int)swGames.size();
+		if (!swMaker)
+			swMaker = std::make_shared<SwMaker>((int)std::lround(X(640)), (int)std::lround(X(480)), 0, (int)std::lround(X(BAND_TOP_H)),
+				(int)std::lround(X(BAND_BOT_Y)), (int)std::lround(X(480 - BAND_BOT_Y)), std::max(1, (int)std::lround(X(12))));
+		std::vector<std::string> want, near;
+		for (int d = 0; d <= 2; d++)
+			for (int i : { swSel - d, swSel + d })
+			{
+				if (i < 0 || i >= n || (d == 0 && i != swSel) || swGames[i].shot.empty()) continue;
+				const std::string& p = swGames[i].shot;
+				if (std::find(near.begin(), near.end(), p) != near.end()) continue;
+				near.push_back(p);
+				if (!swTex.count("back:" + p)) want.push_back(p);
+				if (d == 0) break;
+			}
+		swMaker->ask(want);
+		for (const auto& p : near)
+			if (!swTex.count("back:" + p))
+				if (auto o = swMaker->take(p))
+				{
+					swTex["back:" + p] = nullptr;
+					for (int k = 0; k < o->panels; k++)
+					{
+						swTex["back:" + p + ":" + std::to_string(k)] = be->upload(o->full[k], false);
+						swTex["back:" + p + ":band" + std::to_string(k)] = be->upload(o->band[k], false);
+					}
+				}
+		// (the ones further off: out of memory, made again if the shelf comes back to them)
+		for (auto it = swTex.begin(); it != swTex.end();)
+		{
+			if (it->first.compare(0, 5, "back:") != 0) { ++it; continue; }
+			std::string p = it->first.substr(5);
+			for (const char* tail : { ":band0", ":band1", ":0", ":1" })
+				if (p.size() > strlen(tail) && p.compare(p.size() - strlen(tail), strlen(tail), tail) == 0) { p.resize(p.size() - strlen(tail)); break; }
+			const bool keep = p == swBack || p == swBackPrev || std::find(near.begin(), near.end(), p) != near.end();
+			it = keep ? std::next(it) : swTex.erase(it);
+		}
+		const std::string& pick = swGames[swSel].shot;
+		const bool settled = !swDrag && (swAt < 0 || swAt == (float)swSel);
+		if (settled && pick != swBack && (pick.empty() || swTex.count("back:" + pick))) { swBackPrev = swBack; swBack = pick; swBackAt = swClock(); }
+		swWaiting = (settled && pick != swBack) || swClock() - swBackAt < 180;
 	}
 
 	// a panel's background: the picture (the theme's screen without one), dimmed a little, and its glass banner
 	void Settings::swBackdrop(int k)
 	{
 		const std::string& path = swBack;
-		swBuildBack(path);
 		auto get = [&](const std::string& key) { auto it = swTex.find(key); return it == swTex.end() ? nullptr : it->second; };
 		rnds::TexPtr full = get("back:" + path + ":" + std::to_string(k)), band = get("back:" + path + ":band" + std::to_string(k));
 		const float sw = std::round(X(640)), sh = std::round(X(480));
-		if (full) be->draw(full, 0, 0, (float)full->w, (float)full->h, Color(1, 1, 1, 1));
-		else box("screen", false, 0, 0, 640, 480);
+		// (a picture that has just come fades in over the theme's screen, 180 ms)
+		const float a = std::max(0.f, std::min(1.f, (float)((swClock() - swBackAt) / 180.0)));
+		if (!full || a < 1)
+		{
+			// (under it: the one before, else the theme's screen)
+			rnds::TexPtr before = a < 1 ? get("back:" + swBackPrev + ":" + std::to_string(k)) : nullptr;
+			if (before) be->draw(before, 0, 0, sw, sh, Color(1, 1, 1, 1));
+			else box("screen", false, 0, 0, 640, 480);
+		}
+		if (full) be->draw(full, 0, 0, sw, sh, Color(1, 1, 1, a));
 		be->fill(0, 0, sw, sh, Color(0.04f, 0.04f, 0.055f, 0.3f));
 		const float y = std::round(X(k ? BAND_BOT_Y : 0)), h = std::round(X(k ? 480 - BAND_BOT_Y : BAND_TOP_H));
-		if (band) be->draw(band, 0, y, (float)band->w, (float)band->h, Color(1, 1, 1, 1));
-		be->fill(0, y, sw, h, Color(23 / 255.f, 24 / 255.f, 29 / 255.f, band ? 0.6f : 0.82f));
+		if (band) be->draw(band, 0, y, sw, h, Color(1, 1, 1, a));
+		be->fill(0, y, sw, h, Color(23 / 255.f, 24 / 255.f, 29 / 255.f, band ? 0.6f + 0.22f * (1 - a) : 0.82f));
 		const float line = std::max(1.f, std::round(s));
 		be->fill(0, k ? y : y + h - line, sw, line, Color(1, 1, 1, 0.22f));
+	}
+
+	// a theme without glass: the picture (the theme's screen without one), dimmed, under the theme's own boxes, a banner
+	// each panel (the picked game on the top, the shelf on the bottom), as its Settings' header is drawn
+	void Settings::swBackdropThemed(int k)
+	{
+		const std::string& path = swBack;
+		auto get = [&](const std::string& key) { auto it = swTex.find(key); return it == swTex.end() ? nullptr : it->second; };
+		rnds::TexPtr full = get("back:" + path + ":" + std::to_string(k));
+		const float sw = std::round(X(640)), sh = std::round(X(480));
+		const float a = std::max(0.f, std::min(1.f, (float)((swClock() - swBackAt) / 180.0)));
+		if (!full || a < 1)
+		{
+			rnds::TexPtr before = a < 1 ? get("back:" + swBackPrev + ":" + std::to_string(k)) : nullptr;
+			if (before) be->draw(before, 0, 0, sw, sh, Color(1, 1, 1, 1));
+			else box("screen", false, 0, 0, 640, 480);
+		}
+		if (full) be->draw(full, 0, 0, sw, sh, Color(1, 1, 1, a));
+		if (full || !swBackPrev.empty()) be->fill(0, 0, sw, sh, Color(0, 0, 0, 0.35f));
+		// (the shelf's covers and names, their frame 7 out, inside the bottom one)
+		if (k == 0) box("slot", false, 10, 8, 620, BAND_TOP_H - 2);
+		else box("slot", false, 10, TILE_Y - 14, 620, TILE + 50);
 	}
 
 	// a game's cover, else its picture as it was left (bananad's, through the switcher), fitted into the box, its shape
@@ -350,28 +572,23 @@ namespace banana
 		const SwitchGame& g = swGames[swSel];
 		const Color accent = Color::hex(rnds::accent.base);
 		advance();	// (the shelf eased toward the picked game, or under the finger)
-		// the picked game's picture behind both panels, once the shelf has stopped on it (one made per stop, not one for
-		// every game slid past); the one before it let go
-		if (!swDrag && (swAt < 0 || swAt == (float)swSel) && swBack != swGames[swSel].shot)
-		{
-			for (auto it = swTex.begin(); it != swTex.end();)
-				it = it->first.compare(0, 5, "back:") == 0 ? swTex.erase(it) : std::next(it);
-			swBack = swGames[swSel].shot;
-		}
+		swBackdrops();
 
 		// ---- top: the picked game on the banner ----
+		const bool glass = glassy();
+		const Color ink = glass ? INK : p.ink, sub = glass ? SUB : p.ink, muted = glass ? MUTED : p.muted;
 		beginScreen(0);
-		swBackdrop(0);
+		if (glass) swBackdrop(0); else swBackdropThemed(0);
 		swPicture(g, 24, 18, 94, 124, 1);
 		const char* tag = g.resumable ? "Resume" : "Start";
 		const float tagW = text(tag, true, 16, 0, 0, p.onPick, true, 1.5f, true) + 28, tagX = 616 - tagW;
 		box("pick", true, tagX, 63, tagW, 34);
 		text(tag, true, 16, tagX + 14, 70, p.onPick, true, 1.5f);
 		const float tx = 140, tw = tagX - 16 - tx;
-		text(fit(g.system, true, 15, tw, true, 1.6f), true, 15, tx, 24, MUTED, true, 1.6f);
+		text(fit(g.system, true, 15, tw, true, 1.6f), true, 15, tx, 24, muted, true, 1.6f);
 		{
 			AsNamed an(*this);
-			wrapped(g.title, 28, tx, 46, tw, 2, INK);
+			wrapped(g.title, 28, tx, 46, tw, 2, ink);
 		}
 		// when it was left, then its play time (each its own line for the translations)
 		std::string w = !swNow.empty() && g.rom == swNow ? std::string("Just left") : switcher::agoLine(g.saved, g.when, nowT);
@@ -380,19 +597,19 @@ namespace banana
 		if (!w.empty())
 		{
 			std::string f = fit(w, false, 17, tw);
-			text(f, false, 17, lx, 120, SUB);
-			lx += text(f, false, 17, 0, 0, SUB, false, 0, true);
+			text(f, false, 17, lx, 120, sub);
+			lx += text(f, false, 17, 0, 0, sub, false, 0, true);
 		}
 		if (!pt.empty() && lx < tx + tw - 40)
 		{
-			if (!w.empty()) { AsNamed an(*this); text("  ·  ", false, 17, lx, 120, MUTED); lx += text("  ·  ", false, 17, 0, 0, MUTED, false, 0, true); }
-			text(fit(pt, false, 17, tx + tw - lx), false, 17, lx, 120, SUB);
+			if (!w.empty()) { AsNamed an(*this); text("  ·  ", false, 17, lx, 120, muted); lx += text("  ·  ", false, 17, 0, 0, muted, false, 0, true); }
+			text(fit(pt, false, 17, tx + tw - lx), false, 17, lx, 120, sub);
 		}
 		be->endScreen();
 
 		// ---- bottom: the games on the banner, or the picked one's options ----
 		beginScreen(1);
-		swBackdrop(1);
+		if (glass) swBackdrop(1); else swBackdropThemed(1);
 		if (swOpt >= 0)
 		{
 			be->fill(0, 0, std::round(X(640)), std::round(X(480)), Color(0.04f, 0.04f, 0.055f, 0.55f));
@@ -434,7 +651,7 @@ namespace banana
 				if (t) be->draw(t, std::round(X(x)), std::round(X(TILE_Y)), (float)t->w, (float)t->h, Color(1, 1, 1, 1));
 				else swPicture(e, x, TILE_Y, TILE, TILE, 1);
 				AsNamed an(*this);
-				textFit(e.title, true, 15, x, TILE_Y + TILE + 6, TILE, on ? accent : SUB, on);
+				textFit(e.title, true, 15, x, TILE_Y + TILE + 6, TILE, on ? (glass ? accent : p.accent) : sub, on);
 			}
 		}
 		drawChips(swChips());

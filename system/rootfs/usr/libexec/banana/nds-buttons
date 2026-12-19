@@ -7,7 +7,7 @@
 #   nds-buttons drastic <drastic.cfg>   DraStic's controls for them written into the file; prints the joystick
 #                                       buttons that swap the screens, for SuperDrastic's DSFLIP_SWAP_BUTTONS
 # A job: a DS button (a b x y l r start select), swap, save, load, ff (fast-forward on and off), blow (the mic, held),
-# menu, none. BananaDS takes the job as it is (run-bananads: BANANADS_INPUT_<BUTTON>). DraStic has a control a job
+# menu, none. F alone is no menu button (DraStic's template has it): Back opens the menu. BananaDS takes the job as it is (run-bananads: BANANADS_INPUT_<BUTTON>). DraStic has a control a job
 # (SAVE_STATE...), each with two buttons (controls_a and controls_b); swap is SuperDrastic's own. F + R and F + L save
 # and load a state in both whatever these are, so DraStic's save and load state controls always have a button: one
 # of these four, or one no pad has (joystick button 30 and 31, 1054 and 1055), that SuperDrastic presses for them.
@@ -64,6 +64,8 @@ drastic)
         if (c !~ /^UI_/) {
             if ((set, c) in want) { print "controls_" set "[CONTROL_INDEX_" c "] = " want[set, c]; next }
             if ((v + 0) in mine) { print "controls_" set "[CONTROL_INDEX_" c "] = 65535"; next }
+            # F (the pad'"'"'s button 10) alone opens no menu in a game: Back does (SuperDrastic'"'"'s HOME)
+            if (c == "MENU" && v + 0 == 1034) { print "controls_" set "[CONTROL_INDEX_" c "] = 65535"; next }
         }
     }
     { print }

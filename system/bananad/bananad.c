@@ -122,7 +122,7 @@ static int fn_held, power_down, lid_closed;
 /* F (BTN_MODE) tapped twice with no other button pressed: the game switcher's double tap. fn_alone: F down, nothing
  * else pressed since; fn_taps: 1 once a tap of it alone was let go, 2 with the second one down */
 #define FN_TWICE 0.5	/* seconds: the second press within this of the first, and each let go within it */
-#define FN_SETTLE 0.25	/* seconds after it: the emulator's menu, which the first tap opened, closed by the second */
+#define FN_SETTLE 0.05	/* seconds after it (F alone opens no emulator's menu any more: Back does; only the tap's own let-go) */
 #define FN_HOLD 0.5	/* seconds: F held alone this long, with game_switcher = hold */
 static int fn_alone, fn_taps;
 static double fn_since, switch_at;	/* (switch_at: the double tap's switch due, or the hold's, 0 none) */

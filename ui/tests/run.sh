@@ -423,8 +423,11 @@ EOF
     # the picture: kept for Peel Quest (its file in switcher-shots, the one from /run taken), behind both panels a little
     # dimmed (the top band's green under the top banner, the bottom band's orange above the bottom one), and dropped when
     # its game was played on another way
-    [ "$(ls "$SW/switcher-shots" 2>/dev/null | wc -l)" = 1 ] && [ ! -e "$SR/switch-shot.ppm" ] ||
+    [ "$(ls "$SW/switcher-shots" 2>/dev/null | grep -c "\.ppm$")" = 1 ] && [ ! -e "$SR/switch-shot.ppm" ] ||
         { echo "FAIL $size: switcher: the game's picture not kept: $(ls "$SW/switcher-shots" "$SR" 2>&1 | tr '\n' ' ')"; fail=1; }
+    # (its background made ahead, kept beside it: both panels, sharp and the banners' blur)
+    [ "$(ls "$SW/switcher-shots" 2>/dev/null | grep -c '\.ppm\.[bg][01]$')" = 4 ] ||
+        { echo "FAIL $size: switcher: the picture's background wasn't kept beside it: $(ls "$SW/switcher-shots" 2>&1 | tr '\n' ' ')"; fail=1; }
     swpx() { convert "$OUT/$size-switcher-now-$1.png" -crop 1x1+$(( ${size%x*} * $2 / 640 ))+$(( ${size#*x} * $3 / 480 )) -depth 8 txt:- 2>/dev/null | grep -o '#[0-9A-F]\{6\}' | head -n 1; }
     swrgb() { set -- $(printf '%s\n' "${1:-#000000}" | sed 's/^#\(..\)\(..\)\(..\)$/\1 \2 \3/'); r=$((0x$1)) g=$((0x$2)) b=$((0x$3)); }
     px=$(swpx top 320 300); swrgb "$px"
@@ -449,7 +452,7 @@ EOF
     printf 'game_switcher = off\n' > "$SW/bananad.conf"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
         --roms "$FX/roms" --data "$SW" --script "home nds; ftwice; launchpath $FX/roms/nds/Peel Quest.nds; gameend 30" 2>> "$slog" || { echo "FAIL $size: banana-ui (game switcher off) exited $?"; fail=1; }
-    [ "$(ls "$SW/switcher-shots" 2>/dev/null | wc -l)" = 0 ] || { echo "FAIL $size: switcher: a game played on keeps its old picture"; fail=1; }
+    [ "$(ls "$SW/switcher-shots" 2>/dev/null | grep -c "\.ppm$")" = 0 ] || { echo "FAIL $size: switcher: a game played on keeps its old picture"; fail=1; }
     # a game quit another way keeps its latest picture (bananad's game_shot: switch-shot.ppm, switch-shot.rom naming it);
     # one of another game isn't kept, and both files go
     rm -f "$SW/bananad.conf"
@@ -457,13 +460,13 @@ EOF
     printf '%s\n' "$FX/roms/gba/Orchard Tactics.gba" > "$SR/switch-shot.rom"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
         --roms "$FX/roms" --data "$SW" --script "home nds; launchpath $FX/roms/gba/Orchard Tactics.gba; gameend 30" 2>> "$slog" || { echo "FAIL $size: banana-ui (game quit, its picture) exited $?"; fail=1; }
-    [ "$(ls "$SW/switcher-shots" 2>/dev/null | wc -l)" = 1 ] && [ ! -e "$SR/switch-shot.ppm" ] && [ ! -e "$SR/switch-shot.rom" ] ||
+    [ "$(ls "$SW/switcher-shots" 2>/dev/null | grep -c "\.ppm$")" = 1 ] && [ ! -e "$SR/switch-shot.ppm" ] && [ ! -e "$SR/switch-shot.rom" ] ||
         { echo "FAIL $size: switcher: a game quit another way didn't keep its latest picture: $(ls "$SW/switcher-shots" "$SR" 2>&1 | tr '\n' ' ')"; fail=1; }
     python3 -I -c 'import sys; sys.stdout.buffer.write(b"P6\n2 2\n255\n" + bytes(12))' > "$SR/switch-shot.ppm"
     printf '%s\n' "$FX/roms/nds/Peel Quest.nds" > "$SR/switch-shot.rom"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
         --roms "$FX/roms" --data "$SW" --script "home nds; launchpath $FX/roms/gba/Orchard Tactics.gba; gameend 30" 2>> "$slog" || { echo "FAIL $size: banana-ui (game quit, another's picture) exited $?"; fail=1; }
-    [ "$(ls "$SW/switcher-shots" 2>/dev/null | wc -l)" = 0 ] && [ ! -e "$SR/switch-shot.ppm" ] && [ ! -e "$SR/switch-shot.rom" ] ||
+    [ "$(ls "$SW/switcher-shots" 2>/dev/null | grep -c "\.ppm$")" = 0 ] && [ ! -e "$SR/switch-shot.ppm" ] && [ ! -e "$SR/switch-shot.rom" ] ||
         { echo "FAIL $size: switcher: another game's picture was kept, or left in the run folder: $(ls "$SW/switcher-shots" "$SR" 2>&1 | tr '\n' ' ')"; fail=1; }
     grep -q "ftwice: the switcher is off" "$slog" || { echo "FAIL $size: switcher: off, F twice still opened it: $(grep 'ftwice' "$slog" | tail -n 1)"; fail=1; }
     # Hold Home (game_switcher = hold): F held in the menu opens it, F twice doesn't
@@ -857,13 +860,12 @@ EOF
     kcheck "gtouch 600 28: action 0 keys 0 view game"
     kcheck "gtouch 185 447: action 0 keys 0 view game"
     kcheck "pokefeed .*poke-battle.txt: asked [0-9]*, party 4, battle 1, foes 1, view game"
-    # the switch: Back (its job Companion, the template's) the companion and the menu again; F the menu, and nothing on
-    # it; L3 (the game's own) nothing
+    # the switch: Back (its job Companion here) the companion and the menu again; F alone nothing (Back opens the game's
+    # menu, F tapped twice is the game switcher's); L3 (the game's own) nothing
     kcheck "gbutton back: switched view pages:"
     kcheck "gbutton back: switched view game"
-    kcheck "gbutton f: switched view game"
-    kcheck "gbutton f: nothing view game"
-    kcheck "gbutton l3: nothing view game"
+    kcheck "gbutton f: nothing view pages:"
+    kcheck "gbutton l3: nothing view pages:"
     kcheck "gamepanel .*Peel Quest.nds: companion none"
     # the GBA companion's pages (gba/panel.h) on the player's own Emerald (GBA_ROMS, default ~/gba-companion/roms): its
     # data read, Back to game shows the tiles with the pages' own tabs, and each of those opens its page
@@ -1000,8 +1002,7 @@ EOF
     gcheck "gtouch 600 28: action 0 keys 0 view gc:bag"
     gcheck "gbutton back: switched view game"
     gcheck "gbutton back: switched view gc:bag"
-    gcheck "gbutton f: switched view game"
-    gcheck "gbutton f: nothing view game"
+    gcheck "gbutton f: nothing view gc:bag"
     for s in gc-wait gc-status gc-detail gc-battle gc-map gc-bag gc-collection gc-progress gc-row gc-row-back gc-game gc-gs-status gc-gs-detail gc-tetris; do
         f=$OUT/$size-$s-bot.png
         [ -s "$f" ] || { echo "FAIL $size: no $f"; fail=1; continue; }

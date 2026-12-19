@@ -370,7 +370,7 @@ namespace banana
 		if (gameComp) gameComp->want(gcView);
 		// the buttons that switch between the menu and the companion: a job of Companion (Settings > Other systems >
 		// Buttons > Game Boy Advance, the one system with the row; run-retroarch takes L2/R2/L3/R3 with it off the game,
-		// Back is no RetroPad button). Back's by default (the template's)
+		// Back is no RetroPad button). None by default: Back opens the game's menu, as in every system
 		gCompKeys.clear();
 		if (system == "Game Boy Advance")
 		{
@@ -390,7 +390,7 @@ namespace banana
 			for (auto& b : BTNS)
 			{
 				auto it = conf.find(std::string("ra_btn_") + b.b + ".gba");
-				const std::string v = it != conf.end() ? it->second : strcmp(b.b, "back") ? "" : "companion";
+				const std::string v = it != conf.end() ? it->second : "";
 				if (v == "companion") gCompKeys.push_back(b.code);
 			}
 		}
@@ -682,7 +682,6 @@ namespace banana
 		if (!compOn() || gKeysOpen) return false;
 		now = nowMs;	// (a press can come long after the last update: the pages' notices and animations from now)
 		const bool onComp = gbaPanel.active() ? gbaPanel.pagesShown() : gcView != GC_GAME;
-		if (code == BTN_MODE) { if (!onComp) return false; compMenu(); return true; }	// (F: the menu, where its combos are)
 		if (std::find(gCompKeys.begin(), gCompKeys.end(), code) == gCompKeys.end()) return false;
 		compToggle();
 		return true;
