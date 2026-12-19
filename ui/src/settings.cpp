@@ -590,9 +590,21 @@ namespace banana
 	static bool tileless(const std::string& section);
 	// the systems a home server syncs, as the Home server systems page lists them (its homesync.<id> rows) and Get games
 	// names them
-	struct HomeSystem { const char* id; const char* name; };
-	static const HomeSystem HOME_SYSTEMS[] = { { "nds", "Nintendo DS" }, { "gba", "Game Boy Advance" }, { "gbc", "Game Boy Color" }, { "gb", "Game Boy" },
-		{ "nes", "NES" }, { "snes", "Super Nintendo" }, { "megadrive", "Mega Drive" }, { "c64", "Commodore 64" }, { "zxspectrum", "ZX Spectrum" }, { "psx", "PlayStation" }, { "n64", "Nintendo 64" }, { "gameandwatch", "Game & Watch" } };
+	struct HomeSystem { const char* id; const char* name; const char* folder; };	// (folder: systems.conf's, where it isn't the id)
+	static const HomeSystem HOME_SYSTEMS[] = { { "nds", "Nintendo DS", nullptr }, { "gba", "Game Boy Advance", nullptr }, { "gbc", "Game Boy Color", nullptr },
+		{ "gb", "Game Boy", nullptr }, { "nes", "NES", nullptr }, { "fds", "Famicom Disk System", nullptr }, { "snes", "Super Nintendo", nullptr },
+		{ "virtualboy", "Virtual Boy", nullptr }, { "n64", "Nintendo 64", nullptr }, { "3ds", "Nintendo 3DS", nullptr }, { "pokemini", "Pokémon mini", nullptr },
+		{ "gameandwatch", "Game & Watch", nullptr }, { "sg-1000", "SG-1000", nullptr }, { "mastersystem", "Master System", nullptr },
+		{ "gamegear", "Game Gear", nullptr }, { "megadrive", "Mega Drive", nullptr }, { "megacd", "Mega CD", nullptr }, { "sega32x", "32X", nullptr },
+		{ "saturn", "Saturn", nullptr }, { "dreamcast", "Dreamcast", nullptr }, { "psx", "PlayStation", nullptr }, { "psp", "PSP", nullptr }, { "pcengine", "PC Engine", nullptr },
+		{ "pcenginecd", "PC Engine CD", nullptr }, { "ngp", "Neo Geo Pocket", nullptr }, { "ngpc", "Neo Geo Pocket Color", nullptr },
+		{ "neogeo", "Neo Geo", nullptr }, { "arcade", "Arcade", nullptr }, { "cps1", "CPS-1", nullptr }, { "cps2", "CPS-2", nullptr }, { "cps3", "CPS-3", nullptr },
+		{ "wonderswan", "WonderSwan", nullptr }, { "wonderswancolor", "WonderSwan Color", nullptr }, { "atari2600", "Atari 2600", nullptr },
+		{ "atari5200", "Atari 5200", nullptr }, { "atari7800", "Atari 7800", nullptr }, { "atari800", "Atari 800", nullptr }, { "atarilynx", "Lynx", nullptr },
+		{ "colecovision", "ColecoVision", "coleco" }, { "intellivision", "Intellivision", nullptr }, { "vectrex", "Vectrex", nullptr },
+		{ "odyssey2", "Odyssey 2", "odyssey" }, { "c64", "Commodore 64", nullptr }, { "zxspectrum", "ZX Spectrum", nullptr },
+		{ "amstradcpc", "Amstrad CPC", nullptr }, { "dos", "DOS", nullptr }, { "tic-80", "TIC-80", nullptr }, { "pico-8", "PICO-8", nullptr },
+		{ "arduboy", "Arduboy", nullptr } };
 
 	void Settings::build()
 	{
@@ -6490,7 +6502,7 @@ namespace banana
 
 	static std::string pickSysName(const std::string& f)
 	{
-		for (auto& s : HOME_SYSTEMS) if (f == s.id) return s.name;
+		for (auto& s : HOME_SYSTEMS) if (f == s.id || (s.folder && f == s.folder)) return s.name;	// (a list names the folder)
 		return f;
 	}
 
