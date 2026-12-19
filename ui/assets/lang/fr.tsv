@@ -3126,6 +3126,9 @@ settings		The colours a Game Boy Color gave the game. Gambatte and mGBA only.	Le
 settings		The colours a Super Game Boy gave the game. Gambatte and mGBA only.	Les couleurs qu'un Super Game Boy donnait au jeu. Gambatte et mGBA uniquement.
 settings		{btnHelp} Companion: the second screen switches between its menu and the companion.	{btnHelp} Compagnon : le second écran bascule entre son menu et le compagnon.
 settings		The button beside F, in this system's games.	Le bouton à côté de F, dans les jeux de ce système.
+settings		The game's menu	Le menu du jeu
+settings		In a game: tapped, its emulator's menu (save, load, settings, quit). Home (F) alone does nothing in a game.	En jeu : une pression ouvre le menu de son émulateur (sauvegarder, charger, réglages, quitter). Accueil (F) seul ne fait rien en jeu.
+settings		Opens the game's menu, as in every system.	Ouvre le menu du jeu, comme dans tous les systèmes.
 settings		Switches the second screen between its menu and the companion, as its top-right corner does.	Fait basculer le second écran entre son menu et le compagnon, comme son coin en haut à droite.
 settings		Does nothing.	Ne fait rien.
 settings		Which screen PSP games play on.	L'écran sur lequel tournent les jeux PSP.

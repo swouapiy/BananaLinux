@@ -1018,16 +1018,17 @@ namespace banana
 				if (id == "gba")
 				{
 					// (the Pokémon and game companions' switch: the second screen's menu or the companion, as the corner
-					// button does; Back, beside F, by default)
+					// button does; none by default: Back opens the game's menu, as in every system)
 					std::vector<std::string> n = btnNames, v = btnValues;
 					n.insert(n.end() - 1, "Companion");
 					v.insert(v.end() - 1, "companion");
 					buttonRows(S, "gamepad", std::string(btnHelp) + " Companion: the second screen switches between its menu and the companion.",
 						menu, "ra_btn_", "." + id, n, v);
-					// the back button beside F: no RetroPad button of the game's, so Companion or nothing (banana-ui's)
+					// the back button beside F: no RetroPad button of the game's, so the game's menu (as in every system),
+					// Companion or nothing (banana-ui's)
 					add(S, "gamepad", "Back", "The button beside F, in this system's games.",
-						menu, "ra_btn_back.gba", { "Companion", "Nothing" }, { "companion", "none" });
-					items.back().hints = { "Switches the second screen between its menu and the companion, as its top-right corner does.", "Does nothing." };
+						menu, "ra_btn_back.gba", { "Menu", "Companion", "Nothing" }, { "menu", "companion", "none" });
+					items.back().hints = { "Opens the game's menu, as in every system.", "Switches the second screen between its menu and the companion, as its top-right corner does.", "Does nothing." };
 				}
 				else
 					buttonRows(S, "gamepad", btnHelp, menu, "ra_btn_", "." + id, btnNames, btnValues);
@@ -1224,6 +1225,7 @@ namespace banana
 				{ "F + volume", "Brightness", "Everywhere, in games too: both screens' backlights together. Each screen's own: Settings > Look & sound." },
 				{ "Power", "Sleep", "Everywhere: a press sleeps (a game is paused where it is), a press wakes. Closing the lid does the same." },
 				{ "Hold power", "Shut down", "Everywhere: held for 2 seconds. A game running saves first." },
+				{ "Back", "The game's menu", "In a game: tapped, its emulator's menu (save, load, settings, quit). Home (F) alone does nothing in a game." },
 				{ "Hold back", "Quit", "In every game and app: held for a second, the game saves where it is (when its emulator can) and quits to the menu." },
 				{ "Back", "Back to Splore", "In a PICO-8 game started from Splore: back to Splore's list." },
 				{ "Menu: START", "Settings", "In the menu: Settings. Y there: Sleep, Restart and Shut down." },
@@ -1234,7 +1236,7 @@ namespace banana
 			});
 			const char* dsHelp = "In a DS game, in both emulators, as Nintendo DS > Buttons has it now; that page gives it another job.";
 			rows("SuperDrastic hotkeys", "nds", {
-				{ "F", "Its menu", "In SuperDrastic: save, load, quick settings (volume, brightness), quit." },
+				{ "Back", "Its menu", "In SuperDrastic: save, load, quick settings (volume, brightness), quit." },
 				{ "F + START", "Quit", "In SuperDrastic: back to the menu, the spot saved to resume from when Quick resume is on." },
 				{ "F + SELECT", "Swap the screens", "In SuperDrastic: the DS's top screen on the bottom panel and its bottom screen on the top one (touch follows it: the RG DS's top touchscreen; on the RG DS Plus no touch while swapped), and back. Kept for each game." },
 				{ "F + R", "Save state", "In SuperDrastic: DraStic's quick save state." },
@@ -1242,7 +1244,7 @@ namespace banana
 			});
 			buttonRows("SuperDrastic hotkeys", "nds", dsHelp, "", "nds_btn_", "", {}, {}, Item::INFO);
 			rows("BananaDS hotkeys", "nds", {
-				{ "F / HOME", "Its menu", "In BananaDS: save, load, quick settings, achievements, quit." },
+				{ "Back", "Its menu", "In BananaDS: save, load, quick settings, achievements, quit." },
 				{ "F + START", "Quit", "In BananaDS: your spot saved, then back to the menu." },
 				{ "F + SELECT", "Swap the screens", "In BananaDS: the DS's top screen on the bottom panel and its bottom screen on the top one (touch follows it: the RG DS's top touchscreen; on the RG DS Plus no touch while swapped), and back. Kept for each game." },
 				{ "F + R", "Save state", "In BananaDS: to slot 1." },
@@ -3478,7 +3480,7 @@ namespace banana
 	bool Settings::animating() const
 	{
 		if (mOpen && mqMoving) return true;	// a marquee scrolling
-		if (mOpen && page == SWITCHER) return swOpt < 0 && (swDrag || (swAt >= 0 && swAt != swSel));	// the shelf sliding
+		if (mOpen && page == SWITCHER) return swWaiting || (swOpt < 0 && (swDrag || (swAt >= 0 && swAt != swSel)));	// the shelf sliding, its picture coming
 		if (!mOpen || page != LIST) return false;
 		if (inGroups) return aCol != gsel % 3 || aRow != gsel / 3;
 		return aPick != sel || aTop != top || listDrag || barDrag;

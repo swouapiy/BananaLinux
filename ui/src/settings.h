@@ -440,7 +440,19 @@ namespace banana
 		std::map<std::string, rnds::TexPtr> swTex;
 		// the shelf's place (covers from the first, eased towards swSel; -1 none yet) and a finger dragging it: where it
 		// started, where it is, how fast it went (covers a second) and when it last moved
-		std::string swBack;	// (the picture behind the switcher: the picked game's, swBuildBack)
+		// the picture behind the switcher: the picked game's once it is made (swBack, shown since swBackAt, faded in), made
+		// on a thread of its own (SwMaker: the picked game first, then the ones beside it); swWaiting: one is still coming
+		// or fading in (frames wanted)
+		std::string swBack, swBackPrev;	// (the one before, under it while it fades in)
+		double swBackAt = 0;
+		bool swWaiting = false;
+		struct SwMaker;
+		std::shared_ptr<SwMaker> swMaker;
+		void swBackdrops();
+	public:
+		bool switcherWaiting() const { return mOpen && page == SWITCHER && swWaiting; }	// (headless shots wait for it)
+		void switcherPrepare(const std::string& shot);	// a game's switcher picture kept: its background made ahead
+	private:
 		float swAt = -1, swDragFrom = 0, swDragPos = 0, swDragVel = 0;
 		bool swDrag = false;
 		double swDragAt = 0;
@@ -451,8 +463,8 @@ namespace banana
 		rnds::TexPtr swArt(const std::string& path);
 		void swPicture(const SwitchGame& g, float x, float y, float w, float h, float alpha);
 		rnds::TexPtr swArtFill(const std::string& path, int w, int h);
-		void swBuildBack(const std::string& path);
 		void swBackdrop(int panel);
+		void swBackdropThemed(int panel);
 		Result swLaunch(int i, bool fresh);
 		Result swRemove(int i);
 		Result pressSwitcher(Key k);

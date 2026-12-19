@@ -1,0 +1,15 @@
+BananaFront: F alone opens no menu (BananaLinux: the back button does, as the game panel's MENU_TOGGLE; F tapped twice is the game switcher's)
+
+diff --git a/src/main.c b/src/main.c
+index c8e075e..d40e936 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -573,7 +573,7 @@ static void on_button(int id, bool down, bool f)
+     case RETRO_DEVICE_ID_JOYPAD_SELECT: frontend_screenshot(); break;
+     case RETRO_DEVICE_ID_JOYPAD_UP: if (slot < 999) slot++; frontend_event(BF_EV_SLOT, slot); break;
+     case RETRO_DEVICE_ID_JOYPAD_DOWN: if (slot > 0) slot--; frontend_event(BF_EV_SLOT, slot); break;
+-    case BF_HK_ALONE: menu_open(); break;  // F pressed and let go alone: the menu, as in BananaDS
++    case BF_HK_ALONE: break;  // F alone: nothing (BananaLinux: the back button opens the menu, through the game panel's MENU_TOGGLE; F tapped twice is the game switcher's)
+     default: break;
+     }
+ }

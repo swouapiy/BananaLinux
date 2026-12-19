@@ -91,6 +91,11 @@ sed -e 's/^\(controls_a\[CONTROL_INDEX_SAVE_STATE\]\) = .*/\1 = 1031/' -e 's/^\(
 : > "$T/settings.conf"
 sw=$(NDS_BUTTONS_SETTINGS=$T/settings.conf sh "$L/nds-buttons" drastic config/drastic.cfg)
 check "$(keys a)" "$(keys a "$IMG")" "an old card's set a becomes the image's"
+# (an old card's set b: F, the pad's button 10, as DraStic's menu button; F alone opens no menu now, Back does)
+sed -i 's/^\(controls_b\[CONTROL_INDEX_MENU\]\) = .*/\1 = 1034/' config/drastic.cfg
+NDS_BUTTONS_SETTINGS=$T/settings.conf sh "$L/nds-buttons" drastic config/drastic.cfg >/dev/null
+check "$(keys b | grep -o 'MENU=[0-9]*')" "MENU=65535" "F alone is no menu button in DraStic (Back opens SuperDrastic's menu)"
+check "$(keys b "$IMG" | grep -o 'MENU=[0-9]*')" "MENU=65535" "nor in the image's drastic.cfg"
 check "$sw" "6" "L2 swaps the screens (DSFLIP_SWAP_BUTTONS 6)"
 cp config/drastic.cfg config/once; NDS_BUTTONS_SETTINGS=$T/settings.conf sh "$L/nds-buttons" drastic config/drastic.cfg >/dev/null
 check "$(cmp -s config/drastic.cfg config/once && echo same)" "same" "twice changes nothing"

@@ -1,0 +1,24 @@
+BananaDS: F alone opens no menu (BananaLinux: Back, HOME, opens it; F tapped twice is the game switcher's)
+
+diff --git a/bananads/src/frontend_kms.cpp b/bananads/src/frontend_kms.cpp
+index 22ae989..38c6bbb 100644
+--- a/bananads/src/frontend_kms.cpp
++++ b/bananads/src/frontend_kms.cpp
+@@ -2711,13 +2711,10 @@ int run_kms(Emu& emu, const Config& cfg) {
+                         continue;
+                     }
+                     if (is_hotkey(x.code)) {
+-                        // F pressed and let go on its own opens the menu, as SuperDrastic's does; F + a button is a
+-                        // hotkey and opens nothing
+-                        if (x.value) { hot = true; hot_used = false; }
+-                        else {
+-                            hot = false;
+-                            if (!hot_used && menu_on) open_menu(0);
+-                        }
++                        // F is the hotkeys' button only: alone it opens nothing (BananaLinux: HOME, the back button,
++                        // opens the menu; F tapped twice is the game switcher's)
++                        hot = x.value != 0;
++                        if (hot) hot_used = false;
+                         continue;
+                     }
+                     if (x.code == KEY_ESC && x.value) g_quit = true;

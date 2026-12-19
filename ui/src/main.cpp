@@ -1266,7 +1266,13 @@ static void switcherDrop(const std::string& data, const std::string& rom)
 	if (!switcher::write(data + "/switcher", list)) logf("switcher: banana/switcher not written: %s", strerror(errno));
 	// its picture too; Clear: every one
 	const std::string dir = data + "/switcher-shots";
-	if (!rom.empty()) { unlink((dir + "/" + switcher::shotName(rom)).c_str()); return; }
+	if (!rom.empty())
+	{
+		const std::string f = dir + "/" + switcher::shotName(rom);
+		unlink(f.c_str());
+		for (const char* k : { ".b0", ".b1", ".g0", ".g1" }) unlink((f + k).c_str());	// (its background, made ahead)
+		return;
+	}
 	if (DIR* d = opendir(dir.c_str()))
 	{
 		while (dirent* e = readdir(d)) if (e->d_name[0] != '.') unlink((dir + "/" + e->d_name).c_str());
@@ -1277,13 +1283,14 @@ static void switcherDrop(const std::string& data, const std::string& rom)
 // a game's picture kept (bananad's, from /run: a copy, as /data is another file system), or dropped when there is none
 // for this end: an older one isn't where the game was left any more. Its list's pictures
 // only: one for a game the list has let go (more than 20 since) is dropped as the list is written
-static void switcherShot(const std::string& data, const std::string& rom, const std::string& from, const std::vector<switcher::Entry>& list)
+static bool switcherShot(const std::string& data, const std::string& rom, const std::string& from, const std::vector<switcher::Entry>& list)
 {
 	const std::string dir = data + "/switcher-shots", to = dir + "/" + switcher::shotName(rom);
 	bool kept = false;
 	if (!from.empty())
 	{
 		mkdir(dir.c_str(), 0755);
+		for (const char* k : { ".b0", ".b1", ".g0", ".g1" }) unlink((to + k).c_str());	// (the old picture's background)
 		std::ifstream in(from, std::ios::binary);
 		{
 			std::ofstream out(to + ".new", std::ios::binary);
@@ -1293,15 +1300,21 @@ static void switcherShot(const std::string& data, const std::string& rom, const 
 		kept = kept && rename((to + ".new").c_str(), to.c_str()) == 0;
 		if (!kept) { unlink((to + ".new").c_str()); logf("switcher: the game's picture not kept: %s", strerror(errno)); }
 	}
-	if (!kept) unlink(to.c_str());
+	if (!kept) { unlink(to.c_str()); for (const char* k : { ".b0", ".b1", ".g0", ".g1" }) unlink((to + k).c_str()); }
 	if (DIR* d = opendir(dir.c_str()))
 	{
 		std::set<std::string> want;
 		for (auto& e : list) want.insert(switcher::shotName(e.rom));
+		// (a picture's background made ahead, <name>.ppm.b0...: kept or dropped with it)
 		while (dirent* e = readdir(d))
-			if (e->d_name[0] != '.' && !want.count(e->d_name)) unlink((dir + "/" + e->d_name).c_str());
+		{
+			std::string n = e->d_name;
+			const size_t ppm = n.find(".ppm");
+			if (n[0] != '.' && !want.count(ppm == std::string::npos ? n : n.substr(0, ppm + 4))) unlink((dir + "/" + n).c_str());
+		}
 		closedir(d);
 	}
+	return kept;
 }
 
 // how the switcher opens, as bananad reads game_switcher (bananad.conf, the card's over the image's): 1 F (Home) pressed
@@ -1368,7 +1381,7 @@ static bool switcherAfterGame(Host& lib, Settings& st, const std::string& data, 
 	auto list = switcher::read(data + "/switcher");
 	switcher::touch(list, rom, (long long)time(nullptr), asked && q.saved);
 	if (!switcher::write(data + "/switcher", list)) logf("switcher: banana/switcher not written: %s", strerror(errno));
-	switcherShot(data, rom, shot, list);
+	if (switcherShot(data, rom, shot, list)) st.switcherPrepare(data + "/switcher-shots/" + switcher::shotName(rom));	// (its background made ahead)
 	if (!shot.empty()) unlink(shot.c_str());
 	if (!asked) return false;
 	auto games = switcherGames(lib, data);
@@ -2415,8 +2428,8 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		}
 		else if (op == "gbutton")
 		{
-			// gbutton <f|back|l2|r2|l3|r3>: that button pressed while the game runs (F: the menu; a Companion button
-			// switches between the menu and the companion)
+			// gbutton <f|back|l2|r2|l3|r3>: that button pressed while the game runs (a Companion button switches between
+			// the menu and the companion; F alone: nothing)
 			std::string b;
 			cs >> b;
 			const int code = b == "f" ? BTN_MODE : b == "back" ? BTN_Z : b == "l2" ? BTN_TL2 : b == "r2" ? BTN_TR2 : b == "l3" ? BTN_THUMBL : b == "r3" ? BTN_THUMBR : 0;
@@ -2492,6 +2505,8 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				settings.update(now);	// what came back since the last command (a press skips the update below)
 				settings.update(now);
 				settings.render();
+				// (the switcher's picture, made on its thread, and faded in: as the handheld shows it a moment on)
+				for (int i = 0; i < 300 && settings.switcherWaiting(); i++) { usleep(10000); settings.render(); }
 				t0 = nowMs(); settings.render(); t1 = nowMs();
 			}
 			else
@@ -3934,6 +3949,8 @@ int main(int argc, char** argv)
 		bool want = true;
 		pspFast = false;
 		// a tile's command: RetroArch's (its stdin), or PPSSPP's hotkey on the panel's keyboard
+		// Back tapped: the game's menu, unless the system's Back row says otherwise (Game Boy Advance's: Companion, Nothing)
+		const bool backMenu = getConfValue(o.data + "/settings.conf", "ra_btn_back." + gameSysId, "menu") == "menu";
 		auto command = [&](Settings::GameAction a, const char* via)
 		{
 			if (a == Settings::G_QUIT) gameShot();	// (the switcher's picture of the game as it was left)
@@ -4083,7 +4100,18 @@ int main(int argc, char** argv)
 							backDownMs = 0;
 							if (!tap) return;
 							std::lock_guard<std::mutex> l(worker.uiLock);
-							if (settingsView.gameButton(ev.code, nowMs())) want = true;
+							if (settingsView.gameButton(ev.code, nowMs())) { want = true; return; }
+							// (else the game's menu, as the panel's Menu tile opens it: RetroArch's, BananaFront's, PPSSPP's.
+							// The DS emulators, Game & Watch's and PokeDaisy's open their own on it; F alone opens none)
+							if (!backMenu) return;
+							if (cmdFd >= 0 || pspGame) command(Settings::G_MENU, " (Back)");
+							// (no panel: RetroArch's or BananaFront's own pipe, as bananad's commands reach them; none open, a
+							// DS game: nothing)
+							else if (int fd = ::open("/run/banana/retroarch.cmd", O_WRONLY | O_NONBLOCK | O_CLOEXEC); fd >= 0)
+							{
+								if (write(fd, "MENU_TOGGLE\n", 12) == 12) logf("back: MENU_TOGGLE (no game panel)");
+								::close(fd);
+							}
 							return;
 						}
 						if (ev.type == InputEvent::PRESS)
