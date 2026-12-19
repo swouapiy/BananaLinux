@@ -1077,7 +1077,7 @@ namespace rnds
 		// drawn left of it, and the last is the rightmost (left on the first still goes to the last, the row sliding to
 		// that end). The home row goes round endlessly, as in 0.4.1: Recently played starts it, the Apps tile ends it,
 		// and Recently played follows the Apps tile again
-		bool linear() const { return ui->mView != HOME || !endlessHome; }	// (Endless row off: the home row too)
+		bool linear() const { return ui->mView != HOME || !endlessHome; }	// (Infinite scroll off: the home row too)
 
 		float thumbLeft(int at, int n, float inner) { return n < 2 ? 0 : at * (inner - 42) / (n - 1); }
 
@@ -1125,11 +1125,20 @@ namespace rnds
 			render(true);
 		}
 
-		void nudge(int dir)
+		// one along: the home row stops at either end with Settings' Infinite scroll off (as the layout themes'); false:
+		// nothing moved
+		bool nudge(int dir)
 		{
 			lastDir = dir;
-			if (ui->mView == HOME) setSystem(ui->mSys + dir);
-			else if (ui->mView == LIBRARY) setGame(ui->mGame + dir);
+			if (ui->mView == HOME)
+			{
+				const int to = ui->mSys + dir;
+				if (!endlessHome && (to < 0 || to >= sysCount())) return false;
+				setSystem(to);
+				return true;
+			}
+			if (ui->mView == LIBRARY) { setGame(ui->mGame + dir); return true; }
+			return false;
 		}
 
 		// up/down on a game list: a page (the five cartridges in view) at a time; it stops at either end of the list,
@@ -2012,7 +2021,12 @@ namespace rnds
 				bool sides = n > 1;
 				float kl = kbdW("L"), kr = kbdW("R");
 				std::string prev, next;
-				if (sides && v == HOME) { prev = sys((ui->mSys - 1 + n) % n).name; next = sys((ui->mSys + 1) % n).name; }
+				if (sides && v == HOME)
+				{
+					// (Infinite scroll off: no name past either end, L or R goes nowhere there)
+					if (endlessHome || ui->mSys > 0) prev = sys((ui->mSys - 1 + n) % n).name;
+					if (endlessHome || ui->mSys < n - 1) next = sys((ui->mSys + 1) % n).name;
+				}
 				// (Banana: a game list's L/R, and its arrows, go a page: the names are the games they land on)
 				else if (sides) { prev = game(pageTarget(-1)).title; next = game(pageTarget(1)).title; }
 				TStyle tsh = ts(false, 20);
@@ -2383,11 +2397,11 @@ namespace rnds
 	{
 		switch (b)
 		{
-		case LEFT: d->nudge(-1); return true;
-		case RIGHT: d->nudge(1); return true;
+		case LEFT: return d->nudge(-1);
+		case RIGHT: return d->nudge(1);
 		// Banana: a game list's L/R go a page (five games), the shelf's one system
-		case L: if (!d->page(-1)) d->nudge(-1); return true;
-		case R: if (!d->page(1)) d->nudge(1); return true;
+		case L: return d->page(-1) || d->nudge(-1);
+		case R: return d->page(1) || d->nudge(1);
 		case UP: return d->page(-1);
 		case DOWN: return d->page(1);
 		case A: d->open(); return true;

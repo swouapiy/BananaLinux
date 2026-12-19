@@ -683,7 +683,7 @@ namespace banana
 			add(HR, "picture", "Apps", "Where Files, Bshare, PortMaster and the Store's apps go on the home row.", menu, "apps_tile",
 				{ "In an Apps tile", "With the systems" }, { "on", "off" });
 			hint({ "One Apps tile at the end of the row holds every app.", "Each app has its own tile on the row, among the systems." });
-			add(HR, "picture", "Endless row", "Whether the home row goes round, the first system after the last.", menu, "home_endless",
+			add(HR, "picture", "Infinite scroll", "Whether the home row goes round, the first system after the last.", menu, "home_endless",
 				{ "On", "Off" }, { "on", "off" });
 			hint({ "The row goes round: right on the last is the first again.", "The row has two ends, as a game list. Plaza's pages always do." });
 		}
@@ -1437,7 +1437,7 @@ namespace banana
 			{ "Other systems", { "Frontend", "Game screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward", "RetroAchievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
 			// (the menu's own look first, then the screens and the sound)
 			{ "Look & sound", { "Theme", "Theme options", "Home row", "Scrape artworks", "Screens", "Sound", "Clock", "Date", "Battery", "Boot animation" } },
-			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Endless row" } },
+			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Infinite scroll" } },
 			{ "Theme options", { "Accent colour", "Text on accent", "Game pictures", "Motion", "Reset theme options" } },
 			{ "Screens", { "Top brightness", "Bottom brightness", "Screen colours" } },
 			{ "Sound", { "Volume", "Menu sounds", "Speaker EQ" } },
@@ -2839,6 +2839,17 @@ namespace banana
 	int Settings::switchOf(const Item& it) const
 	{
 		if (it.kind != Item::CHOICE || it.values.size() != 2) return -1;
+		// by the names the row shows first: a setting stored the other way round (Fast-forward sound: Off is
+		// audio_fastforward_mute = "true") is on when it says On, whatever its file holds
+		if (it.names.size() == 2)
+		{
+			static const std::pair<const char*, const char*> SHOWN[] = { { "Off", "On" }, { "No", "Yes" } };
+			for (auto& pr : SHOWN)
+			{
+				if (it.names[0] == pr.first && it.names[1] == pr.second) return it.at == 1 ? 1 : 0;
+				if (it.names[0] == pr.second && it.names[1] == pr.first) return it.at == 0 ? 1 : 0;
+			}
+		}
 		static const std::pair<const char*, const char*> PAIRS[] = { { "off", "on" }, { "no", "yes" }, { "false", "true" } };
 		for (auto& pr : PAIRS)
 		{
