@@ -1584,6 +1584,14 @@ rm -f "$RCV/bf_ran"
 BANANA_SYSTEM=gameandwatch BANANA_ROM="$RCV/data/roms/gameandwatch/Ball.mgw" RCV_SEEN="$RCV/seen" RCV_LOG_LINE="" RCV_EXIT=0 \
     PATH="$RCV/bin:$PATH" sh "$RCV/run-retroarch" gw "$RCV/data/roms/gameandwatch/Ball.mgw" 2>"$RCV/err_gw"; rc=$?
 check "$rc $([ -e "$RCV/bf_ran" ] && echo bf || echo ra)" "0 ra" "run-retroarch keeps gameandwatch on RetroArch even when ra_frontend=bananafront"
+# (#590: the Saturn's core draws with the GPU, as N64's and PlayStation's: RetroArch's to run)
+: > "$RCV/lr/yabasanshiro_libretro.so"; mkdir -p "$RCV/data/roms/saturn"; : > "$RCV/data/roms/saturn/Nights.cue"
+rm -f "$RCV/bf_ran"
+BANANA_SYSTEM=saturn BANANA_ROM="$RCV/data/roms/saturn/Nights.cue" RCV_SEEN="$RCV/seen" RCV_LOG_LINE="" RCV_EXIT=0 \
+    PATH="$RCV/bin:$PATH" sh "$RCV/run-retroarch" yabasanshiro "$RCV/data/roms/saturn/Nights.cue" 2>"$RCV/err_ss"; rc=$?
+check "$rc $([ -e "$RCV/bf_ran" ] && echo bf || echo ra)" "0 ra" "run-retroarch keeps saturn on RetroArch even when ra_frontend=bananafront"
+check "$(sed -n '/^\[saturn\]/,/^\[/{s/^run = //p}' "$SC")" "/usr/libexec/banana/run-retroarch yabasanshiro %ROM%" "systems.conf: saturn runs YabaSanshiro in RetroArch"
+grep -q "^config BR2_PACKAGE_LIBRETRO_YABASANSHIRO$" "$R/buildroot/package/retroarch/cores.in"; check "$?" "0" "cores.in: YabaSanshiro built into the image"
 
 echo "run-gw: Game & Watch routes .mgw and zipped/7z .mgw to gw core, keeps MAME for MAME sets"
 sysext() { sed -n "/^\[$1\]/,/^\[/{s/^ext = //p}" "$SC"; }

@@ -5,6 +5,7 @@ Games go in roms/<system>: roms/nds for Nintendo DS (.nds, .zip or .7z), roms/gb
 BIOS files go in bios/: Mega CD needs bios_CD_U.bin, bios_CD_E.bin or bios_CD_J.bin (the games' region), the
 Famicom Disk System disksys.rom, the Lynx lynxboot.img, the PC Engine CD syscard3.pce, the ColecoVision
 colecovision.rom, the Intellivision exec.bin and grom.bin, the Odyssey 2 o2rom.bin, the Neo Geo neogeo.zip.
+The Saturn runs without one (saturn_bios.bin is used when it's there).
 Arcade games are FinalBurn Neo's sets, as their short names (sf2.zip): a box-art fetch
 (Settings > System > Box art) names them.
 Box art (optional): roms/<system>/media/box/<game file name>.png  (also media/cart, media/label),

@@ -19,7 +19,7 @@ namespace banana
 			{ "cps2", "FBNeo - Arcade Games" }, { "cps3", "FBNeo - Arcade Games" },
 			{ "dos", "DOS" }, { "fds", "Nintendo - Family Computer Disk System" },
 			{ "mastersystem", "Sega - Master System - Mark III" }, { "gamegear", "Sega - Game Gear" },
-			{ "sg-1000", "Sega - SG-1000" }, { "megacd", "Sega - Mega-CD - Sega CD" }, { "sega32x", "Sega - 32X" },
+			{ "sg-1000", "Sega - SG-1000" }, { "megacd", "Sega - Mega-CD - Sega CD" }, { "sega32x", "Sega - 32X" }, { "saturn", "Sega - Saturn" },
 			{ "ngp", "SNK - Neo Geo Pocket" }, { "ngpc", "SNK - Neo Geo Pocket Color" }, { "wonderswan", "Bandai - WonderSwan" },
 			{ "wonderswancolor", "Bandai - WonderSwan Color" }, { "atarilynx", "Atari - Lynx" },
 			{ "virtualboy", "Nintendo - Virtual Boy" }, { "pokemini", "Nintendo - Pokemon Mini" },
