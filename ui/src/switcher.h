@@ -6,7 +6,9 @@
 // (its row says "Saved ... ago"), 0 for a game quit some other way ("Played ... ago"). A game played again moves to the
 // top. bananad's word on a switch is /run/banana/switch-request ("rom=", "emulator=", "saved=" lines, and "shot=" when it
 // could take the game's picture as it was left), and /run/banana/switching is there while the game it closes is still
-// saving. The pictures are kept in /data/banana/switcher-shots, one a game (shotName), until it is played on.
+// saving. The pictures are kept in /data/banana/switcher-shots, one a game (shotName): its latest, however it ended (bananad's
+// switch-shot.ppm, switch-shot.rom naming its game: at an F press, Back held, a sleep, the game panel's QUIT), for the
+// games the list keeps (KEPT); a game that ended with none of its own has none.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -19,7 +21,7 @@ namespace banana::switcher
 	struct Entry { std::string rom; long long when = 0; bool saved = false; };
 	struct Request { std::string rom, emulator, shot; bool saved = false; };
 
-	constexpr size_t KEPT = 20;	// the most the file keeps (the setting shows 5, 10 or 20 of them)
+	constexpr size_t KEPT = 20;	// the most the file keeps (the setting shows 5, 10 or 15 of them)
 
 	inline std::vector<Entry> read(const std::string& path)
 	{

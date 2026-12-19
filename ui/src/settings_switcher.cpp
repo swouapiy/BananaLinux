@@ -55,6 +55,7 @@ namespace banana
 		swOpt = -1;
 		swArmed = false;
 		swAt = (float)swSel;
+		swBack = games.empty() ? std::string() : games[0].shot;
 		swDrag = false;
 		switchResume = switchFresh = false;
 		swTex.clear();
@@ -273,8 +274,8 @@ namespace banana
 		return t;
 	}
 
-	// the newest game's picture as it was left, split into its panels and filled to them, sharp and (the banner's part)
-	// blurred: made once as the switcher opens (swTex keeps them as "back:<file>:<panel>" and ":band<panel>")
+	// the picked game's picture as it was left, split into its panels and filled to them, sharp and (the banner's part)
+	// blurred: made once the shelf stops on it (swTex keeps them as "back:<file>:<panel>" and ":band<panel>")
 	void Settings::swBuildBack(const std::string& path)
 	{
 		const std::string mark = "back:" + path;
@@ -300,7 +301,7 @@ namespace banana
 	// a panel's background: the picture (the theme's screen without one), dimmed a little, and its glass banner
 	void Settings::swBackdrop(int k)
 	{
-		const std::string path = swGames.empty() ? std::string() : swGames[0].shot;
+		const std::string& path = swBack;
 		swBuildBack(path);
 		auto get = [&](const std::string& key) { auto it = swTex.find(key); return it == swTex.end() ? nullptr : it->second; };
 		rnds::TexPtr full = get("back:" + path + ":" + std::to_string(k)), band = get("back:" + path + ":band" + std::to_string(k));
@@ -348,6 +349,15 @@ namespace banana
 		if (!n) return;
 		const SwitchGame& g = swGames[swSel];
 		const Color accent = Color::hex(rnds::accent.base);
+		advance();	// (the shelf eased toward the picked game, or under the finger)
+		// the picked game's picture behind both panels, once the shelf has stopped on it (one made per stop, not one for
+		// every game slid past); the one before it let go
+		if (!swDrag && (swAt < 0 || swAt == (float)swSel) && swBack != swGames[swSel].shot)
+		{
+			for (auto it = swTex.begin(); it != swTex.end();)
+				it = it->first.compare(0, 5, "back:") == 0 ? swTex.erase(it) : std::next(it);
+			swBack = swGames[swSel].shot;
+		}
 
 		// ---- top: the picked game on the banner ----
 		beginScreen(0);
