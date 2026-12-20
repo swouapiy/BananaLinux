@@ -8,7 +8,7 @@ CXXFLAGS ?= -O2
 override CXXFLAGS += -std=c++17 -Wall -Wno-unused-function
 override LDLIBS += -lpthread
 
-SRC = src/main.cpp src/recorder.cpp src/lang.cpp src/soft.cpp src/kms.cpp src/colors.cpp src/input.cpp src/library.cpp src/sound.cpp src/splash.cpp src/arrival.cpp src/settings.cpp src/glass.cpp src/parental.cpp src/settings_parental.cpp src/speaker_eq.cpp src/settings_pal.cpp src/settings_defaults.cpp src/wifi.cpp src/bluetooth.cpp src/zip.cpp src/zipdir.cpp src/carts.cpp src/cart3d.cpp src/theme.cpp src/pokemon.cpp src/pokemap.cpp src/gamecomp.cpp src/vkbd.cpp src/json.cpp src/expr.cpp src/layout.cpp src/fileops.cpp src/settings_files.cpp src/settings_text.cpp src/textfile.cpp src/complink.cpp src/bcomp.c rnds/RndsRaster.cpp rnds/RndsUI.cpp src/settings_gamepanel.cpp src/gamesync.cpp
+SRC = src/main.cpp src/recorder.cpp src/lang.cpp src/soft.cpp src/kms.cpp src/colors.cpp src/input.cpp src/library.cpp src/sound.cpp src/splash.cpp src/arrival.cpp src/settings.cpp src/glass.cpp src/parental.cpp src/settings_parental.cpp src/collections.cpp src/settings_collections.cpp src/speaker_eq.cpp src/settings_pal.cpp src/settings_defaults.cpp src/wifi.cpp src/bluetooth.cpp src/zip.cpp src/zipdir.cpp src/carts.cpp src/cart3d.cpp src/theme.cpp src/pokemon.cpp src/pokemap.cpp src/gamecomp.cpp src/vkbd.cpp src/json.cpp src/expr.cpp src/layout.cpp src/fileops.cpp src/settings_files.cpp src/settings_text.cpp src/textfile.cpp src/complink.cpp src/bcomp.c rnds/RndsRaster.cpp rnds/RndsUI.cpp src/settings_gamepanel.cpp src/gamesync.cpp
 SRC += src/settings_motion.cpp
 # (the game switcher's page: switcher.h has its list)
 SRC += src/settings_switcher.cpp
@@ -219,8 +219,9 @@ tests/away-test: tests/away-test.cpp src/away.h
 tests/kms-retry-test: tests/kms-retry-test.cpp src/kms_retry.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/kms-retry-test.cpp
 
-# (the three below link library.cpp, which reads the parental controls and writes the date: parental.cpp and lang.cpp come with it)
-LIB_TEST_OBJS = $(addprefix $(OBJ_DIR)/,src/library.o src/parental.o src/lang.o)
+# (the three below link library.cpp, which reads the parental controls and the collections and writes the date:
+# parental.cpp, collections.cpp and lang.cpp come with it)
+LIB_TEST_OBJS = $(addprefix $(OBJ_DIR)/,src/library.o src/parental.o src/lang.o src/collections.o)
 # second SD card racing the first library scan (tests/run.sh runs it)
 tests/sd2-race-test: tests/sd2-race-test.cpp $(LIB_TEST_OBJS) src/library.h src/psp_icon.h src/parental.h src/lang.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/sd2-race-test.cpp $(LIB_TEST_OBJS) -lz -lpthread
@@ -236,6 +237,9 @@ tests/portmaster-art-test: tests/portmaster-art-test.cpp $(LIB_TEST_OBJS) src/li
 # lang.cpp)
 tests/arcade-tile-test: tests/arcade-tile-test.cpp $(LIB_TEST_OBJS) src/library.h src/psp_icon.h src/parental.h src/lang.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/arcade-tile-test.cpp $(LIB_TEST_OBJS) -lz -lpthread
+# the collections (collections.h): their files, the filters, and the home row with them
+tests/collections-test: tests/collections-test.cpp $(LIB_TEST_OBJS) src/library.h src/collections.h src/psp_icon.h src/parental.h src/lang.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/collections-test.cpp $(LIB_TEST_OBJS) -lz -lpthread
 
 install:
 	install -D -m 755 banana-ui $(DESTDIR)/usr/bin/banana-ui

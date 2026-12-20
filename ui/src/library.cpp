@@ -769,6 +769,16 @@ namespace banana
 		loose.clear();
 		for (auto& d : defs)
 			if (!d.group.empty() && settingOf(dataDir + "/settings.conf", d.group + "_tile") == "off") loose.insert(d.group);
+		// Settings > Look & sound > Home row > Collections: which automatic ones, your own, one tile or each, where
+		autoOn.clear();
+		for (auto& a : collections::automatic())
+		{
+			std::string v = settingOf(dataDir + "/settings.conf", std::string("coll_") + a.id);
+			if (v.empty() ? a.def : v == "on") autoOn.insert(a.id);
+		}
+		myColls = collections::load(dataDir);
+		collTile = settingOf(dataDir + "/settings.conf", "coll_tile") == "on";
+		collEnd = settingOf(dataDir + "/settings.conf", "coll_place") == "end";
 		// the roots once for the whole read: the second card's roms folder is named while its mount is being made, and
 		// read per system it gave a library with some systems from the card and some not. A card that comes in after
 		// this is a change the menu hears (its watches are installed before this read), or sd2RootAppeared() names it.
@@ -884,7 +894,7 @@ namespace banana
 					auto st = stats.find(key);
 					if (st != stats.end()) { g.plays = st->second.plays; g.seconds = st->second.seconds; g.last = st->second.last; g.achA = st->second.achA; g.achB = st->second.achB; }
 					g.fav = favGames.count(key) > 0;
-					everything.push_back({ def.name, key, g.title });
+					everything.push_back({ def.name, key, g.title, def.id, g.genre, g.developer, g.publisher });
 					if (kids && !kidsGames.count(key)) continue;	// (Parental controls: not one of the allowed games)
 					sh.games.push_back(g);
 				}
@@ -1012,8 +1022,8 @@ namespace banana
 			int fa = (int)favSystems.count(a.def.id), fb = (int)favSystems.count(b.def.id);
 			return fa != fb ? fa > fb : a.order < b.order;
 		});
-		// the collections, first on the row: Search (while there is a query), Recently played, Favorites. Their games
-		// point into the systems (sysOf), which move along by as many collections as go before them
+		// the collections: Search first on the row (while there is a query), then the others below. Their games point
+		// into the systems (sysOf), which move along by as many collections as go before them
 		std::vector<Shelf> front;
 		if (!query.empty())
 		{
@@ -1035,42 +1045,99 @@ namespace banana
 			for (size_t k = 0; k < ix.size(); k++) { sorted.games[k] = srch.games[ix[k]]; sorted.sysOf[k] = srch.sysOf[ix[k]]; }
 			front.push_back(sorted);
 		}
+		// the systems' games, for the collections: (system, game), the apps and launchOffRow's shelf left out
+		std::vector<std::pair<int, size_t>> every;
+		for (int s = 0; s < (int)shelves.size(); s++)
+			if (!shelves[s].apps && !shelves[s].offRow)
+				for (size_t i = 0; i < shelves[s].games.size(); i++) every.push_back({ s, i });
+		auto gameOf = [&](const std::pair<int, size_t>& e) -> const Game& { return shelves[e.first].games[e.second]; };
+		auto byName = [&](std::vector<std::pair<int, size_t>>& v)
 		{
-			// Recently played: the last games played on any system, newest first; where the row starts
-			Shelf rec;
-			rec.favorites = rec.recent = true;
-			rec.order = 1 << 21;
-			rec.def.id = "recently-played"; rec.def.name = "Recently played"; rec.def.maker = "Collection";
-			std::vector<std::pair<time_t, std::pair<int, size_t>>> played;	// last play, (system, game)
-			for (int s = 0; s < (int)shelves.size(); s++)
-				if (!shelves[s].apps)
-					for (size_t i = 0; i < shelves[s].games.size(); i++)
-						if (shelves[s].games[i].last > 0) played.push_back({ shelves[s].games[i].last, { s, i } });
-			std::sort(played.begin(), played.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-			for (size_t k = 0; k < played.size() && k < 12; k++)
+			std::stable_sort(v.begin(), v.end(), [&](const auto& x, const auto& y) { return sortKey(gameOf(x)) < sortKey(gameOf(y)); });
+		};
+		auto shelfOf = [&](const std::string& coll, const std::string& id, const std::string& name, const std::vector<std::pair<int, size_t>>& v)
+		{
+			Shelf c;
+			c.favorites = true;
+			c.coll = coll;
+			c.def.id = id; c.def.name = name; c.def.maker = "Collection";
+			for (auto& e : v) { c.games.push_back(gameOf(e)); c.sysOf.push_back(e.first); }
+			return c;
+		};
+		// the collections (collections.h), in the row's order: the automatic ones on, then your own shown. A
+		// collection with nothing in it has no tile (as Favorites had none), except one of your own lists: where the
+		// games you pick go
+		std::vector<Shelf> colls;
+		for (auto& a : collections::automatic())
+		{
+			if (!autoOn.count(a.id)) continue;
+			const std::string id = a.id;
+			std::vector<std::pair<int, size_t>> v;
+			if (id == "recent")
 			{
-				rec.games.push_back(shelves[played[k].second.first].games[played[k].second.second]);
-				rec.sysOf.push_back(played[k].second.first);
+				// Recently played: the last games played on any system, newest first
+				for (auto& e : every) if (gameOf(e).last > 0) v.push_back(e);
+				std::stable_sort(v.begin(), v.end(), [&](const auto& x, const auto& y) { return gameOf(x).last > gameOf(y).last; });
+				if (v.size() > 12) v.resize(12);
 			}
-			if (!rec.games.empty()) front.push_back(rec);
+			else if (id == "favorites") { for (auto& e : every) if (gameOf(e).fav) v.push_back(e); byName(v); }
+			else if (id == "all") { v = every; byName(v); }
+			else if (id == "never") { for (auto& e : every) if (gameOf(e).plays == 0 && !gameOf(e).toolIcon.size()) v.push_back(e); byName(v); }
+			else if (id == "most")
+			{
+				// Most played: the 25 played longest
+				for (auto& e : every) if (gameOf(e).seconds > 0) v.push_back(e);
+				std::stable_sort(v.begin(), v.end(), [&](const auto& x, const auto& y) { return gameOf(x).seconds > gameOf(y).seconds; });
+				if (v.size() > 25) v.resize(25);
+			}
+			else if (id == "multi") { for (auto& e : every) if (collections::topPlayers(gameOf(e).players) >= 2) v.push_back(e); byName(v); }
+			else if (id == "ach") { for (auto& e : every) if (gameOf(e).achB > 0) v.push_back(e); byName(v); }
+			if (v.empty()) continue;
+			Shelf c = shelfOf("auto:" + id, a.shelf, a.name, v);
+			c.recent = id == "recent";
+			c.order = id == "recent" ? 1 << 21 : id == "favorites" ? 1 << 20 : 0;
+			if (collTile && id != "recent" && id != "favorites") c.def.group = "collections";
+			colls.push_back(c);
 		}
+		for (auto& mc : myColls)
 		{
-			// Favorites: the starred games of every system, by name
-			Shelf fav;
-			fav.favorites = true;
-			fav.order = 1 << 20;
-			fav.def.id = "favorites"; fav.def.name = "Favorites"; fav.def.maker = "Collection";
-			std::vector<std::pair<Game, int>> fs;
-			for (int s = 0; s < (int)shelves.size(); s++)
-				if (!shelves[s].apps)
-					for (auto& g : shelves[s].games)
-						if (g.fav) fs.push_back({ g, s });
-			std::stable_sort(fs.begin(), fs.end(), [](const auto& a, const auto& b) { return sortKey(a.first) < sortKey(b.first); });
-			for (auto& f : fs) { fav.games.push_back(f.first); fav.sysOf.push_back(f.second); }
-			if (!fav.games.empty()) front.push_back(fav);
+			if (!mc.shown) continue;
+			std::vector<std::pair<int, size_t>> v;
+			for (auto& e : every)
+			{
+				const Game& g = gameOf(e);
+				const std::string sid = shelves[e.first].def.id;
+				if (mc.filter)
+				{
+					collections::GameFacts f;
+					f.system = sid; f.genre = g.genre; f.developer = g.developer; f.publisher = g.publisher;
+					f.players = g.players; f.year = g.year; f.plays = g.plays; f.fav = g.fav;
+					if (collections::fits(mc.f, f)) v.push_back(e);
+				}
+				else if (mc.games.count(sid + "/" + g.rel)) v.push_back(e);
+			}
+			if (v.empty() && mc.filter) continue;
+			byName(v);
+			Shelf c = shelfOf("my:" + mc.slug, "my:" + mc.slug, mc.name, v);
+			c.list = !mc.filter;
+			if (collTile) c.def.group = "collections";
+			colls.push_back(c);
 		}
-		for (auto& c : front) for (int& s : c.sysOf) s += (int)front.size();
-		shelves.insert(shelves.begin(), front.begin(), front.end());
+		// where they go: the start of the row (after Search), else its end (before the Apps tile and launchOffRow's
+		// shelf). Recently played and Favorites always start it, as before. The systems after the place they're put
+		// move along: every collection's sysOf with them
+		std::vector<Shelf> atStart = front, atEnd;
+		for (auto& c : colls) (!collEnd || c.recent || c.coll == "auto:favorites" ? atStart : atEnd).push_back(c);
+		int endAt = (int)shelves.size();
+		for (int s = 0; s < (int)shelves.size(); s++) if (shelves[s].apps || shelves[s].offRow) { endAt = s; break; }
+		auto shift = [&](std::vector<Shelf>& v)
+		{
+			for (auto& c : v)
+				for (int& k : c.sysOf) k += (int)atStart.size() + (k >= endAt ? (int)atEnd.size() : 0);
+		};
+		shift(atStart); shift(atEnd);
+		shelves.insert(shelves.begin() + endAt, atEnd.begin(), atEnd.end());
+		shelves.insert(shelves.begin(), atStart.begin(), atStart.end());
 		if (lib >= (int)shelves.size()) lib = 0;
 		groupRows();
 		changed = false;
@@ -1087,10 +1154,12 @@ namespace banana
 		const int n = (int)shelves.size();
 		rows = n - (n > 0 && shelves.back().offRow ? 1 : 0);	// (launchOffRow's shelf: never on the row)
 		std::map<std::string, int> count;
+		// (a system, or a collection put in the Collections tile: coll_tile = on, its group "collections")
+		auto member = [](const Shelf& s) { return (!s.favorites || !s.coll.empty()) && s.group.empty() && !s.def.group.empty(); };
 		for (auto& s : shelves)
-			if (!s.favorites && !s.def.group.empty() && !loose.count(s.def.group)) count[s.def.group]++;
+			if (member(s) && !loose.count(s.def.group)) count[s.def.group]++;
 		auto many = [&](const std::string& g) { auto it = count.find(g); return it != count.end() && it->second >= 2; };
-		auto tiled = [&](const Shelf& s) { return !s.favorites && many(s.def.group); };
+		auto tiled = [&](const Shelf& s) { return member(s) && many(s.def.group); };
 		if (!inGroup.empty() && !many(inGroup)) inGroup.clear();	// (its systems gone meanwhile, or the setting off)
 		if (inGroup.empty() && std::none_of(shelves.begin(), shelves.end(), tiled)) return;
 		// the new order, by old place; a group's tile as -1 - (its number in tiles)
@@ -1128,16 +1197,22 @@ namespace banana
 		for (auto& t : out)
 		{
 			if (t.group.empty()) continue;
-			t.def.name = t.group;
+			t.def.name = t.group == "collections" ? "Collections" : t.group;
 			for (auto& d : defs) if (d.id == t.group && !d.name.empty()) t.def.name = d.name;
 			std::vector<std::string> makers;
+			std::set<std::string> seen;	// (a game in two collections counts once in the tile)
 			for (int j = 0; j < (int)out.size(); j++)
 			{
 				const Shelf& s = out[j];
-				if (s.favorites || s.def.group != t.group) continue;
+				if (!member(s) || s.def.group != t.group) continue;
 				std::string mk = !s.def.maker.empty() ? s.def.maker : lookOf(s.def.id).maker;
 				if (!mk.empty() && std::find(makers.begin(), makers.end(), mk) == makers.end()) makers.push_back(mk);
-				for (auto& g : s.games) { t.games.push_back(g); t.sysOf.push_back(j); }
+				for (size_t k = 0; k < s.games.size(); k++)
+				{
+					if (s.favorites && !seen.insert(s.games[k].path).second) continue;
+					t.games.push_back(s.games[k]);
+					t.sysOf.push_back(s.favorites ? s.sysOf[k] : j);	// (a collection's games: their own systems)
+				}
 			}
 			for (auto& mk : makers) t.def.maker += (t.def.maker.empty() ? "" : ", ") + mk;
 		}
@@ -1158,7 +1233,7 @@ namespace banana
 		arrange();
 		int at = 0;
 		for (int i = 0; i < rows; i++)
-			if (!shelves[i].favorites && shelves[i].def.id == want) at = i;
+			if ((!shelves[i].favorites || !shelves[i].coll.empty()) && shelves[i].def.id == want) at = i;
 		lib = at;
 		return at;
 	}
@@ -1279,13 +1354,15 @@ namespace banana
 		// a group named after none of its systems, like its first one
 		std::string lookId = s.def.id;
 		if (!s.group.empty() && !looks.count(lower(lookId)) && themedIcon(lookId, "").empty())
-			for (auto& o : shelves) if (!o.favorites && o.def.group == s.group) { lookId = o.def.id; break; }
-		Look look = lookOf(lookId);
+			for (auto& o : shelves) if ((!o.favorites || !o.coll.empty()) && o.group.empty() && o.def.group == s.group) { lookId = o.def.id; break; }
+		// one of your own collections: the collections' icon (an automatic one has its own, by its id: auto-allgames...)
+		const std::string iconId = s.coll.compare(0, 3, "my:") == 0 ? std::string("custom-collections") : lookId;
+		Look look = lookOf(iconId);
 		r.id = lookId;
 		r.name = s.def.name.empty() ? s.def.id : s.def.name;
 		r.maker = !s.def.maker.empty() ? s.def.maker : look.maker;
 		r.accent = accentOf(s.def);
-		r.icon = themedIcon(lookId, look.icon);	// a user theme's own icon for the system (theme.h)
+		r.icon = themedIcon(iconId, look.icon);	// a user theme's own icon for the system (theme.h)
 		r.app = look.app;
 		r.apps = s.apps;
 		r.games = (int)s.games.size();
@@ -1595,6 +1672,8 @@ namespace banana
 		if (lib >= (int)shelves.size()) return "";
 		const Shelf& s = shelves[lib];
 		if (s.search) return "SELECT searches again";
+		if (s.list) return "X on a game, then Collections, adds it here";
+		if (s.coll.compare(0, 3, "my:") == 0) return "No games fit its filters yet";
 		if (s.favorites) return "Y on a game adds it here";
 		std::string ext = s.def.exts.empty() ? "" : "." + s.def.exts[0] + " ";
 		return "Copy " + ext + "files to roms/" + s.def.folder;

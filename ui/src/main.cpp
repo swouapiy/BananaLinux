@@ -1498,6 +1498,29 @@ template <class U> static void afterShelves(Host& lib, U& ui)
 	logf("shown systems: %d on the home row", lib.systemCount());
 }
 
+// a collection made, changed or deleted (Settings::COLLECTIONS, collections.h): the library read again, the menu on the
+// same system (by its id) and, in a list, the same game (by its path); a collection gone: the home row
+template <class U> static void afterCollections(Host& lib, U& ui)
+{
+	const bool inList = ui.view() == rnds::UI::LIBRARY;
+	const int sys = ui.systemIndex(), g = ui.gameIndex();
+	std::string id = sys >= 0 && sys < lib.systemCount() ? lib.shelf(sys).def.id : "";
+	std::string path = inList && g >= 0 && g < lib.gameCount() ? lib.gameAt(g).path : "";
+	lib.scan();
+	ui.dataChanged();
+	int at = -1;
+	for (int i = 0; i < lib.systemCount(); i++) if (lib.shelf(i).def.id == id) at = i;
+	if (inList && at >= 0)
+	{
+		lib.openLibrary(at);
+		int gi = 0;
+		for (int i = 0; i < lib.gameCount(); i++) if (lib.gameAt(i).path == path) gi = i;
+		if (lib.gameCount() > 0) { ui.setLibrary(at, gi); logf("collections: %d on the home row, back in %s", lib.systemCount(), id.c_str()); return; }
+	}
+	ui.setHome(std::max(0, at));
+	logf("collections: %d on the home row", lib.systemCount());
+}
+
 // the recorder: the menu's screen when it changes (home, a system's library, a game being started)
 template <class U> static void recordView(U& ui, Host& lib)
 {
@@ -1996,6 +2019,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				if (r == Settings::DELETED) afterDelete(lib, ui, settings.deletedFiles);
 				if (r == Settings::CHANGED || r == Settings::THEME) rnds::endlessHome = readSettings(o.data)["home_endless"] != "off";
 				if (r == Settings::SHELVES) { lib.appsTile = readSettings(o.data)["apps_tile"] != "off"; afterShelves(lib, ui); }
+				if (r == Settings::COLLECTIONS) afterCollections(lib, ui);
 				// (Other systems > Open RetroArch: the entry the menu would start)
 				if (r == Settings::LAUNCH) logf("launch: %s%s%s", settings.launchPath.c_str(), settings.switchResume ? " (resume once)" : "", settings.switchFresh ? " (fresh)" : "");
 				if (r == Settings::SEARCH)
@@ -3663,6 +3687,7 @@ int main(int argc, char** argv)
 			break;
 		}
 		case Settings::SHELVES: settings = readSettings(o.data); lib.appsTile = settings["apps_tile"] != "off"; afterShelves(lib, *ui); roms.watch(lib.watchDirs()); break;
+		case Settings::COLLECTIONS: afterCollections(lib, *ui); roms.watch(lib.watchDirs()); sound.play("select"); break;
 		case Settings::DELETED:
 		{
 			afterDelete(lib, *ui, settingsView.deletedFiles);

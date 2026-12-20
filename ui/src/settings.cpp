@@ -2,6 +2,7 @@
 #include "settings_storage.h"
 #include <ctime>
 #include "settings.h"
+#include "collections.h"
 #include <linux/input.h>
 
 #include "artsystems.h"
@@ -700,6 +701,35 @@ namespace banana
 			add(HR, "picture", "Infinite scroll", "Whether the home row goes round, the first system after the last.", menu, "home_endless",
 				{ "On", "Off" }, { "on", "off" });
 			hint({ "The row goes round: right on the last is the first again.", "The row has two ends, as a game list. Plaza's pages always do." });
+			add(HR, "picture", "Collections", "Games gathered from every system: the automatic ones, and your own.", "", "home_collections", {}, {}, Item::PAGE);
+		}
+		// the Collections page (Home row > Collections, collections.h; settings_collections.cpp has My collections' pages)
+		{
+			const char* CO = "Collections";
+			add(CO, "picture", "Automatic collections", "The collections made for you: Recently played, Favorites, All games and more. Each one can be on the home row or off it.", "", "coll_auto", {}, {}, Item::PAGE);
+			add(CO, "picture", "My collections", "The collections you made. A opens the list, then one of them.", "", "coll_mine", {}, {}, Item::PAGE);
+			add(CO, "picture", "New collection", "A collection of the games you pick: name it, then choose its games a system at a time, as in Allowed games.", "", "coll_new_list", {}, {}, Item::PAGE);
+			add(CO, "picture", "New filtered collection", "A collection of every game that fits: name it, then pick its systems, genres, players, years and more. New games that fit come in by themselves.", "", "coll_new_filter", {}, {}, Item::PAGE);
+			add(CO, "picture", "Collection tiles", "How the collections show on the home row.", menu, "coll_tile", { "A tile each", "One Collections tile" }, { "off", "on" });
+			hint({ "Each collection has its own tile on the row.", "One Collections tile holds them; A opens it, B goes back. Recently played and Favorites keep their tiles." });
+			add(CO, "picture", "Place on the row", "Where the collections go on the home row.", menu, "coll_place", { "At the start", "At the end" }, { "start", "end" });
+			hint({ "First on the row, before the systems.", "After the systems, before the Apps tile. Recently played and Favorites stay first." });
+			const char* AU = "Automatic collections";
+			const char* AUTO_HELP[] = {
+				"The last games you played, on any system, newest first.",
+				"The games you starred (Y on a game), on any system.",
+				"Every game on the card, by name.",
+				"The games you haven't played yet.",
+				"The 25 games you've played the longest.",
+				"Games for two players or more, as Fetch artworks got them.",
+				"Games with RetroAchievements, as their emulator last said.",
+			};
+			int i = 0;
+			for (auto& a : collections::automatic())
+			{
+				add(AU, "picture", a.name, AUTO_HELP[i++], menu, (std::string("coll_") + a.id).c_str(), { "On the home row", "Off the home row" }, { "on", "off" });
+				items.back().def = a.def ? "on" : "off";
+			}
 		}
 		add(D, "picture", "Clock", "How the time shows on the top screen.", menu, "clock", { "24-hour", "12-hour" }, { "24h", "12h" });
 		hint({ "Like 14:30.", "Like 2:30 PM." });
@@ -1453,7 +1483,7 @@ namespace banana
 			{ "Other systems", { "Frontend", "Game screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward", "RetroAchievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
 			// (the menu's own look first, then the screens and the sound)
 			{ "Look & sound", { "Theme", "Theme options", "Home row", "Scrape artworks", "Screens", "Sound", "Clock", "Date", "Battery", "Boot animation" } },
-			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Infinite scroll" } },
+			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Infinite scroll", "Collections" } },
 			{ "Theme options", { "Accent colour", "Text on accent", "Game pictures", "Motion", "Reset theme options" } },
 			{ "Screens", { "Top brightness", "Bottom brightness", "Screen colours" } },
 			{ "Sound", { "Volume", "Menu sounds", "Speaker EQ" } },
@@ -1486,10 +1516,18 @@ namespace banana
 			const int ra = rank[a.section], rb = rank[b.section];
 			return ra != rb ? ra < rb : place(a.section, a.label) < place(b.section, b.label);
 		});
+		addCollectionRows();	// (My collections' rows and pages, after the others: made from the card's collections)
 	}
 
 	void Settings::load(Item& it)
 	{
+		if (it.key.compare(0, 5, "coll.") == 0)
+		{
+			// a row of one of your collections' pages: its .conf's (settings_collections.cpp)
+			std::string v = collValue(it.key);
+			for (size_t i = 0; i < it.values.size(); i++) if (it.values[i] == v) it.at = (int)i;
+			return;
+		}
 		if (it.key == "ds_language")
 		{
 			std::string v = getConfValue("/data/bananads/bananads.conf", "firmware.language", "");
@@ -1873,6 +1911,7 @@ namespace banana
 			recordEvent("setting", "%s: %s -> %s", it.label.c_str(), secret ? "(hidden)" : was.c_str(), secret ? "(hidden)" : now.c_str());
 			recShown[it.key] = now;
 		}
+		if (it.key.compare(0, 5, "coll.") == 0) { collSet(it.key, v); return; }	// (one of your collections': its .conf)
 		if (it.key == "ra_shader") unlink("/data/banana/.ra-shader");	// (apply this choice even if it matches the marker)
 		if (it.key == "ds_language")
 		{
@@ -2004,6 +2043,9 @@ namespace banana
 				{ "screens_page", "Screens" },
 				{ "sound_page", "Sound" },
 				{ "home_row", "Home row" },
+				{ "home_collections", "Collections" },
+				{ "coll_auto", "Automatic collections" },
+				{ "coll_mine", "My collections" },
 				{ "boxart_top_sys", "Top screen per system" },
 				{ "boxart_bottom_sys", "Bottom screen per system" },
 				{ "ds_buttons", "DS buttons" },
@@ -2018,15 +2060,24 @@ namespace banana
 		}();
 		return all;
 	}
+	// My collections' pages (settings_collections.cpp), made and taken away as the collections are: subpages too
+	std::vector<std::pair<std::string, std::string>>& collPages();
+	static const Subpage* collSubpage(const std::string& key, const std::string& section)
+	{
+		static Subpage found;
+		for (auto& p : collPages())
+			if ((!key.empty() && p.first == key) || (!section.empty() && p.second == section)) { found = { p.first, p.second, "" }; return &found; }
+		return nullptr;
+	}
 	static const Subpage* subpageFrom(const std::string& key)
 	{
 		for (auto& s : subpages()) if (key == s.key) return &s;
-		return nullptr;
+		return collSubpage(key, "");
 	}
 	static const Subpage* subpageOf(const std::string& section)
 	{
 		for (auto& s : subpages()) if (section == s.section) return &s;
-		return nullptr;
+		return collSubpage("", section);
 	}
 
 	Settings::Result Settings::change(int dir)
@@ -2066,6 +2117,7 @@ namespace banana
 			if (it.key == "ds_name") { startEntry(ENTRY_DS_NAME, "The DS's name", "10 characters at most", LIST, dsName()); return MOVED; }
 			if (it.key == "ra_account") { startEntry(ENTRY_RA_USER, "RetroAchievements", "Account name", LIST, account("ra_user")); return MOVED; }
 			if (it.key == "bt_devices") { openBluetooth(); return MOVED; }
+			if (it.key.compare(0, 4, "coll") == 0) { Result r = collAction(it.key); if (r != NONE) return r; }	// (settings_collections.cpp)
 			if (const Subpage* s = subpageFrom(it.key))
 			{
 				message.clear();
@@ -2132,6 +2184,18 @@ namespace banana
 				return CLOSED;
 			}
 			if (armed != sel) { armed = sel; return MOVED; }
+			if (it.key.compare(0, 12, "coll_delete.") == 0)
+			{
+				// one of your collections taken away (A twice): its files, its row and page; back on My collections
+				armed = -1;
+				const std::string slug = it.key.substr(12), name = it.section;
+				if (!collections::remove(data, slug)) { toast("The collection couldn't be deleted", "Is the card read-only?", 0xff5a4f, 2, 5000); return MOVED; }
+				recordEvent("settings", "collection deleted: %s", name.c_str());
+				addCollectionRows();
+				openSection("My collections");
+				toast(name + " deleted", "", 0x6ad07a, 1, 2500);
+				return COLLECTIONS;
+			}
 			if (it.key == "dev_hide")
 			{
 				armed = -1;
@@ -2261,6 +2325,7 @@ namespace banana
 		if (it.key.compare(0, 6, "shelf.") == 0) return SHELVES;	// (the home row read again)
 		if (it.key.compare(0, 10, "boxart_top") == 0 || it.key.compare(0, 13, "boxart_bottom") == 0) return SHELVES;	// (the covers again)
 		if (it.key == "apps_tile") return SHELVES;	// (the apps in their tile, or on the row)
+		if (it.key.compare(0, 5, "coll.") == 0 || it.key.compare(0, 5, "coll_") == 0) return COLLECTIONS;	// (the collections again)
 		if (it.key == "theme")
 		{
 			setVariant(it.values[at]);
@@ -3751,6 +3816,7 @@ namespace banana
 		static const char* const PG[] = { "Emulator", "Shader", "Threaded 3D", "Microphone", "Name", "Sort title", "Box art", "Delete" };
 		for (int r = PG_EMU; r <= PG_DELETE; r++) one(std::string("Game page > ") + PG[r], gameHelpOf(r));
 		one("Game page > Achievements", gameHelpOf(PG_ACH));
+		one("Game page > Collections", gameHelpOf(PG_COLL));
 		pgGuide = "/data/roms/nds/" + std::string(pgRom.substr(0, pgRom.rfind('.'))) + ".txt";
 		one("Game page > Guide", gameHelpOf(PG_GUIDE));
 		pgGuide.clear();
@@ -3948,6 +4014,7 @@ namespace banana
 			else if (it.kind == Item::PAGE && it.key == "update_repo") v = updateRepo().empty() ? "BananaOS" : fit(updateRepo(), true, 19, 300);
 			else if (it.kind == Item::PAGE && it.key == "ds_name") { v = dsName().empty() ? "Not set" : dsName(); nameValue = v != "Not set"; }
 			else if (it.kind == Item::PAGE && it.key == "ra_account") { AsNamed named(*this, !account("ra_user").empty()); v = account("ra_user").empty() ? "Not set" : fit(account("ra_user"), true, 19, 300); nameValue = !account("ra_user").empty(); }
+			else if (it.kind == Item::PAGE && it.key.compare(0, 5, "coll_") == 0 && it.key.find('.') != std::string::npos) v = fit(collValue(it.key), true, 19, 300);
 			else if (it.kind == Item::PAGE && it.key == "scrape") v = scrapeShort();
 			else if (it.kind == Item::PAGE && it.key == "sys_boxart") v = artShort();
 			else if (it.kind == Item::PAGE && (it.key == "scrape" || it.key == "sys_boxart")) v = scrapeShort();
@@ -5068,6 +5135,7 @@ namespace banana
 			: entry == ENTRY_UPDATE_REPO ? "A GitHub repository that publishes its own BananaOS builds, as owner/name (github.com/owner/name). START asks GitHub for its releases; one it doesn't know isn't kept. Empty: BananaOS's own updates. A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor."
 			: entry == ENTRY_DS_NAME ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START when it is typed. Kept in both emulators' settings (DraStic's drastic.cfg, BananaDS's bananads.conf)."
 			: entry == ENTRY_GAME_NAME || entry == ENTRY_GAME_SORT ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START when it is typed. Kept in banana/game-titles.tsv on the card."
+			: entry == ENTRY_COLL_NEW || entry == ENTRY_COLL_RENAME ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START when it is typed. The collection's tile shows this name; it's kept in banana/collections on the card."
 			: entry == ENTRY_ART_SEARCH ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START looks. A few words of the name are enough: the closest names come first."
 			: entry == ENTRY_GET_SEARCH ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START searches the server's games: part of a title or a file name is enough. Nothing typed: every game again."
 			: "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START when it is typed. Or tap the keys. Accounts are kept in banana/accounts.conf on the card.";
@@ -7998,6 +8066,8 @@ namespace banana
 			}
 		}
 		if (!key.empty()) { pgRows.push_back(PG_NAME); pgRows.push_back(PG_SORT); }
+		// Collections: the lists of yours this game is in (settings_collections.cpp), as Knulli's X on a game
+		if (!key.empty() && !path.empty()) { pgRows.push_back(PG_COLL); pgCollValue = gameCollValue(); }
 		pgArtTop = pgArtBottom = 0;
 		pgArtPicked = false;
 		if (!key.empty() && !path.empty())
@@ -8184,6 +8254,7 @@ namespace banana
 			}
 			if (k == Key::START && row == PG_DELETE) return NONE;	// (START is Done, never a delete)
 			if (k == Key::A && row == PG_ACH) { openAch(); return MOVED; }
+			if (k == Key::A && row == PG_COLL) return gameCollections();
 			if (k == Key::A && row == PG_GUIDE)
 			{
 				// (one that isn't text after all, or gone since: why, on this page)
@@ -8214,7 +8285,7 @@ namespace banana
 			float ry = 82 + (r - pgTop) * 64;
 			if (downY < ry || downY > ry + 56) continue;
 			if (r != pgRow) { pgRow = r; return MOVED; }
-			if (pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_DELETE || pgRows[r] == PG_ACH || pgRows[r] == PG_GUIDE) return pressGame(Key::A);	// a tap again: the keyboard (Delete: its two steps; Achievements, Guide: its page)
+			if (pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_DELETE || pgRows[r] == PG_ACH || pgRows[r] == PG_GUIDE || pgRows[r] == PG_COLL) return pressGame(Key::A);	// a tap again: the keyboard (Delete: its two steps; Achievements, Guide: its page)
 			return pressGame(downX < 320 ? Key::LEFT : Key::RIGHT);	// the value's left or right half steps it
 		}
 		return NONE;
@@ -8250,6 +8321,7 @@ namespace banana
 				: row == PG_NAME ? "The name the menu shows for this game. A types it; an empty one goes back to the scraped name."
 				: row == PG_SORT ? "The library's order goes by this instead of the name: Dragon Quest 04, 05 and 09 keep IV, V and IX in their order. "
 				  "A types it; an empty one sorts by the name again."
+				: row == PG_COLL ? "The collections of yours this game is in (Look & sound > Home row > Collections). A opens them: A on one puts the game in or takes it out. With none yet, A makes one, the game in it."
 				: row == PG_SYNC && !message.empty() ? message
 				: row == PG_SYNC ? "On: this game's saves sync with RomM. Off: they stay on this handheld only, for a playthrough of its own here; the server's are left as they are."
 				: row == PG_DELETE ? (!message.empty() ? message : std::string("Removes this game's file from the card: ") + pgRom + ". Left and right choose whether its saves, save "
@@ -8307,11 +8379,11 @@ namespace banana
 		const PgRow row = n ? pgRows[std::min(pgRow, n - 1)] : PG_NAME;
 		const std::string nameValue = gameName.empty() ? "As scraped" : gameName, sortValue = gameSort.empty() ? "By its name" : gameSort;
 		auto label = [&](PgRow r) -> std::string { if (r >= PG_RA && r - PG_RA < (int)pgRa.size()) return pgRa[r - PG_RA].label; return r == PG_EMU ? "Emulator" : r == PG_GBA ? "Dual screen" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
-			: r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_SYNC ? "Save sync" : r == PG_ACH ? "Achievements" : r == PG_GUIDE ? "Guide"
+			: r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_SYNC ? "Save sync" : r == PG_ACH ? "Achievements" : r == PG_GUIDE ? "Guide" : r == PG_COLL ? "Collections"
 			: r == PG_ART_TOP ? "Box art, top screen" : r == PG_ART_BOTTOM ? "Box art, bottom screen" : "Box art"; };
 		auto artValue = [&](int at, const std::string& of) { return at ? lang::tr(GAME_ART_NAMES[at]) : lang::tr("System") + ": " + lang::tr(of); };
 		auto value = [&](PgRow r) -> std::string { if (r >= PG_RA && r - PG_RA < (int)pgRa.size()) return pgRa[r - PG_RA].names[pgRa[r - PG_RA].at]; return r == PG_GBA ? gbaValue : r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu
-			: r == PG_NAME ? nameValue : r == PG_SORT ? sortValue : r == PG_SYNC ? std::string(pgLocal ? "Off: saves stay here" : "On") : r == PG_ACH ? pgAchValue : r == PG_GUIDE ? pgGuide.substr(pgGuide.rfind('/') + 1)
+			: r == PG_NAME ? nameValue : r == PG_SORT ? sortValue : r == PG_SYNC ? std::string(pgLocal ? "Off: saves stay here" : "On") : r == PG_ACH ? pgAchValue : r == PG_GUIDE ? pgGuide.substr(pgGuide.rfind('/') + 1) : r == PG_COLL ? pgCollValue
 			: r == PG_ART_TOP ? artValue(pgArtTop, pgArtTopOf) : r == PG_ART_BOTTOM ? artValue(pgArtBottom, pgArtBottomOf)
 			: r == PG_DELETE ? std::string(pgDelArmed ? (pgDelAll ? "A again: the game, saves and art" : "A again: the game (saves kept)") : pgDelAll ? "With its saves, states and art" : "Keep its saves and art")
 			: std::string(pgArtDone ? "Fetched" : "Find it by name"); };
@@ -8320,7 +8392,7 @@ namespace banana
 		box("screen", false, 0, 0, 640, 480);
 		box("hero", false, 18, 20, 604, 436);
 		icon(pgNds ? "nds" : "gamepad", 50, HEAD_ICON_Y, 3);
-		text(row >= PG_RA && row - PG_RA < (int)pgRa.size() ? pgRa[row - PG_RA].head : row == PG_EMU ? "This game's emulator" : row == PG_GBA ? "This game's dual screen" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_SYNC ? "This game's saves" : row == PG_ACH ? "This game's achievements" : row == PG_GUIDE ? "This game's guide" : row == PG_ART_TOP ? "This game's top screen cover" : row == PG_ART_BOTTOM ? "This game's bottom screen cover" : "This game's box art",
+		text(row >= PG_RA && row - PG_RA < (int)pgRa.size() ? pgRa[row - PG_RA].head : row == PG_EMU ? "This game's emulator" : row == PG_GBA ? "This game's dual screen" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_SYNC ? "This game's saves" : row == PG_ACH ? "This game's achievements" : row == PG_GUIDE ? "This game's guide" : row == PG_COLL ? "This game's collections" : row == PG_ART_TOP ? "This game's top screen cover" : row == PG_ART_BOTTOM ? "This game's bottom screen cover" : "This game's box art",
 			true, 17, 170, HEAD_SECTION_Y, p.muted, true, 1.4f);
 		{ AsNamed named(*this); textFit(pgTitle, true, 30, 170, HEAD_LABEL_Y, 420, p.ink, true); }
 		textFit(value(row), true, 22, 170, HEAD_VALUE_Y, 420, row == PG_DELETE && pgDelArmed ? Color::hex(0xff8a96) : p.accent, true);
@@ -8346,7 +8418,7 @@ namespace banana
 			box(on ? "pick" : "slot", on, 18, y, 604, 56);
 			Color c = on ? p.onPick : p.muted;
 			float lw = text(label(pgRows[r]), true, 20, 38, y + 16, c);
-			bool typed = pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || pgRows[r] == PG_GUIDE || (pgRows[r] == PG_DELETE && pgDelArmed);
+			bool typed = pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || pgRows[r] == PG_GUIDE || pgRows[r] == PG_COLL || (pgRows[r] == PG_DELETE && pgDelArmed);
 			// (the value no wider than the room the label leaves: a long one, "System: TwilightBoxart", ran into a long label)
 			const float room = (typed ? 586.0f : 556.0f - std::round(13 / 2.0f + 1) - 2) - (38 + lw + 16);
 			std::string v = fit(value(pgRows[r]), true, 19, std::max(60.0f, std::min(typed ? 400.0f : 380.0f, room)));
@@ -8358,7 +8430,7 @@ namespace banana
 		}
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
-		const char* act = row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_GUIDE ? "Read" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
+		const char* act = row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_GUIDE ? "Read" : row == PG_COLL ? "Open" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
 		float aw = faceWidth("A", act);
 		face("A", act, 622 - aw, aw);
 		be->endScreen();
@@ -8641,6 +8713,8 @@ namespace banana
 			if (repoTrying) message = "Asking GitHub for " + v + "'s releases...";
 			return CHANGED;
 		}
+		case ENTRY_COLL_NEW: return collEntry(false);
+		case ENTRY_COLL_RENAME: return collEntry(true);
 		case ENTRY_DS_NAME:
 		{
 			std::string v = trim(pw);

@@ -28,6 +28,7 @@ namespace banana
 
 		// each list ends in nullptr: valid() walks it to the end
 		const char* const ON_OFF[] = { "on", "off", nullptr };
+		const char* const COLL_PLACE[] = { "start", "end", nullptr };
 		// nds_companion also takes test: the DS Pokémon companion's test page for any game (developer use)
 		const char* const NDS_COMPANION[] = { "off", "on", "test", nullptr };
 		const char* const SOUNDS[] = { "on", "quiet", "off", nullptr };
@@ -84,6 +85,15 @@ namespace banana
 			{ "apps_tile", "on", ENUM, ON_OFF, 0, 0 },
 			{ "splash", "on", ENUM, ON_OFF, 0, 0 },
 			{ "arcade_tile", "on", ENUM, ON_OFF, 0, 0 },
+			{ "coll_recent", "on", ENUM, ON_OFF, 0, 0 },
+			{ "coll_favorites", "on", ENUM, ON_OFF, 0, 0 },
+			{ "coll_all", "off", ENUM, ON_OFF, 0, 0 },
+			{ "coll_never", "off", ENUM, ON_OFF, 0, 0 },
+			{ "coll_most", "off", ENUM, ON_OFF, 0, 0 },
+			{ "coll_multi", "off", ENUM, ON_OFF, 0, 0 },
+			{ "coll_ach", "off", ENUM, ON_OFF, 0, 0 },
+			{ "coll_tile", "off", ENUM, ON_OFF, 0, 0 },
+			{ "coll_place", "start", ENUM, COLL_PLACE, 0, 0 },
 			{ "bottom_idle_mode", "dim", ENUM, IDLE, 0, 0, true },
 			{ "bottom_idle_seconds", "30", INTEGER, nullptr, 0, 3600, true },
 			{ "bottom_dim_percent", "25", INTEGER, nullptr, 0, 100, true },

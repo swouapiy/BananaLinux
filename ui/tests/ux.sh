@@ -156,7 +156,7 @@ ux_check app-back "ended: view 1 sys [0-9]*\$"
 # DS games); the library is read again without it
 mkdir -p "$UXFX/saves/nds" "$UXFX/states/nds" "$UXFX/drastic/backup" "$UXFX/bios"
 for f in "saves/nds/Peel Quest.sav" "states/nds/Peel Quest.ml1" "drastic/backup/Peel Quest.dsv" "saves/nds/Peel Quest 2.sav" "bios/Peel Quest.bin" "saves/nds/Split Racers (USA).sav"; do echo x > "$UXFX/$f"; done
-D7="press down; press down; press down; press down; press down; press down; press down; press down; press down; press down; press down; press down; press down;"  # (13 rows: + 3D resolution, + Timing, + DS CPU speed, + Achievements, + Box art top / bottom screen)
+D7="press down; press down; press down; press down; press down; press down; press down; press down; press down; press down; press down; press down; press down; press down;"  # (14 rows: + 3D resolution, + Timing, + DS CPU speed, + Achievements, + Box art top / bottom screen, + Collections)
 ux_run delete-keep "lib nds 3; press x; $D7 press a; press b; press b; lib nds 3; press x; $D7 press a; shot ux-delete-ask; press a; wait 300; shot ux-delete-done"
 [ ! -e "$UXFX/roms/nds/Split Racers (USA).nds" ] && [ -e "$UXFX/saves/nds/Split Racers (USA).sav" ] && [ -e "$UXFX/roms/nds/media/box/Split Racers (USA).png" ] \
     || { echo "FAIL $size: Delete game (the game only): $(ls "$UXFX/roms/nds" "$UXFX/saves/nds" | tr '\n' ' ')"; fail=1; }
@@ -484,6 +484,19 @@ for th in dark light carts $(ls "$HERE/../system/rootfs/usr/share/banana/themes/
 done
 sed -i '/^theme = /d' "$PCFX/settings.conf"
 mv "$PCFX/settings.conf.pc" "$PCFX/settings.conf"; rm -f "$PCFX/parental.conf" "$PCFX/parental-games.txt" "$PCFX/playtime.txt"
+
+# Look & sound > Home row > Collections (collections.h): New collection's name typed, its games picked as Allowed games'
+# (the first system's first game), its tile on the home row; a game's page puts another in it; Delete takes it away
+CLFX=$UXFX/data
+ux_run coll "row Collections coll_new_list; press a; type Road trip; press start; shot ux-coll-pick; press down; press down; press a; \
+press down; press down; press a; shot ux-coll-picked; press b; press b; wait 600; press start; wait 600; home my:road-trip; wait 2400; shot ux-coll-home"
+[ -f "$CLFX/collections/road-trip.conf" ] || { echo "FAIL $size: New collection made no road-trip.conf: $(ls "$CLFX/collections" 2>&1)"; fail=1; }
+[ "$(grep -c . "$CLFX/collections/road-trip.txt" 2>/dev/null)" = 1 ] || { echo "FAIL $size: the picked game isn't the collection's one: $(cat "$CLFX/collections/road-trip.txt" 2>&1)"; fail=1; }
+ux_check coll "collections: [0-9]* on the home row"
+ux_run coll-del "row Road trip coll_delete.road-trip; press a; press a; wait 600"
+[ -f "$CLFX/collections/road-trip.conf" ] && { echo "FAIL $size: Delete collection left road-trip.conf"; fail=1; }
+ux_check coll-del "collections: [0-9]* on the home row"
+rm -rf "$CLFX/collections"
 
 # Glass while scrolling through many games: the wallpaper stays. The theme's picture cache dropped the first made
 # (the wallpaper) once full, not the least recently drawn, and the screens went plain black (white in Glass light)

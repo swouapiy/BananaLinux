@@ -35,6 +35,9 @@ COLOURS = {
     'storeapps': '#2eae62', 'rocknixdsstore': '#2ea0d8', 'activity': '#e8a33d', 'favorites': '#e23d52',
     'recently-played': '#3d8ec4', 'search': '#5c86e0', 'together': '#9b6cff', 'files': '#d9a03f',
     'downloads': '#34b0a0',
+    # the collections (Settings > Look & sound > Home row > Collections)
+    'collections': '#5c86e0', 'custom-collections': '#5c86e0', 'auto-allgames': '#3d8ec4', 'auto-neverplayed': '#34b0a0',
+    'auto-mostplayed': '#e8743d', 'auto-at2players': '#9b6cff', 'auto-retroachievements': '#d9a431',
     # Settings' groups and signs (by the names Settings asks for: "phone" is Network's)
     'gamepad': '#e25a5a', 'picture': '#e8a33d', 'phone': '#2ea0d8', 'moon': '#6a5ad8', 'gear': '#7a8090',
     'music': '#e0457b', 'level-volume': '#3d8ec4', 'level-mute': '#7a8090', 'level-brightness': '#e8a33d',
@@ -68,9 +71,30 @@ OURS = {
                 '<circle cx="43" cy="22" r="8"/><path d="M40.5 52c0-6-2-11-5.5-14.5A14.5 14.5 0 0 1 58 52z"/>',
     # Files: a folder
     'files': '<path d="M8 18a5 5 0 0 1 5-5h12l6 6h20a5 5 0 0 1 5 5v23a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z"/>',
+    # Collections, and one of your own: three cards fanned out, the front one with a star
+    'collections': '<path d="M14 14h28a4 4 0 0 1 4 4v2H18a6 6 0 0 0-6 6v22h-2a4 4 0 0 1-4-4V22a8 8 0 0 1 8-8z" opacity=".55"/>'
+                   '<path fill-rule="evenodd" d="M20 22h34a4 4 0 0 1 4 4v26a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4V26a4 4 0 0 1 4-4z'
+                   'M37 28l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2-6.5-3.4-6.5 3.4 1.3-7.2-5.3-5.1 7.3-1z"/>',
+    # All games: six cartridges in a grid
+    'auto-allgames': '<rect x="8" y="12" width="13" height="17" rx="3"/><rect x="25.5" y="12" width="13" height="17" rx="3"/>'
+                     '<rect x="43" y="12" width="13" height="17" rx="3"/><rect x="8" y="35" width="13" height="17" rx="3"/>'
+                     '<rect x="25.5" y="35" width="13" height="17" rx="3"/><rect x="43" y="35" width="13" height="17" rx="3"/>',
+    # Never played: a sparkle, new
+    'auto-neverplayed': '<path d="M28 6l5 15 15 5-15 5-5 15-5-15-15-5 15-5z"/><path d="M48 36l2.5 7.5L58 46l-7.5 2.5L48 56l-2.5-7.5L38 46l7.5-2.5z"/>',
+    # Most played: a flame
+    'auto-mostplayed': '<path fill-rule="evenodd" d="M33 4c2 10 14 16 14 31a15 15 0 0 1-30 0c0-7 3-11 6-14 0 5 2 8 5 9-2-10 2-19 5-26z'
+                       'M32 38c-4 4-6 7-6 10a6 6 0 0 0 12 0c0-3-2-6-6-10z"/>',
+    # Multiplayer: two players
+    'auto-at2players': '<circle cx="22" cy="20" r="9"/><path d="M6 52c0-10 7-17 16-17s16 7 16 17z"/>'
+                       '<circle cx="43" cy="22" r="8"/><path d="M40.5 52c0-6-2-11-5.5-14.5A14.5 14.5 0 0 1 58 52z"/>',
+    # Achievements: a trophy
+    'auto-retroachievements': '<path fill-rule="evenodd" d="M18 8h28v4h10v6a12 12 0 0 1-11.5 12A14 14 0 0 1 35 38.5V46h7v6H22v-6h7v-7.5'
+                              'A14 14 0 0 1 19.5 30 12 12 0 0 1 8 18v-6h10zM14 18a6 6 0 0 0 4.5 5.8V18zM50 18h-4.5v5.8A6 6 0 0 0 50 18z"/>',
     # Downloads: an arrow into a tray
     'downloads': '<path d="M28 8h8v22h9L32 44 19 30h9z"/><path d="M8 40h7v8h34v-8h7v10a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z"/>',
 }
+
+OURS['custom-collections'] = OURS['collections']
 
 
 SPEAKER = '<path d="M8 25h9l13-11v36L17 39H8z"/>'
@@ -269,7 +293,7 @@ def sounds():
                                  (0.18, 0.62, 1568, 1568, 6)], 0.4))
 
 
-GEN_START = '    // every other system RetroArch has a shape for (make.py writes these lines: a new system finds its icon here)\n'
+GEN_START = '    // every other system RetroArch has a shape for, and the collections (make.py writes these lines: a new system finds\n    // its icon here)\n'
 GEN_END = '    // (end of make.py\'s lines)\n'
 
 
@@ -333,6 +357,6 @@ if __name__ == '__main__':
         backgrounds(v)
     sounds()
     if os.path.exists(os.path.join(THEMES, 'plaza-light.json')):
-        icons_json(sorted(shapes))
+        icons_json(sorted(shapes | set(OURS)))
         dark_json()
     print('done')

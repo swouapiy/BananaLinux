@@ -5,6 +5,7 @@
 // its art) or from media/<kind>/<rom name>.png, and play counts, play time and favourites from Banana's own files.
 #include "parental.h"
 #include "boxart_pick.h"
+#include "collections.h"
 #include "../rnds/RndsUI.h"
 #include <ctime>
 #include <functional>
@@ -51,6 +52,10 @@ namespace banana
 		bool favorites = false;		// the Favorites collection
 		bool recent = false;		// the Recently played collection (also favorites = true: copies, sysOf)
 		bool search = false;		// the Search collection (also favorites = true: a collection of copies, sysOf)
+		// a collection of Settings' Collections page (collections.h, also favorites = true: copies, sysOf): "auto:<id>"
+		// for an automatic one (Recently played and Favorites too), "my:<slug>" for one of your own; "" any other shelf
+		std::string coll;
+		bool list = false;			// one of your own that you pick the games of (kind = list)
 		// the Apps tile: every app (Bshare, Files, Poketool, Döda Kvarter, the Store and what it installed), each entry
 		// with its own system in appDefs (how it starts, its icon); last on the row, never in the collections
 		bool apps = false;
@@ -224,6 +229,11 @@ namespace banana
 		std::string inGroup;
 		std::map<std::string, std::string> groupAt;
 		std::set<std::string> loose;
+		// Settings > Look & sound > Home row > Collections (collections.h), as of the last scan: the automatic ones on
+		// (by id), your own, all of them but Recently played and Favorites in one Collections tile, at the row's end
+		std::set<std::string> autoOn;
+		std::vector<collections::Collection> myColls;
+		bool collTile = false, collEnd = false;
 		std::vector<std::string> scannedRoots;	// roots() as the last scan read them (the second card can mount beside it)
 
 		void loadDefs();

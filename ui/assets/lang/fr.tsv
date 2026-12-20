@@ -3770,3 +3770,162 @@ settings		{partition} is named {pn}, not banana-root-{slot}: nothing was written
 settings		the update repository changed since the check: Check for updates again	le dépôt des mises à jour a changé depuis la vérification : relancez Rechercher des mises à jour
 menu		No games in the switcher yet	Pas encore de jeux dans le sélecteur
 menu		The games you play show here	Les jeux auxquels vous jouez s'affichent ici
+menu		Collections	Collections
+menu		X on a game, then Collections, adds it here	X sur un jeu, puis Collections, l'ajoute ici
+menu		No games fit its filters yet	Aucun jeu ne correspond encore à ses filtres
+menu		All games	Tous les jeux
+menu		Never played	Jamais joués
+menu		Most played	Les plus joués
+menu		Multiplayer	Multijoueur
+settings		Collections	Collections
+settings		Games gathered from every system: the automatic ones, and your own.	Des jeux réunis de tous les systèmes : les collections automatiques, et les vôtres.
+settings		Automatic collections	Collections automatiques
+settings		The collections made for you: Recently played, Favorites, All games and more. Each one can be on the home row or off it.	Les collections faites pour vous : Joués récemment, Favoris, Tous les jeux et d'autres. Chacune peut être sur la rangée d'accueil ou hors de celle-ci.
+settings		My collections	Mes collections
+settings		The collections you made. A opens the list, then one of them.	Les collections que vous avez créées. A ouvre la liste, puis l'une d'elles.
+settings		New collection	Nouvelle collection
+settings		A collection of the games you pick: name it, then choose its games a system at a time, as in Allowed games.	Une collection des jeux que vous choisissez : nommez-la, puis choisissez ses jeux un système à la fois, comme dans Jeux autorisés.
+settings		New filtered collection	Nouvelle collection filtrée
+settings		A collection of every game that fits: name it, then pick its systems, genres, players, years and more. New games that fit come in by themselves.	Une collection de tous les jeux qui correspondent : nommez-la, puis choisissez ses systèmes, genres, joueurs, années et plus. Les nouveaux jeux qui correspondent y entrent d'eux-mêmes.
+settings		Collection tiles	Tuiles des collections
+settings		How the collections show on the home row.	Comment les collections s'affichent sur la rangée d'accueil.
+settings		A tile each	Une tuile chacune
+settings		One Collections tile	Une tuile Collections
+settings		Each collection has its own tile on the row.	Chaque collection a sa propre tuile sur la rangée.
+settings		One Collections tile holds them; A opens it, B goes back. Recently played and Favorites keep their tiles.	Une tuile Collections les regroupe ; A l'ouvre, B revient. Joués récemment et Favoris gardent leurs tuiles.
+settings		Place on the row	Place sur la rangée
+settings		Where the collections go on the home row.	Où vont les collections sur la rangée d'accueil.
+settings		At the start	Au début
+settings		At the end	À la fin
+settings		First on the row, before the systems.	En premier sur la rangée, avant les systèmes.
+settings		After the systems, before the Apps tile. Recently played and Favorites stay first.	Après les systèmes, avant la tuile Applis. Joués récemment et Favoris restent en premier.
+settings		The last games you played, on any system, newest first.	Les derniers jeux auxquels vous avez joué, sur tous les systèmes, les plus récents d'abord.
+settings		The games you starred (Y on a game), on any system.	Les jeux mis en favori (Y sur un jeu), sur tous les systèmes.
+settings		Every game on the card, by name.	Tous les jeux de la carte, par nom.
+settings		The games you haven't played yet.	Les jeux auxquels vous n'avez pas encore joué.
+settings		The 25 games you've played the longest.	Les 25 jeux auxquels vous avez joué le plus longtemps.
+settings		Games for two players or more, as Fetch artworks got them.	Les jeux à deux joueurs ou plus, d'après Récupérer les illustrations.
+settings		Games with RetroAchievements, as their emulator last said.	Les jeux avec des succès RetroAchievements, d'après leur émulateur la dernière fois.
+settings		All games	Tous les jeux
+settings		Never played	Jamais joués
+settings		Most played	Les plus joués
+settings		Multiplayer	Multijoueur
+settings		On the home row	Sur la rangée d'accueil
+settings		Off the home row	Hors de la rangée d'accueil
+settings		Off the row	Hors de la rangée
+settings		The collection couldn't be deleted	La collection n'a pas pu être supprimée
+settings		Is the card read-only?	La carte est-elle en lecture seule ?
+settings		{name} deleted	{name} supprimée
+settings		This game's collections	Les collections de ce jeu
+settings		The collections of yours this game is in (Look & sound > Home row > Collections). A opens them: A on one puts the game in or takes it out. With none yet, A makes one, the game in it.	Vos collections qui contiennent ce jeu (Apparence et son > Rangée d'accueil > Collections). A les ouvre : A sur l'une y met le jeu ou l'en retire. S'il n'y en a pas encore, A en crée une, avec ce jeu dedans.
+settings		A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START when it is typed. The collection's tile shows this name; it's kept in banana/collections on the card.	A tape la touche, B efface, X majuscules, L2 symboles, L et R déplacent le curseur, Y une espace, START quand c'est tapé. La tuile de la collection affiche ce nom ; il est gardé dans banana/collections sur la carte.
+settings		Any number	Peu importe
+settings		2 or more	2 ou plus
+settings		3 or more	3 ou plus
+settings		4 or more	4 ou plus
+settings		Any year	Toutes les années
+settings		No collections yet	Pas encore de collection
+settings		Make one on the Collections page: New collection to pick its games, New filtered collection for every game that fits.	Créez-en une sur la page Collections : Nouvelle collection pour choisir ses jeux, Nouvelle collection filtrée pour tous les jeux qui correspondent.
+settings		Every game that fits its filters. A opens it: shown or hidden, its filters, its name.	Tous les jeux qui correspondent à ses filtres. A l'ouvre : affichée ou non, ses filtres, son nom.
+settings		The games you picked. A opens it: shown or hidden, its games, its name.	Les jeux que vous avez choisis. A l'ouvre : affichée ou non, ses jeux, son nom.
+settings		Whether it has a tile on the home row (or in the Collections tile). Hidden keeps it, its games too.	Si elle a une tuile sur la rangée d'accueil (ou dans la tuile Collections). Hors de la rangée, elle reste ici, ses jeux aussi.
+settings		On the home row, with the other collections.	Sur la rangée d'accueil, avec les autres collections.
+settings		Not on the home row. It stays here, to show again.	Pas sur la rangée d'accueil. Elle reste ici, pour la réafficher.
+settings		The games in it. A opens the list: a system at a time, A on a game adds it or takes it out, X a whole system. A game's own page (X on it in the library) has a Collections row too.	Ses jeux. A ouvre la liste : un système à la fois, A sur un jeu l'ajoute ou le retire, X un système entier. La page d'un jeu (X sur lui dans la bibliothèque) a aussi une ligne Collections.
+settings		Only these systems' games. None picked: every system.	Seulement les jeux de ces systèmes. Aucun choisi : tous les systèmes.
+settings		Genres	Genres
+settings		Only games of these genres, as Fetch artworks got them. None picked: any genre.	Seulement les jeux de ces genres, d'après Récupérer les illustrations. Aucun choisi : tous les genres.
+settings		Developers & publishers	Développeurs et éditeurs
+settings		Only games these companies made or published. None picked: any.	Seulement les jeux que ces sociétés ont développés ou édités. Aucune choisie : toutes.
+settings		Players	Joueurs
+settings		Only games for at least that many players, as Fetch artworks got them.	Seulement les jeux pour au moins ce nombre de joueurs, d'après Récupérer les illustrations.
+settings		Years	Années
+settings		Only games from that decade.	Seulement les jeux de cette décennie.
+settings		Played	Joués
+settings		Every game, only the ones never played yet, or only the ones played.	Tous les jeux, seulement ceux jamais joués, ou seulement ceux déjà joués.
+settings		Played or not	Joués ou non
+settings		Favorites	Favoris
+settings		Every game that fits, or only your favorites among them.	Tous les jeux qui correspondent, ou seulement vos favoris parmi eux.
+settings		Only favorites	Seulement les favoris
+settings		A types its new name.	A tape son nouveau nom.
+settings		Delete collection	Supprimer la collection
+settings		Takes this collection away. No game is touched. A asks first; A again deletes.	Supprime cette collection. Aucun jeu n'est touché. A demande d'abord ; A encore supprime.
+settings		Takes this collection away: its list of games, never the games themselves. A asks first; A again deletes.	Supprime cette collection : sa liste de jeux, jamais les jeux eux-mêmes. A demande d'abord ; A encore supprime.
+settings		Filtered	Filtrée
+settings		Any genre	Tous les genres
+settings		Any	Tous
+settings		{n} system	{n} système
+settings		{n} systems	{n} systèmes
+settings		{n} genre	{n} genre
+settings		{n} genres	{n} genres
+settings		{n} company	{n} société
+settings		{n} companies	{n} sociétés
+settings		{n} game	{n} jeu
+settings		{n} games	{n} jeux
+settings		The collection couldn't be saved	La collection n'a pas pu être enregistrée
+settings		Rename collection	Renommer la collection
+settings		Type a name first.	Tapez d'abord un nom.
+settings		A name can't have a | in it.	Un nom ne peut pas contenir de |.
+settings		Another collection or page has that name.	Une autre collection ou page porte déjà ce nom.
+settings		Added to {name}	Ajouté à {name}
+settings		Make a collection	Créer une collection
+settings		In none	Dans aucune
+settings		In 1 collection	Dans 1 collection
+settings		In {n} collections	Dans {n} collections
+settings		In {n}	Dans {n}
+settings		Its name: this game goes in it	Son nom : ce jeu y entre
+settings		{n} games in it	{n} jeux dedans
+settings		{n} game in it	{n} jeu dedans
+settings		None picked: every system	Aucun choisi : tous les systèmes
+settings		None picked: any	Aucun choisi : tous
+settings		{n} picked	{n} choisis
+settings		No genres yet: Fetch artworks (Look & sound > Scrape artworks) gets them.	Pas encore de genres : Récupérer les illustrations (Apparence et son > Illustrations) les obtient.
+settings		No developers or publishers yet: Fetch artworks (Look & sound > Scrape artworks) gets them.	Pas encore de développeurs ni d'éditeurs : Récupérer les illustrations (Apparence et son > Illustrations) les obtient.
+settings		Puts every game on the card in it.	Y met tous les jeux de la carte.
+settings		Picks every one.	Les choisit tous.
+settings		Puts every game of this system in it.	Y met tous les jeux de ce système.
+settings		Takes every game out of it.	En retire tous les jeux.
+settings		Picks none: the filter lets every one through.	N'en choisit aucun : le filtre les laisse tous passer.
+settings		Takes every game of this system out.	En retire tous les jeux de ce système.
+settings		The games in this collection. A opens a system to pick its games one by one; X puts all of them in, or none when all are. B saves.	Les jeux de cette collection. A ouvre un système pour choisir ses jeux un par un ; X les y met tous, ou aucun s'ils y sont tous. B enregistre.
+settings		A puts a game in or takes it out. L and R jump a page. B goes back to the systems.	A met un jeu dedans ou le retire. L et R sautent d'une page. B revient aux systèmes.
+settings		A puts this game in the collection, or takes it out. B saves. New collections: Look & sound > Home row > Collections.	A met ce jeu dans la collection, ou l'en retire. B enregistre. Nouvelles collections : Apparence et son > Rangée d'accueil > Collections.
+settings		A picks a system or takes it off. Only the games of the systems picked come in; none picked lets every one through. B saves.	A choisit un système ou le retire. Seuls les jeux des systèmes choisis y entrent ; aucun choisi les laisse tous passer. B enregistre.
+settings		A picks a genre or takes it off. Only the games of the genres picked come in; none picked lets every one through. B saves.	A choisit un genre ou le retire. Seuls les jeux des genres choisis y entrent ; aucun choisi les laisse tous passer. B enregistre.
+settings		A picks a company or takes it off. Only the games they made or published come in; none picked lets every one through. B saves.	A choisit une société ou la retire. Seuls les jeux qu'elles ont développés ou édités y entrent ; aucune choisie les laisse tous passer. B enregistre.
+settings		In the collection	Dans la collection
+settings		Not in it	Pas dedans
+settings		The game is in it	Le jeu y est
+settings		Picked	Choisi
+settings		Not picked	Non choisi
+settings		In / out	Dedans / dehors
+settings		At least 4 digits.	Au moins 4 chiffres.
+settings		That's not the PIN.	Ce n'est pas le code.
+settings		The two didn't match. Choose it again.	Les deux ne correspondent pas. Choisissez-le à nouveau.
+settings		The PIN couldn't be saved	Le code n'a pas pu être enregistré
+settings		Is the card full or read-only?	La carte est-elle pleine ou en lecture seule ?
+settings		Parental controls on	Contrôle parental activé
+settings		Choose the games in Allowed games.	Choisissez les jeux dans Jeux autorisés.
+settings		PIN changed	Code modifié
+settings		Enter the PIN	Entrez le code
+settings		Choose a PIN	Choisissez un code
+settings		The PIN again	Le code encore une fois
+settings		Settings are locked by Parental controls. Enter the PIN to change them; closing Settings locks them again.	Les réglages sont verrouillés par le contrôle parental. Entrez le code pour les modifier ; fermer les réglages les verrouille à nouveau.
+settings		4 to 8 digits. It unlocks Settings while Parental controls are on. Keep it where the children won't find it.	4 à 8 chiffres. Il déverrouille les réglages quand le contrôle parental est activé. Gardez-le là où les enfants ne le trouveront pas.
+settings		Once more, to be sure it's the one you meant.	Encore une fois, pour être sûr que c'est bien celui-là.
+settings		Too many tries: wait {n} s	Trop d'essais : attendez {n} s
+settings		Press	Appuyer
+settings		The games couldn't be saved	Les jeux n'ont pas pu être enregistrés
+settings		{n} games allowed	{n} jeux autorisés
+settings		{n} game allowed	{n} jeu autorisé
+settings		No games on the card yet.	Pas encore de jeux sur la carte.
+settings		Allows every game on the card.	Autorise tous les jeux de la carte.
+settings		Allows every game of this system.	Autorise tous les jeux de ce système.
+settings		Hides every game: nothing to play until some are allowed again.	Masque tous les jeux : rien à jouer tant qu'aucun n'est de nouveau autorisé.
+settings		Hides every game of this system.	Masque tous les jeux de ce système.
+settings		The games shown while Parental controls are on. A opens a system to pick its games one by one; X allows all of them, or none when all are. B saves.	Les jeux affichés quand le contrôle parental est activé. A ouvre un système pour choisir ses jeux un par un ; X les autorise tous, ou aucun s'ils le sont tous. B enregistre.
+settings		A allows a game or hides it. L and R jump a page. B goes back to the systems.	A autorise un jeu ou le masque. L et R sautent d'une page. B revient aux systèmes.
+settings		Allowed	Autorisé
+settings		Select all	Tout sélectionner
+settings		Deselect all	Tout désélectionner
+settings		Allow / hide	Autoriser / masquer

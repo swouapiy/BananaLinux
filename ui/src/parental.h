@@ -22,7 +22,8 @@ namespace banana
 		// no limit (the controls off, no PIN, or no minutes set)
 		long playLeft(const std::string& dataDir);
 		std::string sha256Hex(const std::string& data);	// (the test checks it against known values)
-		// a game for the Allowed games page: its system's name, its key ("<system>/<rel>") and its title
-		struct GameRef { std::string system, key, title; };
+		// a game for the Allowed games page: its system's name, its key ("<system>/<rel>") and its title; and for the
+		// collections' filters (collections.h) its system's id, genre, developer and publisher
+		struct GameRef { std::string system, key, title, sysId, genre, developer, publisher; };
 	}
 }

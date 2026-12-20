@@ -29,7 +29,8 @@
   // the systems RetroArch has a shape for, and our own tiles; the apps with a logo of their own (PortMaster, Bshare,
   // Poketool, RetroArch...) keep it
   "icons": {
-    // every other system RetroArch has a shape for (make.py writes these lines: a new system finds its icon here)
+    // every other system RetroArch has a shape for, and the collections (make.py writes these lines: a new system finds
+    // its icon here)
     "2048": "plaza/icons/2048.png", "3do": "plaza/icons/3do.png", "3ds": "plaza/icons/3ds.png",
     "abc800": "plaza/icons/abc800.png", "adam": "plaza/icons/adam.png", "advision": "plaza/icons/advision.png",
     "aleck64": "plaza/icons/aleck64.png", "amiga": "plaza/icons/amiga.png", "amigacd32": "plaza/icons/amigacd32.png",
@@ -43,14 +44,19 @@
     "arduboy": "plaza/icons/arduboy.png", "astrocde": "plaza/icons/astrocde.png",
     "atari5200": "plaza/icons/atari5200.png", "atari800": "plaza/icons/atari800.png",
     "atari8bit": "plaza/icons/atari8bit.png", "atarist": "plaza/icons/atarist.png", "atom": "plaza/icons/atom.png",
-    "atomiswave": "plaza/icons/atomiswave.png", "bbc": "plaza/icons/bbc.png", "beena": "plaza/icons/beena.png",
-    "bk": "plaza/icons/bk.png", "bridgecompanion": "plaza/icons/bridgecompanion.png", "c20": "plaza/icons/c20.png",
+    "atomiswave": "plaza/icons/atomiswave.png", "auto-allgames": "plaza/icons/auto-allgames.png",
+    "auto-at2players": "plaza/icons/auto-at2players.png", "auto-mostplayed": "plaza/icons/auto-mostplayed.png",
+    "auto-neverplayed": "plaza/icons/auto-neverplayed.png",
+    "auto-retroachievements": "plaza/icons/auto-retroachievements.png", "bbc": "plaza/icons/bbc.png",
+    "beena": "plaza/icons/beena.png", "bk": "plaza/icons/bk.png",
+    "bridgecompanion": "plaza/icons/bridgecompanion.png", "c20": "plaza/icons/c20.png",
     "cannonball": "plaza/icons/cannonball.png", "cassettevision": "plaza/icons/cassettevision.png",
     "cavestory": "plaza/icons/cavestory.png", "cbm2": "plaza/icons/cbm2.png", "chailove": "plaza/icons/chailove.png",
-    "channelf": "plaza/icons/channelf.png", "chip8": "plaza/icons/chip8.png", "compis": "plaza/icons/compis.png",
+    "channelf": "plaza/icons/channelf.png", "chip8": "plaza/icons/chip8.png",
+    "collections": "plaza/icons/collections.png", "compis": "plaza/icons/compis.png",
     "copera": "plaza/icons/copera.png", "cplus4": "plaza/icons/cplus4.png", "craft": "plaza/icons/craft.png",
-    "crvision": "plaza/icons/crvision.png", "dcss": "plaza/icons/dcss.png",
-    "designmaster": "plaza/icons/designmaster.png", "dice": "plaza/icons/dice.png",
+    "crvision": "plaza/icons/crvision.png", "custom-collections": "plaza/icons/custom-collections.png",
+    "dcss": "plaza/icons/dcss.png", "designmaster": "plaza/icons/designmaster.png", "dice": "plaza/icons/dice.png",
     "dinothawr": "plaza/icons/dinothawr.png", "doom3": "plaza/icons/doom3.png",
     "doom3roe": "plaza/icons/doom3roe.png", "dos": "plaza/icons/dos.png", "dreamcast": "plaza/icons/dreamcast.png",
     "dsi": "plaza/icons/dsi.png", "easyrpg": "plaza/icons/easyrpg.png", "ecwolf": "plaza/icons/ecwolf.png",

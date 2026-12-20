@@ -119,6 +119,8 @@ make -s -C "$HERE" tests/sd2-race-test >/dev/null && "$HERE/tests/sd2-race-test"
 make -s -C "$HERE" tests/pico8-art-test >/dev/null && "$HERE/tests/pico8-art-test" "$OUT" 2> "$OUT/pico8-art-test.log" || { echo "FAIL PICO-8 cart artwork: $(grep FAIL "$OUT/pico8-art-test.log" | head -3)"; fail=1; }
 make -s -C "$HERE" tests/portmaster-art-test >/dev/null && "$HERE/tests/portmaster-art-test" 2> "$OUT/portmaster-art-test.log" || { echo "FAIL PortMaster artwork: $(grep FAIL "$OUT/portmaster-art-test.log" | head -3)"; fail=1; }
 make -s -C "$HERE" tests/arcade-tile-test >/dev/null && "$HERE/tests/arcade-tile-test" "$OUT" 2> "$OUT/arcade-tile-test.log" || { echo "FAIL the Arcade tile: $(grep FAIL "$OUT/arcade-tile-test.log" | head -3)"; fail=1; }
+# the collections: their files on the card, the filters, the home row with them (one tile, at its end)
+make -s -C "$HERE" tests/collections-test >/dev/null && "$HERE/tests/collections-test" "$OUT" 2> "$OUT/collections-test.log" || { echo "FAIL the collections: $(grep FAIL "$OUT/collections-test.log" | head -3)"; fail=1; }
 # the save sync's blank saves, vault and journal
 make -s -C "$HERE" tests/vault-test >/dev/null && rm -rf "$OUT/vault-card" && "$HERE/tests/vault-test" "$OUT/vault-card" 2> "$OUT/vault-test.log" || { echo "FAIL the save sync's vault: $(grep FAIL "$OUT/vault-test.log" | head -3)"; fail=1; }
 make -s -C "$HERE" tests/gamesync-test >/dev/null && "$HERE/tests/gamesync-test" "$OUT/gamesync" 2> "$OUT/gamesync-test.log" || { echo "FAIL the sync around a game: $(grep FAIL "$OUT/gamesync-test.log" | head -3)"; fail=1; }

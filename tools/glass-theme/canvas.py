@@ -6,7 +6,7 @@
 # name (SAME below). The names Canvas spells differently from systems.conf and Plaza's (fetch-ra.py) are listed too
 # (ALIAS), so one id finds its icon in both themes. glass-dark.json gets the lines between GEN_START and GEN_END (run
 # bake.py after it for Glass light). Canvas's collection icons (auto-*, custom-collections, now-playing, completed)
-# come along: the collections use them.
+# come along: the collections use them (and Most played, which Canvas hasn't: its folder with a flame, most_played).
 #   python3 tools/glass-theme/canvas.py      (needs Pillow with WebP, and the network)
 import json, os, re, sys, tempfile, urllib.request
 from PIL import Image
@@ -22,6 +22,7 @@ SAME = {'tg16cd': 'pcenginecd', 'pico8': 'pico-8', 'music': None, 'ports': None}
 ALIAS = {
     'jaguar': 'atarijaguar', 'jaguarcd': 'atarijaguarcd', 'gamecube': 'gc', 'bbc': 'bbcmicro', 'astrocde': 'astrocade',
     'cplus4': 'plus4', 'atari8bit': 'atari800', 'mpv': 'mplayer', 'tic80': 'tic-80', 'default': '_default',
+    'collections': 'custom-collections',
 }
 GEN_START = '    // every other icon Canvas has (canvas.py writes these lines: a new system finds its icon here)\n'
 GEN_END = "    // (end of canvas.py's lines)\n"
@@ -36,6 +37,21 @@ def fit(path):
     c = Image.new('RGBA', (N, N), (0, 0, 0, 0))
     c.paste(im, ((N - im.width) // 2, (N - im.height) // 2))
     return c
+
+
+def most_played():
+    """Most played (a collection Canvas has no icon for): Canvas's empty folder with a flame on it, in the grey of
+    its collections' signs (needs resvg-py)"""
+    import io, resvg_py
+    flame = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#717171"><path d="M33 4c2 10 14 16 14 31'
+             'a15 15 0 0 1-30 0c0-7 3-11 6-14 0 5 2 8 5 9-2-10 2-19 5-26z"/></svg>')
+    g = Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_string=flame, width=256, height=256))).convert('RGBA')
+    g = g.crop(g.getbbox())
+    h = 52
+    g = g.resize((round(g.width * h / g.height), h), Image.LANCZOS)
+    base = Image.open(os.path.join(OUT, 'default.png')).convert('RGBA')
+    base.alpha_composite(g, (N // 2 - g.width // 2, 104 - h // 2))
+    return base
 
 
 def main():
@@ -55,7 +71,10 @@ def main():
         urllib.request.urlretrieve(f['download_url'], src)
         fit(src).save(dst, optimize=True)
         print(key)
-    write_json(made)
+    if not os.path.exists(os.path.join(OUT, 'auto-mostplayed.png')):
+        most_played().save(os.path.join(OUT, 'auto-mostplayed.png'), optimize=True)
+    made.append('auto-mostplayed')
+    write_json(sorted(made))
 
 
 def write_json(keys):

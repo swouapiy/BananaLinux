@@ -200,7 +200,9 @@ namespace banana
 
 		// what the host has to do after an input (ACTED: a page did something that changes no setting, as Files' copy or
 		// rename: the select sound alone, not CHANGED's settings.conf read again and the menu's texts made again)
-		enum Result { NONE, MOVED, CHANGED, CLOSED, THEME, REBOOT, POWEROFF, SEARCH, TITLES, LANGUAGE, DELETED, SHELVES, ACTED, LAUNCH };
+		enum Result { NONE, MOVED, CHANGED, CLOSED, THEME, REBOOT, POWEROFF, SEARCH, TITLES, LANGUAGE, DELETED, SHELVES, ACTED, LAUNCH, COLLECTIONS };
+		// COLLECTIONS: a collection made, changed or deleted (or a game put in one): the library read again, the menu on the
+		// same system and game
 		// LAUNCH: an entry of the library to start (launchPath: Other systems > Open RetroArch; the Settings already closed)
 		std::string launchPath;
 		static constexpr const char* RA_MENU_ENTRY = "/usr/share/banana/apps/retroarch/RetroArch.app";
@@ -401,6 +403,27 @@ namespace banana
 		std::vector<std::string> kidSys;			// the systems, in the library's order
 		int kidLevel = 0, kidSysSel = 0, kidRow = 0, kidSysRow = 0, kidTop = 0;
 		bool kidDirty = false;
+		// the same picker for the collections (settings_collections.cpp): a list's games (systems, then their games, as
+		// Allowed games), a filter's systems, genres or companies (one flat list), or the game page's Collections (the
+		// lists a game is in). pickColl: the collection's slug; pickBack: the page B goes back to
+		enum PickFor { PICK_PARENTAL, PICK_COLL_GAMES, PICK_COLL_SYSTEMS, PICK_COLL_GENRES, PICK_COLL_COMPANIES, PICK_GAME_COLLS } pickFor = PICK_PARENTAL;
+		// Home row > Collections > My collections: a row each of your collections, and a page each (settings_collections.cpp);
+		// focus: a collection's slug, its page opened after (a new one's)
+		void addCollectionRows(const std::string& focus = "");
+		void openCollection(const std::string& slug);	// its page
+		void openCollPicker(PickFor what, const std::string& slug);
+		Result collAction(const std::string& key);		// a collection row's A (New, Rename, Delete, its pickers)
+		Result collEntry(bool rename);					// the keyboard's START on a collection's name
+		void collSet(const std::string& key, const std::string& value);	// a row of a collection's page saved
+		std::string collValue(const std::string& key) const;
+		bool collNewFilter = false, collFromGame = false;	// the name being typed: a filter's; from a game's page (it goes in)
+		std::string gameCollValue() const;				// the game page's Collections row's value
+		Result collPickerLeave();
+		Result gameCollections();						// the game page's Collections row's A
+		std::string pickColl;
+		Page pickBack = LIST;
+		bool pickFlat() const { return pickFor != PICK_PARENTAL && pickFor != PICK_COLL_GAMES; }
+		int kidFirst() const { return pickFor == PICK_GAME_COLLS ? 0 : 2; }	// the Select all / Deselect all rows
 		void openKidGames();
 		std::vector<int> kidList() const;
 		Result kidSet(bool on);						// Select all (true) or Deselect all: every game, or the system's
@@ -492,7 +515,8 @@ namespace banana
 		std::string pgTitle, pgRom;
 		int pgRow = 0, pgTop = 0, pgEmu = 0, pgShader = 0, pg3d = 0, pgMic = 0, pgRes = 0, pgTiming = 0, pgCpu = 0;	// (pg3d, pgMic, pgRes, pgTiming, pgCpu: 0 as in Settings)
 		bool pgNds = true;
-		enum PgRow { PG_EMU, PG_SHADER, PG_3D, PG_MIC, PG_NAME, PG_SORT, PG_ART, PG_DELETE, PG_RES, PG_TIMING, PG_CPU, PG_ACH, PG_GUIDE, PG_ART_TOP, PG_ART_BOTTOM, PG_GBA, PG_SYNC, PG_RA = 32 };
+		enum PgRow { PG_EMU, PG_SHADER, PG_3D, PG_MIC, PG_NAME, PG_SORT, PG_ART, PG_DELETE, PG_RES, PG_TIMING, PG_CPU, PG_ACH, PG_GUIDE, PG_ART_TOP, PG_ART_BOTTOM, PG_GBA, PG_SYNC, PG_COLL, PG_RA = 32 };
+		std::string pgCollValue;	// PG_COLL's: how many of your lists the game is in
 		int pgGba = 0;	// a Game Boy Advance game's own emulator (PG_GBA, with GBA DS on the card): 0 as the list, GBA_EMUS
 		// Save sync (paired with RomM): off keeps this game's saves on this handheld, its line "<system folder>/<ROM file
 		// name>" in banana/homesync-local.txt, which banana-sync reads
@@ -548,7 +572,7 @@ namespace banana
 		void renderGame();
 		// the keyboard types a text for a purpose: a Wi-Fi password, or an account's name or password
 		// (banana/accounts.conf: RetroAchievements for DraStic and RetroArch, ScreenScraper for the scraper to come)
-		enum Entry { ENTRY_WIFI, ENTRY_RA_USER, ENTRY_RA_PASS, ENTRY_SS_USER, ENTRY_SS_PASS, ENTRY_IGDB_ID, ENTRY_IGDB_SECRET, ENTRY_SMB_USER, ENTRY_SMB_PASS, ENTRY_GAME_NAME, ENTRY_GAME_SORT, ENTRY_ART_SEARCH, ENTRY_DS_NAME, ENTRY_SEARCH, ENTRY_HS_ADDR, ENTRY_HS_CODE, ENTRY_HS_URL, ENTRY_HS_PORT, ENTRY_HS_NAME, ENTRY_HS_SLOT, ENTRY_BETA_PASS, ENTRY_GET_SEARCH, ENTRY_FOLDER, ENTRY_RENAME, ENTRY_BSHARE_PIN, ENTRY_BSHARE_MYPIN, ENTRY_SERVER, ENTRY_UPDATE_REPO } entry = ENTRY_WIFI;
+		enum Entry { ENTRY_WIFI, ENTRY_RA_USER, ENTRY_RA_PASS, ENTRY_SS_USER, ENTRY_SS_PASS, ENTRY_IGDB_ID, ENTRY_IGDB_SECRET, ENTRY_SMB_USER, ENTRY_SMB_PASS, ENTRY_GAME_NAME, ENTRY_GAME_SORT, ENTRY_ART_SEARCH, ENTRY_DS_NAME, ENTRY_SEARCH, ENTRY_HS_ADDR, ENTRY_HS_CODE, ENTRY_HS_URL, ENTRY_HS_PORT, ENTRY_HS_NAME, ENTRY_HS_SLOT, ENTRY_BETA_PASS, ENTRY_GET_SEARCH, ENTRY_FOLDER, ENTRY_RENAME, ENTRY_BSHARE_PIN, ENTRY_BSHARE_MYPIN, ENTRY_SERVER, ENTRY_UPDATE_REPO, ENTRY_COLL_NEW, ENTRY_COLL_RENAME } entry = ENTRY_WIFI;
 		std::string entryTitle, entrySub;
 		std::string entryHelp;		// what the keyboard is for, when the purpose says it itself (Files' names, Bshare's PINs)
 		size_t entryMax = 63;		// the longest text (Wi-Fi's 63; a path or an address is longer)
