@@ -134,6 +134,15 @@ UI = {
 }
 
 
+def auto_colour(sid):
+    """a system with no colour above (one Banana doesn't run yet): a hue of its own from its id, as strong and as
+    light as the others', so it reads the same on the row"""
+    import colorsys, zlib
+    h = (zlib.crc32(sid.encode()) % 360) / 360
+    r, g, b = colorsys.hls_to_rgb(h, 0.54, 0.52)
+    return '#%02x%02x%02x' % (int(r * 255), int(g * 255), int(b * 255))
+
+
 def rgb(h):
     h = h.lstrip('#'); return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
@@ -155,7 +164,7 @@ def shape_svg(sid):
 def icon(sid):
     """the coloured rounded square with a soft finish, the white shape on it (drawn at 4x, saved at N x N)"""
     S = N * 4
-    c = rgb(COLOURS[sid])
+    c = rgb(COLOURS.get(sid) or auto_colour(sid))
     top, bot = mix(c, (255, 255, 255), 0.16), mix(c, (0, 0, 0), 0.10)
     body = Image.new('RGBA', (S, S))
     d = ImageDraw.Draw(body)
@@ -224,6 +233,9 @@ def backgrounds(v):
         im.filter(ImageFilter.GaussianBlur(14 * K / 2)).save(os.path.join(OUT, '%s-%s-frost.jpg' % (v, name)), quality=88)
 
 
+RATE = 44100                    # the sounds' sample rate (removed with the glow by mistake)
+
+
 def tone(parts, gain=0.5):
     """parts: (start s, length s, frequency from, to, decay rate) -> 16-bit mono samples"""
     n = int(RATE * max(p[0] + p[1] for p in parts)) + 1
@@ -257,6 +269,33 @@ def sounds():
                                  (0.18, 0.62, 1568, 1568, 6)], 0.4))
 
 
+GEN_START = '    // every other system RetroArch has a shape for (make.py writes these lines: a new system finds its icon here)\n'
+GEN_END = '    // (end of make.py\'s lines)\n'
+
+
+def icons_json(sids):
+    """plaza-light.json's "icons": the systems the hand-written lines don't name, written between GEN_START and
+    GEN_END (put first in the block, replaced each run)"""
+    p = os.path.join(THEMES, 'plaza-light.json')
+    src = open(p).read()
+    if GEN_START in src:
+        a = src.index(GEN_START); b = src.index(GEN_END) + len(GEN_END)
+        src = src[:a] + src[b:]
+    named = set(re.findall(r'"([^"]+)": "plaza/icons/', src))
+    rest = [s for s in sids if s not in named]
+    lines, line = [], '   '
+    for s in rest:
+        item = ' "%s": "plaza/icons/%s.png",' % (s, s)
+        if len(line) + len(item) > 118:
+            lines.append(line); line = '   '
+        line += item
+    if rest:
+        lines.append(line)
+    at = src.index('"icons": {\n') + len('"icons": {\n')
+    src = src[:at] + GEN_START + ''.join(l + '\n' for l in lines) + GEN_END + src[at:]
+    open(p, 'w').write(src)
+
+
 def dark_json():
     src = open(os.path.join(THEMES, 'plaza-light.json')).read()
     # the palette: light's colours swapped for dark's, by name (the "vars" block and the Settings colours)
@@ -282,9 +321,10 @@ def dark_json():
 
 if __name__ == '__main__':
     os.makedirs(os.path.join(OUT, 'icons'), exist_ok=True)
-    for sid in sorted(COLOURS):
-        if sid in OURS or os.path.exists(os.path.join(HERE, 'ra', sid + '.svg')):
-            icon(sid).save(os.path.join(OUT, 'icons', sid + '.png'), optimize=True)
+    shapes = {f[:-4] for f in os.listdir(os.path.join(HERE, 'ra')) if f.endswith('.svg')}
+    sids = sorted(set(COLOURS) & (set(OURS) | shapes) | shapes)
+    for sid in sids:
+        icon(sid).save(os.path.join(OUT, 'icons', sid + '.png'), optimize=True)
     os.makedirs(os.path.join(OUT, 'ui'), exist_ok=True)
     for name, body in UI.items():
         g = svg_png('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#ffffff">%s</svg>' % body, 96)
@@ -293,5 +333,6 @@ if __name__ == '__main__':
         backgrounds(v)
     sounds()
     if os.path.exists(os.path.join(THEMES, 'plaza-light.json')):
+        icons_json(sorted(shapes))
         dark_json()
     print('done')

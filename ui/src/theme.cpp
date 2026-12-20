@@ -289,7 +289,10 @@ namespace banana
 		}
 		for (auto& e : kv)
 		{
-			if (e.first.compare(0, 6, "icons.") == 0) { std::string p = themeImage(dir, e.second); if (!p.empty()) f.icons[e.first.substr(6)] = p; }
+			// an icon: only its path now, checked (themeImage) the first time it's asked for (themedIcon): Glass and
+			// Plaza name every system there is, 300 and more, and each check reads a file (about 1 ms on the card cold)
+			if (e.first.compare(0, 6, "icons.") == 0 && !e.second.empty())
+				f.icons[e.first.substr(6)] = e.second[0] == '/' ? e.second : dir + "/" + e.second;
 			if (e.first.compare(0, 7, "sounds.") == 0)
 			{
 				if (e.second == "off") f.sounds[e.first.substr(7)] = "off";
@@ -302,6 +305,12 @@ namespace banana
 	std::string themedIcon(const std::string& systemId, const std::string& def)
 	{
 		auto it = rnds::themeFiles.icons.find(systemId);
-		return it == rnds::themeFiles.icons.end() ? def : it->second;
+		if (it == rnds::themeFiles.icons.end()) return def;
+		// checked once (applyTheme put only its path): one that isn't a picture Banana reads is taken out
+		static std::map<std::string, bool> checked;	// path -> it reads
+		auto c = checked.find(it->second);
+		if (c == checked.end()) c = checked.emplace(it->second, !themeImage(it->second[0] == '/' ? "" : ".", it->second).empty()).first;
+		if (!c->second) { rnds::themeFiles.icons.erase(it); return def; }
+		return it->second;
 	}
 }

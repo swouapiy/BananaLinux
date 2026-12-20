@@ -3174,14 +3174,14 @@ namespace banana
 	// theme has none
 	bool Settings::pictureIcon(const std::string& name, float x, float y, int scale, bool centred)
 	{
-		auto f = rnds::themeFiles.icons.find(name);
-		if (f == rnds::themeFiles.icons.end()) return false;
+		std::string pic = themedIcon(name, "");	// (checked there the first time)
+		if (pic.empty()) return false;
 		int box = (int)std::lround(iconBaseSize(name) * scale * s);
 		std::string key = "picon:" + name + ":" + std::to_string(box);
 		auto it = cache.find(key);
 		if (it == cache.end())
 		{
-			rnds::Bitmap b = rnds::decodeFile(f->second);
+			rnds::Bitmap b = rnds::decodeFile(pic);
 			Cached c;
 			if (!b.empty() && !b.alpha && box > 0)
 			{
