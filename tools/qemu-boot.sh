@@ -163,7 +163,9 @@ grep -q "rcS: slot a booted" "$OUT/serial.log" && ok "the third boot ran slot a"
 # Start > System (L from the first group) > Updates (its third row: Language, Time zone, Updates; no Second SD card in
 # QEMU) > Update (that page's first) > the package (under Check for updates and Beta channel) > A again to confirm
 key s pgup ret down down ret ret; sleep 1; shot third-updates; key down down ret ret
-wait_for "written to slot b" 300 "the update was written to slot b and checked" || {
+# (600 s: the root written and read back through QEMU's emulated CPU, hashing 245 MB, took 3.5 to 5 minutes on
+# GitHub's runners as builds went, and stopped at 94% of "Checking what was written" with 300)
+wait_for "written to slot b" 600 "the update was written to slot b and checked" || {
     # what stopped it: the screen, the update script's last status and its log (SSH is on since the second boot)
     shot third-update-failed
     echo "--- /run/banana/update-status"; vm cat /run/banana/update-status 2>&1 | sed 's/^/    /'
