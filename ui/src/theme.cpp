@@ -7,6 +7,7 @@
 #include <dirent.h>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <sstream>
 
 namespace banana
@@ -306,11 +307,14 @@ namespace banana
 	{
 		auto it = rnds::themeFiles.icons.find(systemId);
 		if (it == rnds::themeFiles.icons.end()) return def;
-		// checked once (applyTheme put only its path): one that isn't a picture Banana reads is taken out
+		// checked once (applyTheme put only its path): one that isn't a picture Banana reads counts as none. The map
+		// itself is left alone (read elsewhere); the checks are kept under a lock (the menu is made on the loader thread)
+		static std::mutex mu;
 		static std::map<std::string, bool> checked;	// path -> it reads
+		std::lock_guard<std::mutex> l(mu);
 		auto c = checked.find(it->second);
 		if (c == checked.end()) c = checked.emplace(it->second, !themeImage(it->second[0] == '/' ? "" : ".", it->second).empty()).first;
-		if (!c->second) { rnds::themeFiles.icons.erase(it); return def; }
+		if (!c->second) return def;
 		return it->second;
 	}
 }
