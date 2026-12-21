@@ -4,6 +4,8 @@
 // draws its snapshots. Top panel: the game, its progress, the achievement picked in full (badge, title, how and when it
 // was unlocked, its whole description); bottom panel: the list in the settings' rows, five at a time.
 #include "settings.h"
+#include <sys/stat.h>
+#include <fstream>
 #include "settings_draw.h"
 #include "lang.h"
 #include <algorithm>
@@ -56,6 +58,32 @@ namespace banana
 		return b;
 	}
 
+	// offline achievements: how many unlocks wait in banana-raproxy's queue (its pending.tsv, a line each; read again
+	// only when it changed, as the row asks every frame)
+	int Settings::raWaiting()
+	{
+		const char* d = getenv("BANANA_RA_OFFLINE_DIR");
+		const std::string f = std::string(d && *d ? d : "/data/banana/ra-offline") + "/pending.tsv";
+		static long long lastM = -2;
+		static int n = 0;
+		struct stat st;
+		long long m = stat(f.c_str(), &st) == 0 ? (long long)st.st_mtime * 1000000000LL + st.st_mtim.tv_nsec + st.st_size : -1;
+		if (m != lastM)
+		{
+			lastM = m; n = 0;
+			std::ifstream in(f);
+			for (std::string ln; std::getline(in, ln);) if (!ln.empty()) n++;
+		}
+		return n;
+	}
+
+	std::string Settings::raWaitingText()
+	{
+		if (raSendJob.running()) return "Sending";
+		int n = raWaiting();
+		return n == 0 ? "None" : std::to_string(n) + " waiting";
+	}
+
 	std::string Settings::achCounts(const ach::List& l)
 	{
 		return fill(lang::tr("{n} of {m} unlocked"), { { "{n}", std::to_string(l.unlocked()) }, { "{m}", std::to_string(l.items.size()) } }) + SEP +
@@ -66,6 +94,8 @@ namespace banana
 	{
 		if (!it.unlocked()) return lang::tr("Locked");
 		const std::string d = achDate(it.when());
+		// (unlocked with no connection: on retroachievements.org once Wi-Fi is back)
+		if (it.waiting) return (d.empty() ? lang::tr("Unlocked offline") : fill(lang::tr("Unlocked offline {date}"), { { "{date}", d } })) + SEP + lang::tr("Waiting to send");
 		return (d.empty() ? lang::tr("Unlocked") : fill(lang::tr("Unlocked {date}"), { { "{date}", d } })) + SEP + lang::tr(it.hard ? "Hardcore" : "Softcore");
 	}
 
@@ -119,7 +149,8 @@ namespace banana
 		const std::string pts = achPoints(it.points);
 		const float pw = text(pts, true, 17, 0, 0, mark, false, 0, true);
 		text(pts, true, 17, 606 - pw, y + 7, got ? mark : sub);
-		const std::string st = got ? (achDate(it.when()).empty() ? lang::tr(it.hard ? "Hardcore" : "Softcore") : achDate(it.when())) : lang::tr("Locked");
+		const std::string st = !got ? lang::tr("Locked") : it.waiting ? lang::tr("Waiting to send") :
+			achDate(it.when()).empty() ? lang::tr(it.hard ? "Hardcore" : "Softcore") : achDate(it.when());
 		const float sw = text(st, false, 14, 0, 0, sub, false, 0, true);
 		text(st, false, 14, 606 - sw, y + h - 24, sub);
 		text(fit(it.title, true, 19, 606 - pw - 14 - tx), true, 19, tx, y + 6, ink);

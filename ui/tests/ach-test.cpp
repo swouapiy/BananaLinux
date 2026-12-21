@@ -219,6 +219,27 @@ int main(int argc, char** argv)
 		CHECK(s.state == ach::Loader::LOGIN_FAILED, "a wrong password: %s", ach::stateName(s.state));
 	}
 	CHECK(asked.find("startsession") == std::string::npos, "a session was started");
+	// offline achievements: banana-raproxy's queue (pending.tsv) on the list: unlocked, softcore, waiting; one the
+	// server has already stays as the server has it; another game's line changes nothing
+	{
+		std::string pf = dir + "/pending.tsv";
+		FILE* f = fopen(pf.c_str(), "w");
+		fprintf(f, "1234\t1\t1766300000\tgood\n1234\t2\t1766300100\tgood\n999\t3\t1766300200\tgood\n");
+		fclose(f);
+		ach::List pl;
+		pl.gameId = 1234;
+		ach::Item a, b, c;
+		a.id = 1; b.id = 2; b.soft = 1700000000; c.id = 3;
+		pl.items = { a, b, c };
+		ach::applyPending(pl, pf);
+		CHECK(pl.items[0].waiting && pl.items[0].soft == 1766300000 && pl.items[0].unlocked(), "a queued unlock: waiting %d soft %lld", pl.items[0].waiting, pl.items[0].soft);
+		CHECK(!pl.items[1].waiting && pl.items[1].soft == 1700000000, "an unlock the server has stays the server's");
+		CHECK(!pl.items[2].waiting && !pl.items[2].unlocked(), "another game's queued unlock changed this one");
+		f = fopen(pf.c_str(), "w"); fclose(f);
+		ach::List p2; p2.gameId = 1234; p2.items = { a };
+		ach::applyPending(p2, pf);
+		CHECK(!p2.items[0].waiting && !p2.items[0].unlocked(), "the queue sent (pending.tsv empty): still shown waiting");
+	}
 	if (!fails) fprintf(stderr, "ach-test: all passed\n");
 	return fails ? 1 : 0;
 }

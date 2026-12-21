@@ -83,6 +83,10 @@ make -s -C "$HERE" tests/gba-live-test >/dev/null && "$HERE/tests/gba-live-test"
 # the Achievements page's data: the systems' consoles, the server's replies, the card's cache, the ROM's hash (a .zip's
 # too), the loader's states against made-up replies (never a session started)
 make -s -C "$HERE" tests/ach-test >/dev/null && "$HERE/tests/ach-test" "$OUT" 2> "$OUT/ach-test.log" || { echo "FAIL the achievements list's data: $(grep FAIL "$OUT/ach-test.log" | head -3)"; fail=1; }
+# offline RetroAchievements: what banana-raproxy keeps, answers offline, queues and sends; then the server itself between
+# a stand-in for the site and a client asking what RetroArch asks
+make -s -C "$HERE" tests/raproxy-test >/dev/null && "$HERE/tests/raproxy-test" "$OUT" 2> "$OUT/raproxy-test.log" || { echo "FAIL offline achievements: $(grep FAIL "$OUT/raproxy-test.log" | head -3)"; fail=1; }
+. "$HERE/tests/raproxy.sh"
 # the left stick as a d-pad: its deadzone and hysteresis
 make -s -C "$HERE" banana-scrape >/dev/null && sh "$HERE/tests/scrape-test.sh" "$HERE/banana-scrape" "$OUT" 2> "$OUT/scrape-test.log" || { echo "FAIL banana-scrape: $(grep FAIL "$OUT/scrape-test.log" | head -3)"; fail=1; }
 make -s -C "$HERE" tests/boxart-pick-test >/dev/null && "$HERE/tests/boxart-pick-test" "$OUT" 2> "$OUT/boxart-pick-test.log" || { echo "FAIL which box art each screen shows: $(grep FAIL "$OUT/boxart-pick-test.log" | head -3)"; fail=1; }

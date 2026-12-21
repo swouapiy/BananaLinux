@@ -1,0 +1,18 @@
+BananaFront: RetroAchievements through BANANAFRONT_RA_HOST (BananaLinux: banana-raproxy, offline achievements)
+
+--- a/src/ra.c
++++ b/src/ra.c
+@@ -646,6 +646,13 @@
+     rc_client_enable_logging(rc, RC_CLIENT_LOG_LEVEL_WARN, on_rc_log);
+     rc_client_set_event_handler(rc, on_event);
+     rc_client_set_hardcore_enabled(rc, hardcore);
++    // offline achievements (BananaLinux: banana-raproxy on 127.0.0.1, which answers from the card with no connection
++    // and sends the queued unlocks once the site answers): its address in BANANAFRONT_RA_HOST, the site's otherwise
++    const char* host = getenv("BANANAFRONT_RA_HOST");
++    if (host && *host) {
++        rc_client_set_host(rc, host);
++        ralog("[ra] through %s", host);
++    }
+     char clause[128] = "";
+     rc_client_get_user_agent_clause(rc, clause, sizeof clause);
+     snprintf(user_agent, sizeof user_agent, "BananaFront/%s (BananaOS) %s", BF_VERSION, clause);

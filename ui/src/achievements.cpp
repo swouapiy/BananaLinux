@@ -15,6 +15,7 @@ extern "C" {
 #include <cstring>
 #include <ctime>
 #include <deque>
+#include <mutex>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -521,7 +522,48 @@ namespace banana::ach
 		return ld;
 	}
 
-	Loader::Snapshot Loader::snapshot() const { std::lock_guard<std::mutex> l(sh->mu); return sh->snap; }
+	void applyPending(List& l, const std::string& pendingFile)
+	{
+		std::string f = pendingFile;
+		if (f.empty())
+		{
+			const char* d = getenv("BANANA_RA_OFFLINE_DIR");
+			f = std::string(d && *d ? d : "/data/banana/ra-offline") + "/pending.tsv";
+		}
+		// (read again only when it changed: the page asks for its snapshot every frame)
+		static std::mutex mu;
+		static std::string lastFile;
+		static long long lastM = -1;
+		static std::vector<std::pair<uint32_t, std::pair<uint32_t, long long>>> rows;	// game, (achievement, when)
+		std::lock_guard<std::mutex> g(mu);
+		struct stat st;
+		long long m = stat(f.c_str(), &st) == 0 ? (long long)st.st_mtime * 1000000000LL + st.st_mtim.tv_nsec + st.st_size : 0;
+		if (f != lastFile || m != lastM)
+		{
+			lastFile = f; lastM = m; rows.clear();
+			std::ifstream in(f);
+			for (std::string ln; std::getline(in, ln);)
+			{
+				unsigned long gi = 0, ai = 0;
+				long long w = 0;
+				if (sscanf(ln.c_str(), "%lu\t%lu\t%lld", &gi, &ai, &w) == 3) rows.push_back({ (uint32_t)gi, { (uint32_t)ai, w } });
+			}
+		}
+		for (auto& r : rows)
+		{
+			if (r.first != l.gameId) continue;
+			for (auto& it : l.items)
+				if (it.id == r.second.first && !it.unlocked()) { it.soft = r.second.second; it.waiting = true; }
+		}
+	}
+
+	Loader::Snapshot Loader::snapshot() const
+	{
+		Snapshot s;
+		{ std::lock_guard<std::mutex> l(sh->mu); s = sh->snap; }
+		if (s.state == READY) applyPending(s.list);
+		return s;
+	}
 	int Loader::gen() const { std::lock_guard<std::mutex> l(sh->mu); return sh->snap.gen; }
 	bool Loader::busy() const { std::lock_guard<std::mutex> l(sh->mu); return sh->busy; }
 	bool Loader::fetchingBadges() const { std::lock_guard<std::mutex> l(sh->mu); return sh->fetching; }

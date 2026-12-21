@@ -925,6 +925,14 @@ namespace banana
 		add(O, "gamepad", "RetroAchievements", "How strict achievements are.",
 			"/data/retroarch/retroarch.cfg", "cheevos_hardcore_mode_enable", { "Softcore", "Hardcore" }, { "false", "true" });
 		items.back().hints = { "Save states, rewind and cheats still work.", "Those are locked, and unlocks count as hardcore on retroachievements.org." };
+		// offline achievements (ra_offline.h): RetroArch and BananaFront through banana-raproxy, which answers from the
+		// card with no connection and sends the unlocks once there is one (the menu sends what waits too, main.cpp)
+		add(O, "gamepad", "Offline achievements", "Achievements in games with no connection, sent once Wi-Fi is back.",
+			menu, "ra_offline", { "On", "Off" }, { "on", "off" });
+		items.back().hints = { "A game opened online once keeps its achievements and pop-ups offline. Unlocks are softcore and wait on the card, up to 7 days.",
+			"Achievements only with a connection." };
+		add(O, "gamepad", "Send waiting achievements", "Unlocks made offline, sent to retroachievements.org now.",
+			"", "ra_send", { "" }, { "" }, Item::ACTION);
 		add(O, "gamepad", "Quick resume", "What quitting a game does.", "/data/retroarch/retroarch.cfg", "savestate_auto_save", { "Off", "On" }, { "false", "true" });
 		items.back().hints = { "Quitting ends the game. Next time it starts from its title screen.", "Quitting keeps your place. Next time the game carries on from there (not in Hardcore)." };
 		add(O, "gamepad", "Frontend", "What runs the systems other than the DS, N64 and PlayStation.",
@@ -1480,7 +1488,7 @@ namespace banana
 			// (what runs the games first, as in Other systems)
 			{ "Nintendo DS", { "Emulator", "Buttons", "Quick resume", "DS language", "DS name", "Emulator configurations" } },
 			{ "Emulator configurations", { "SuperDrastic", "BananaDS" } },
-			{ "Other systems", { "Frontend", "Game screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward", "RetroAchievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
+			{ "Other systems", { "Frontend", "Game screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward", "RetroAchievements", "Offline achievements", "Send waiting achievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
 			// (the menu's own look first, then the screens and the sound)
 			{ "Look & sound", { "Theme", "Theme options", "Home row", "Scrape artworks", "Screens", "Sound", "Clock", "Date", "Battery", "Boot animation" } },
 			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Infinite scroll", "Collections" } },
@@ -2160,6 +2168,17 @@ namespace banana
 				for (size_t i = 0; i < items.size(); i++) if (items[i].key == "about") sel = (int)i;
 				top = std::max(groupStart(groupOf(sel)), sel - ROWS + 1);
 				toast("Developer options hidden", "A seven times on System > About brings them back.", 0x6ad07a, 1, 4000);
+				return MOVED;
+			}
+			if (it.key == "ra_send")
+			{
+				// the offline unlocks to the site now (main.cpp sends them by itself too, once a minute with Wi-Fi)
+				armed = -1;
+				if (raSendJob.running()) return NONE;
+				if (raWaiting() == 0) { toast("Nothing waiting", "Every achievement is on retroachievements.org.", 0x6ad07a, 1, 3000); return MOVED; }
+				if (!wifiOn()) { toast("Wi-Fi is off", "Switch it on in Settings > Network, then try again.", 0xffb340, 2, 4000); return MOVED; }
+				raSendJob.start("banana-raproxy flush 2>/dev/null");
+				toast("Sending achievements", "", 0x6ad07a, 1, 20000);
 				return MOVED;
 			}
 			if (it.key == "ra_open")
@@ -3975,7 +3994,7 @@ namespace banana
 			std::string v;
 			bool nameValue = false;	// (the value is a network's or the DS's name: as it is)
 			if (it.kind == Item::CHOICE || it.kind == Item::BRIGHTNESS || it.kind == Item::VOLUME) v = it.names[it.at];
-			else if (it.kind == Item::ACTION) v = armed == i ? "Press A again" : "";
+			else if (it.kind == Item::ACTION) v = armed == i ? "Press A again" : it.key == "ra_send" ? raWaitingText() : "";
 			else if (it.kind == Item::INFO && !it.mirror.empty())	// (a hotkeys page's L2 to R3: its Buttons row's job now)
 			{
 				if (const Item* b = itemByKey(it.mirror); b && b->at < (int)b->names.size()) v = b->names[b->at];
@@ -4080,7 +4099,7 @@ namespace banana
 		}
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
-		std::string act = cur.kind == Item::ACTION ? (armed == sel ? "Confirm" : cur.label) : cur.kind == Item::INFO ? "" : cur.key == "scrape" ? (scraping() ? "" : "Start") : cur.key == "hs_sync" ? (syncing() ? "Stop" : "Start") : cur.key == "hs_server" ? (hsStep == 3 && hsKind == "romm" ? "Open" : hsStep ? "" : homeServer().empty() ? "Set up" : "Pair again") : cur.kind == Item::PAGE ? "Open" : "Change";
+		std::string act = cur.kind == Item::ACTION ? (armed == sel ? "Confirm" : cur.key == "ra_send" ? "Send now" : cur.label) : cur.kind == Item::INFO ? "" : cur.key == "scrape" ? (scraping() ? "" : "Start") : cur.key == "hs_sync" ? (syncing() ? "Stop" : "Start") : cur.key == "hs_server" ? (hsStep == 3 && hsKind == "romm" ? "Open" : hsStep ? "" : homeServer().empty() ? "Set up" : "Pair again") : cur.kind == Item::PAGE ? "Open" : "Change";
 		if (!act.empty())
 		{
 			// (only B beside it: as wide as the bar leaves, so an action's name - "Reset RetroArch" - fits whole instead
@@ -4302,6 +4321,20 @@ namespace banana
 			scanning = false;
 			scannedOnce = true;
 			markNetworks(&selName);
+			changed = true;
+		}
+		if (raSendJob.take(out))
+		{
+			// "sent N kept N dropped N[ error <why>]"
+			int sent = 0, kept = 0, dropped = 0;
+			sscanf(out.c_str(), "sent %d kept %d dropped %d", &sent, &kept, &dropped);
+			size_t e = out.find(" error ");
+			std::string why = e == std::string::npos ? "" : out.substr(e + 7);
+			while (!why.empty() && (why.back() == '\n' || why.back() == '\r')) why.pop_back();
+			if (sent > 0 && kept == 0) toast(sent == 1 ? "Achievement sent" : std::to_string(sent) + " achievements sent", "They're on retroachievements.org now.", 0x6ad07a, 1, 4000);
+			else if (why == "busy") toast("Already sending", "The waiting achievements are on their way.", 0x6ad07a, 1, 4000);
+			else if (kept > 0) toast(std::to_string(kept) + (kept == 1 ? " achievement still waiting" : " achievements still waiting"), why == "no connection" || why.empty() ? "No connection to retroachievements.org." : why, 0xffb340, 2, 5000);
+			else toast("Nothing waiting", "Every achievement is on retroachievements.org.", 0x6ad07a, 1, 3000);
 			changed = true;
 		}
 		if (artJob.take(out))

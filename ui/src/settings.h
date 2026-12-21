@@ -637,6 +637,10 @@ namespace banana
 		// the game page's Box art (#28): the names banana-scrape --search found for the words typed, one picked, and
 		// banana-scrape --match fetching its pictures
 		wifi::Job artJob;
+		// offline achievements: Send waiting achievements' flush, and how many wait (banana-raproxy's pending.tsv)
+		wifi::Job raSendJob;
+		int raWaiting();
+		std::string raWaitingText();
 		std::vector<std::string> artNames;
 		int asel = 0, atop = 0;
 		bool artMatching = false;

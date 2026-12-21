@@ -31,6 +31,7 @@ namespace banana::ach
 		std::string title, desc, badge;
 		unsigned points = 0;
 		long long soft = 0, hard = 0;
+		bool waiting = false;	// unlocked offline, in banana-raproxy's queue: not on retroachievements.org yet
 		bool unlocked() const { return soft || hard; }
 		long long when() const { return hard > UNKNOWN ? hard : soft > UNKNOWN ? soft : hard ? hard : soft; }
 	};
@@ -61,6 +62,9 @@ namespace banana::ach
 	bool readId(const std::string& dir, const RomKey& k, std::string& hash, uint32_t& id);
 	bool writeId(const std::string& dir, const RomKey& k, const std::string& hash, uint32_t id);
 	bool readList(const std::string& dir, uint32_t gameId, List& l);
+	// the unlocks made offline and not sent yet (banana-raproxy's pending.tsv: game, achievement, when, account a
+	// line) on the list: unlocked, softcore, waiting. BANANA_RA_OFFLINE_DIR or /data/banana/ra-offline
+	void applyPending(List& l, const std::string& pendingFile = "");
 	bool writeList(const std::string& dir, const List& l);
 
 	// ---- the ROM's hash ------------------------------------------------------------------------------------------

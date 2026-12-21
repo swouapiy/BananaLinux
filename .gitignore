@@ -5,6 +5,7 @@
 /ui/banana-fetch
 /ui/banana-scrape
 /ui/banana-sync
+/ui/banana-raproxy
 /ui/banana-leaseshim.so
 /ui/tests/servers/share/
 /ui/tests/servers/tls/
@@ -56,6 +57,7 @@ ui/tests/nds-romfile-test
 /ui/tests/json-test
 /ui/libasound_module_pcm_banana_eq.so
 /ui/tests/ach-test
+/ui/tests/raproxy-test
 /ui/tests/kms-retry-test
 /ui/tests/colors-test
 /ui/tests/pbp-test

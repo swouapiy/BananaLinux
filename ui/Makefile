@@ -89,6 +89,17 @@ banana-bshare: $(OBJ_DIR)/src/bshare.o $(OBJ_DIR)/src/json.o
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJ_DIR)/src/bshare.o $(OBJ_DIR)/src/json.o \
 		$(shell $(PKG_CONFIG) --libs libcurl libcrypto) -lpthread
 
+# offline RetroAchievements (Settings > RetroAchievements > Offline achievements): the server on 127.0.0.1 RetroArch
+# and BananaFront ask instead of the site while a game runs, its queue sent when the site answers (ra_offline.h)
+RAPROXY_OBJ = $(OBJ_DIR)/src/raproxy.o $(OBJ_DIR)/src/ra_offline.o $(OBJ_DIR)/src/json.o
+$(OBJ_DIR)/src/ra_offline.o: src/ra_offline.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags libcrypto) -MMD -MP -c -o $@ $<
+banana-raproxy: $(RAPROXY_OBJ)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(RAPROXY_OBJ) $(shell $(PKG_CONFIG) --libs libcrypto) -lpthread -ldl
+tests/raproxy-test: tests/raproxy-test.cpp $(OBJ_DIR)/src/ra_offline.o $(OBJ_DIR)/src/json.o src/ra_offline.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/raproxy-test.cpp $(OBJ_DIR)/src/ra_offline.o $(OBJ_DIR)/src/json.o $(shell $(PKG_CONFIG) --libs libcrypto)
+
 # Files' servers: SMB, SFTP and FTP, the downloads and the unpacking, run by banana-ui while there is work
 # (settings_servers.cpp). SMB=0 builds it without libsmb2, for a computer that has none.
 SMB ?= 1
@@ -251,6 +262,7 @@ install:
 	install -D -m 755 banana-scrape $(DESTDIR)/usr/bin/banana-scrape
 	install -D -m 755 banana-sync $(DESTDIR)/usr/bin/banana-sync
 	install -D -m 755 banana-bshare $(DESTDIR)/usr/bin/banana-bshare
+	install -D -m 755 banana-raproxy $(DESTDIR)/usr/bin/banana-raproxy
 	install -D -m 755 banana-fetch $(DESTDIR)/usr/bin/banana-fetch
 	# (Bshare's tile on the shelf: its one entry, systems.conf's [bshare])
 	mkdir -p $(DESTDIR)/usr/share/banana/apps/bshare
@@ -271,7 +283,7 @@ install:
 clean:
 	rm -rf obj rc-obj
 	rm -f tests/kms-retry-test tests/sd2-race-test tests/arcade-tile-test tests/pico8-art-test tests/portmaster-art-test tests/sound-reload-test tests/paths-test tests/vault-test tests/gamesync-test tests/guide-test tests/textfile-test tests/json-test
-	rm -f banana-ui banana-leaseshim.so libasound_module_pcm_banana_eq.so banana-scrape banana-sync banana-bshare banana-fetch tests/pokemon-test tests/gamecomp-test tests/input-test tests/wav-test tests/eq-test tests/lang-raw-test tests/lang-test tests/complink-test tests/nds-pages-test tests/nds-rom-test tests/nds-rom-dump tests/nds-ram-test tests/nds-logic-test tests/nds-romfile-test tests/nds-townmap-test tests/gba-live-test tests/gba-pages-test tests/gba-rom-test tests/gba-items-gen tests/soft-base-test tests/gba-exp-test tests/gba-expitems-gen tests/gba-hidden-items tests/ach-test tests/boxart-pick-test tests/gbarun-test tests/settings-test tests/playtime-test tests/away-test
+	rm -f banana-ui banana-leaseshim.so libasound_module_pcm_banana_eq.so banana-scrape banana-sync banana-bshare banana-raproxy banana-fetch tests/raproxy-test tests/pokemon-test tests/gamecomp-test tests/input-test tests/wav-test tests/eq-test tests/lang-raw-test tests/lang-test tests/complink-test tests/nds-pages-test tests/nds-rom-test tests/nds-rom-dump tests/nds-ram-test tests/nds-logic-test tests/nds-romfile-test tests/nds-townmap-test tests/gba-live-test tests/gba-pages-test tests/gba-rom-test tests/gba-items-gen tests/soft-base-test tests/gba-exp-test tests/gba-expitems-gen tests/gba-hidden-items tests/ach-test tests/boxart-pick-test tests/gbarun-test tests/settings-test tests/playtime-test tests/away-test
 	rm -f tests/pbp-test tests/psp-icon-test
 	rm -f tests/colors-test
 

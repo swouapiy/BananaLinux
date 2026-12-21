@@ -330,6 +330,25 @@ if [ -n "$u" ]; then
 elif [ -f $A ]; then
     set_cfg cheevos_enable false
 fi
+# Offline achievements (ra_offline, ra_offline.h): RetroArch asks banana-raproxy on 127.0.0.1 instead of the site, which
+# answers from the card when there's no connection (the game's achievements and pop-ups, its unlocks queued, softcore)
+# and sends the queue once the site answers. The host and Hardcore's "off" only in the config appended from /run; what
+# RetroArch saves of them on exit is put back below (and here, after a game cut short).
+. /usr/libexec/banana/ra-offline
+grep -q "^cheevos_custom_host = \"$RAPHOST\"" $CFG && set_cfg cheevos_custom_host ""
+HCKEEP=/data/banana/.ra-hardcore-offline
+[ -f $HCKEEP ] && { set_cfg cheevos_hardcore_mode_enable true; rm -f $HCKEEP; }
+HCOFF=
+if [ -n "$u" ] && ra_offline_start $$; then
+    echo "cheevos_custom_host = \"$RAPHOST\"" >> $RA
+    # no connection as the game starts: Hardcore needs the site, so this game is softcore (its unlocks queued as
+    # such); the setting is back after it
+    if ! ra_online && grep -q '^cheevos_hardcore_mode_enable = "true"' $CFG; then
+        echo 'cheevos_hardcore_mode_enable = "false"' >> $RA
+        : > $HCKEEP; sync; HCOFF=1
+        echo "run-retroarch: offline: achievements in softcore for this game" >&2
+    fi
+fi
 # RetroArch hotkeys Off (a setting before 0.5.1, gone): RetroArch ran with a copy of the joypad profiles in /run and its
 # hotkey lines as nul, the card's own lines kept in KEEP. A run of it cut short (power lost, a hang after RetroArch saved
 # its settings) left retroarch.cfg pointing at the /run folder, gone after a restart: no profile, no way out but the
@@ -591,6 +610,7 @@ if [ "$S" -ne 0 ] && [ -s /run/banana/retroarch.log ]; then
     [ -n "$err" ] && echo "run-retroarch: error: $err" >&2
 fi
 /usr/libexec/banana/ra-secrets scrub; rm -f $RA
+RAPWAS=$RAP; ra_offline_stop
 # the lines put back after the game, all in one rewrite of retroarch.cfg (RetroArch has just rewritten it on its exit
 # anyway): each set_cfg was a read and a rewrite of the ~110 KB file, ~10 ms each, while the menu waited
 fix_d=; fix_l=
@@ -625,7 +645,12 @@ else
     [ "$SMON" != "${MON:-2}" ] && fix video_monitor_index ${MON:-2}
     one_panel_restore
 fi
+if [ -n "$RAPWAS" ]; then
+    fix cheevos_custom_host ""
+    [ -n "$HCOFF" ] && fix cheevos_hardcore_mode_enable true
+fi
 [ -n "$fix_d" ] && sed -i "$fix_d" $CFG && printf '%s' "$fix_l" >> $CFG
+[ -n "$HCOFF" ] && rm -f $HCKEEP
 sync    # (the slot, save folder and hotkeys are back on the card before the menu returns)
 # (after that sync: a power cut before it puts the folder back at the next start; this rm lost only does it again)
 [ -n "$GBASAVE" ] && rm -f $GKEEP

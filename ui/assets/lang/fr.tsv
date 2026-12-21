@@ -3929,3 +3929,28 @@ settings		Allowed	Autorisé
 settings		Select all	Tout sélectionner
 settings		Deselect all	Tout désélectionner
 settings		Allow / hide	Autoriser / masquer
+menu		Achievement sent	Succès envoyé
+menu		{sent} achievements sent	{sent} succès envoyés
+menu		Unlocked offline, now on retroachievements.org.	Débloqués hors ligne, maintenant sur retroachievements.org.
+settings		Offline achievements	Succès hors ligne
+settings		Achievements in games with no connection, sent once Wi-Fi is back.	Les succès dans les jeux sans connexion, envoyés dès le retour du Wi-Fi.
+settings		A game opened online once keeps its achievements and pop-ups offline. Unlocks are softcore and wait on the card, up to 7 days.	Un jeu ouvert une fois en ligne garde ses succès et leurs notifications hors ligne. Les déblocages sont en softcore et attendent sur la carte, jusqu'à 7 jours.
+settings		Achievements only with a connection.	Les succès seulement avec une connexion.
+settings		Send waiting achievements	Envoyer les succès en attente
+settings		Unlocks made offline, sent to retroachievements.org now.	Les déblocages faits hors ligne, envoyés à retroachievements.org maintenant.
+settings		Nothing waiting	Rien en attente
+settings		Every achievement is on retroachievements.org.	Tous les succès sont sur retroachievements.org.
+settings		Sending achievements	Envoi des succès
+settings		Send now	Envoyer
+settings		Achievement sent	Succès envoyé
+settings		{sent} achievements sent	{sent} succès envoyés
+settings		They're on retroachievements.org now.	Ils sont maintenant sur retroachievements.org.
+settings		Already sending	Envoi déjà en cours
+settings		The waiting achievements are on their way.	Les succès en attente sont en route.
+settings		{value} achievement still waiting	{value} succès toujours en attente
+settings		{value} achievements still waiting	{value} succès toujours en attente
+settings		No connection to retroachievements.org.	Pas de connexion à retroachievements.org.
+settings		Unlocked offline	Débloqué hors ligne
+settings		Unlocked offline {date}	Débloqué hors ligne le {date}
+settings		Waiting to send	En attente d'envoi
+settings		Switch it on in Settings > Network, then try again.	Activez-le dans Paramètres > Réseau, puis réessayez.

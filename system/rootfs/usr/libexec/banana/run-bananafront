@@ -118,6 +118,13 @@ u=$(acct ra_user)
 if [ -n "$u" ] && [ "$(ra_cfg cheevos_enable)" != false ]; then
     export BANANAFRONT_RA_USER="$u" BANANAFRONT_RA_PASSWORD="$(acct ra_password)" BANANAFRONT_RA_TOKEN="$(acct ra_retroarch_token)"
     [ "$(ra_cfg cheevos_hardcore_mode_enable)" = true ] && export BANANAFRONT_RA_HARDCORE=1
+    # offline achievements (ra-offline): through banana-raproxy for this game (gone with this script's process, the
+    # emulator's once it's exec'd); no connection as it starts: softcore, Hardcore needs the site
+    . /usr/libexec/banana/ra-offline
+    if ra_offline_start $$; then
+        export BANANAFRONT_RA_HOST=$RAPHOST
+        ra_online || unset BANANAFRONT_RA_HARDCORE
+    fi
 fi
 export BANANAFRONT_DATA=/data/bananafront
 # fast-forward as Settings > Other systems sets it for RetroArch (#517): how fast at most (0: no limit) and its sound
@@ -173,5 +180,6 @@ trap 'kill -USR1 $P 2>/dev/null' USR1
 wait $P; S=$?
 while kill -0 $P 2>/dev/null; do wait $P; W=$?; [ $W = 127 ] && break; S=$W; done
 exec 3>&-; rm -f $FIFO
+command -v ra_offline_stop >/dev/null && ra_offline_stop
 one_panel_restore
 exit $S

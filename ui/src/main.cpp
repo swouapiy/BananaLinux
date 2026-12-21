@@ -1036,6 +1036,49 @@ struct FetchNotice
 	}
 };
 
+// Offline achievements (ra_offline.h): the unlocks a game queued with no connection, sent by banana-raproxy once there
+// is one. Looked at as soon as a game has ended, then once a minute while some wait (the loop's sleep is capped to
+// that then), with a default route and Offline achievements on; what went shows as the news at the top
+struct RaAutoSend
+{
+	wifi::Job job;
+	double next = 0;
+	std::string pending() const
+	{
+		const char* d = getenv("BANANA_RA_OFFLINE_DIR");
+		return std::string(d && *d ? d : "/data/banana/ra-offline") + "/pending.tsv";
+	}
+	bool waiting() const { struct stat st; return stat(pending().c_str(), &st) == 0 && st.st_size > 0; }
+	static bool route()
+	{
+		const char* r = getenv("BANANA_ROUTE");	// (the tests' /proc/net/route)
+		std::ifstream in(r && *r ? r : "/proc/net/route");
+		std::string ln, ifc, dest;
+		std::getline(in, ln);
+		while (std::getline(in, ln)) { std::istringstream ss(ln); ss >> ifc >> dest; if (dest == "00000000" && ifc != "lo") return true; }
+		return false;
+	}
+	// true when a flush sent some: the notice's lines in title and body
+	bool tick(double now, const std::string& data, std::string& title, std::string& body)
+	{
+		std::string out;
+		if (job.take(out))
+		{
+			int sent = 0;
+			sscanf(out.c_str(), "sent %d", &sent);
+			if (sent <= 0) return false;
+			title = sent == 1 ? "Achievement sent" : std::to_string(sent) + " achievements sent";
+			body = "Unlocked offline, now on retroachievements.org.";
+			return true;
+		}
+		if (job.running() || now < next) return false;
+		next = now + 60000;
+		if (!waiting() || getConfValue(data + "/settings.conf", "ra_offline", "on") == "off" || !route()) return false;
+		job.start("banana-raproxy flush 2>/dev/null");
+		return false;
+	}
+};
+
 // The home-server game sync has its own end-of-game notice.
 // the top as Files' and Bshare's news are, so leaving a game says whether its save reached the server. banana-sync
 // writes its lines to a file of this game end's own, <run>/gameend-<ms>.status ("running ..." then "done <games>
@@ -3518,6 +3561,7 @@ int main(int argc, char** argv)
 	HealthNotice health;	// (the early check's notice is there before the menu: the loop's first pass shows it)
 	FetchNotice fetchNotice;
 	fetchNotice.check(o.data, nowMs());	// (the jobs finished before the menu started: not news)
+	RaAutoSend raSend;
 	bool fetchDone = false;				// /run/banana/fetch.finished written: a Files job finished
 	// a job of Files' the last menu paused for a game and never let go on (it went away during the game): on again, or
 	// it would hold the sleep (bananad) and the queue until a reboot
@@ -4181,6 +4225,7 @@ int main(int argc, char** argv)
 
 	auto runGame = [&](int game)
 	{
+		raSend.next = 0;	// (offline achievements: what the game queued is looked at as soon as the menu is back)
 		// Parental controls: today's play time used up (bananad counts it): no game until tomorrow
 		if (parental::playLeft(o.data) == 0)
 		{
@@ -4992,6 +5037,18 @@ int main(int argc, char** argv)
 			}
 		}
 		if (gameEnd.check(now)) { logf("notice: %s: %s", gameEnd.title.c_str(), gameEnd.body.c_str()); dirty = true; }
+		{
+			std::string t1, t2;
+			if (raSend.tick(now, o.data, t1, t2))
+			{
+				std::lock_guard<std::mutex> l(worker.uiLock);
+				fetchNotice.title = t1; fetchNotice.body = t2; fetchNotice.sign = 1; fetchNotice.accent = 0x6fdc87;
+				fetchNotice.added = false; fetchNotice.until = now + 4000;
+				logf("notice: %s", t1.c_str());
+				dirty = true;
+				sound.play("notify");
+			}
+		}
 		if (fetchDone)
 		{
 			fetchDone = false;
@@ -5071,6 +5128,8 @@ int main(int argc, char** argv)
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			timeout = want || drawn ? -1 : (settingsView.isOpen() ? settingsView.nextWake(now) : ui->nextWake());	// a frame is wanted: the flip event wakes us
 			if (!want && !drawn && !settingsView.isOpen() && (settingsView.syncWaitsForWifi() || settingsView.watchesSync())) timeout = timeout < 0 ? 250 : std::min(timeout, 250);
+			// (offline achievements waiting: the loop looks once a minute, or once the flush has answered)
+			if (!want && !drawn && (raSend.waiting() || raSend.job.running())) timeout = timeout < 0 ? (raSend.job.running() ? 500 : 60000) : std::min(timeout, raSend.job.running() ? 500 : 60000);
 		}
 		if (want && !drawn && !disp.flipPending())	// ...unless no flip is pending: then the end of the quiet refresh
 			timeout = std::max(1, (int)(quietUntil - nowMs() + 0.999));

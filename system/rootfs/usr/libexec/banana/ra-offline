@@ -1,0 +1,27 @@
+# Offline achievements (Settings > RetroAchievements > Offline achievements, ra_offline; ui/src/ra_offline.h), sourced
+# by run-retroarch and run-bananafront (which have setting()): banana-raproxy on 127.0.0.1 for the game's time, the
+# emulator pointed at it instead of the site
+RAPHOST=http://127.0.0.1:47695
+RAP=
+# ra_offline_start <pid>: the server for this game, gone when <pid> is (the launcher, or the emulator it became with
+# exec); 0 once it listens
+ra_offline_start() {
+    [ "$(setting ra_offline)" != off ] && [ -x /usr/bin/banana-raproxy ] || return 1
+    RAPOUT=/run/banana/raproxy.out
+    RAPLOG=/data/banana/logs/raproxy.log
+    mkdir -p /data/banana/logs
+    [ -f $RAPLOG ] && [ "$(wc -c < $RAPLOG)" -gt 262144 ] && mv -f $RAPLOG $RAPLOG.1
+    rm -f $RAPOUT
+    banana-raproxy serve 47695 "$1" > $RAPOUT 2>> $RAPLOG &
+    RAP=$!
+    i=0
+    while [ $i -lt 40 ] && ! grep -q ready $RAPOUT 2>/dev/null && kill -0 $RAP 2>/dev/null; do sleep 0.05; i=$((i + 1)); done
+    grep -q ready $RAPOUT 2>/dev/null && return 0
+    echo "$(basename "$0"): banana-raproxy didn't start: achievements straight from the site" >&2
+    kill $RAP 2>/dev/null; RAP=
+    return 1
+}
+# ra_online: a default route (not the loopback's): no connection without one
+ra_online() { awk 'NR > 1 && $2 == "00000000" && $1 != "lo" { f = 1 } END { exit !f }' /proc/net/route 2>/dev/null; }
+# ra_offline_stop: the server gone (the launcher's own end)
+ra_offline_stop() { [ -n "$RAP" ] && { kill $RAP 2>/dev/null; rm -f $RAPOUT; }; RAP=; }
