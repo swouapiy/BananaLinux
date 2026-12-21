@@ -120,8 +120,8 @@ if [ -n "$u" ] && [ "$(ra_cfg cheevos_enable)" != false ]; then
     [ "$(ra_cfg cheevos_hardcore_mode_enable)" = true ] && export BANANAFRONT_RA_HARDCORE=1
     # offline achievements (ra-offline): through banana-raproxy for this game (gone with this script's process, the
     # emulator's once it's exec'd); no connection as it starts: softcore, Hardcore needs the site
-    . /usr/libexec/banana/ra-offline
-    if ra_offline_start $$; then
+    [ -f /usr/libexec/banana/ra-offline ] && . /usr/libexec/banana/ra-offline
+    if command -v ra_offline_start >/dev/null && ra_offline_start $$; then
         export BANANAFRONT_RA_HOST=$RAPHOST
         ra_online || unset BANANAFRONT_RA_HARDCORE
     fi

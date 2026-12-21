@@ -334,12 +334,13 @@ fi
 # answers from the card when there's no connection (the game's achievements and pop-ups, its unlocks queued, softcore)
 # and sends the queue once the site answers. The host and Hardcore's "off" only in the config appended from /run; what
 # RetroArch saves of them on exit is put back below (and here, after a game cut short).
-. /usr/libexec/banana/ra-offline
-grep -q "^cheevos_custom_host = \"$RAPHOST\"" $CFG && set_cfg cheevos_custom_host ""
+RAPHOST= RAP=
+[ -f /usr/libexec/banana/ra-offline ] && . /usr/libexec/banana/ra-offline
+[ -n "$RAPHOST" ] && grep -q "^cheevos_custom_host = \"$RAPHOST\"" $CFG && set_cfg cheevos_custom_host ""
 HCKEEP=/data/banana/.ra-hardcore-offline
 [ -f $HCKEEP ] && { set_cfg cheevos_hardcore_mode_enable true; rm -f $HCKEEP; }
 HCOFF=
-if [ -n "$u" ] && ra_offline_start $$; then
+if [ -n "$u" ] && [ -n "$RAPHOST" ] && ra_offline_start $$; then
     echo "cheevos_custom_host = \"$RAPHOST\"" >> $RA
     # no connection as the game starts: Hardcore needs the site, so this game is softcore (its unlocks queued as
     # such); the setting is back after it
@@ -610,7 +611,7 @@ if [ "$S" -ne 0 ] && [ -s /run/banana/retroarch.log ]; then
     [ -n "$err" ] && echo "run-retroarch: error: $err" >&2
 fi
 /usr/libexec/banana/ra-secrets scrub; rm -f $RA
-RAPWAS=$RAP; ra_offline_stop
+RAPWAS=$RAP; [ -n "$RAPHOST" ] && ra_offline_stop
 # the lines put back after the game, all in one rewrite of retroarch.cfg (RetroArch has just rewritten it on its exit
 # anyway): each set_cfg was a read and a rewrite of the ~110 KB file, ~10 ms each, while the menu waited
 fix_d=; fix_l=
