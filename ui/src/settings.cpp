@@ -2,6 +2,7 @@
 #include "settings_storage.h"
 #include <ctime>
 #include "settings.h"
+#include "music.h"
 #include "collections.h"
 #include <linux/input.h>
 
@@ -676,7 +677,7 @@ namespace banana
 				{ "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" }, { "100", "200", "300", "400", "500", "600", "700", "800", "900", "1000" }, Item::BRIGHTNESS);
 			add(SC, "picture", "Screen colours", "", "", "colors", {}, {}, Item::PAGE);
 		}
-		add(D, "music", "Sound", "The volume, the menu's sounds and the speakers' EQ.", "", "sound_page", {}, {}, Item::PAGE);
+		add(D, "music", "Sound", "The volume, the menu's sounds and music, and the speakers' EQ.", "", "sound_page", {}, {}, Item::PAGE);
 		// the Sound page (Look & sound > Sound)
 		{
 			const char* SO = "Sound";
@@ -685,6 +686,17 @@ namespace banana
 			add(SO, "music", "Menu sounds", "The menu's clicks, and the cartridge sound when a game starts.", menu, "sounds",
 				{ "Normal", "Quiet", "Off" }, { "on", "quiet", "off" });
 			hint({ "The menu plays its sounds.", "The menu's sounds, softer than the games.", "The menu is silent. Games keep their sound." });
+			{
+				// the image's songs (music.h); none there: no row
+				std::vector<std::string> names = { "Off", "Shuffle" }, values = { "off", "shuffle" };
+				std::vector<std::string> h = { "No music in the menu.", "All the songs, one after another in a random order." };
+				for (auto& song : menuSongs()) { names.push_back(song.title); values.push_back(song.file); h.push_back("This song, over and over."); }
+				if (names.size() > 2)
+				{
+					add(SO, "music", "Menu music", "Soft music in the menu. It stops while you play.", menu, "menu_music", names, values);
+					hint(h);
+				}
+			}
 			add(SO, "music", "Speaker EQ", "Evens out the speakers. Headphones stay as they are.", "", "speaker_eq_page", {}, {}, Item::PAGE);
 		}
 		add(D, "picture", "Home row", "Which systems are on it, where the apps go, and whether it goes round.", "", "home_row", {}, {}, Item::PAGE);
@@ -1494,7 +1506,7 @@ namespace banana
 			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Infinite scroll", "Collections" } },
 			{ "Theme options", { "Accent colour", "Text on accent", "Game pictures", "Motion", "Reset theme options" } },
 			{ "Screens", { "Top brightness", "Bottom brightness", "Screen colours" } },
-			{ "Sound", { "Volume", "Menu sounds", "Speaker EQ" } },
+			{ "Sound", { "Volume", "Menu sounds", "Menu music", "Speaker EQ" } },
 			{ "Network", { "Wi-Fi", "Bluetooth", "File sharing", "Home server" } },
 			{ "Wi-Fi", { "Wi-Fi", "Networks" } },
 			// (the idle chain in the order it happens, then the lid, the lights, the battery; Waking up last, rarely changed)

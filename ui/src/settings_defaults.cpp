@@ -77,6 +77,7 @@ namespace banana
 			{ "ds_cart_art", "box", ENUM, DS_CART_ART, 0, 0 },
 			{ "homesync_games", "all", ENUM, ALL_CHOSEN, 0, 0 },
 			{ "sounds", "on", ENUM, SOUNDS, 0, 0 },
+			{ "menu_music", "off", TEXT, nullptr, 0, 0 },
 			{ "speaker_eq", "on", ENUM, ON_OFF, 0, 0 },
 			{ "speaker_eq_profile", "tuned", TEXT, nullptr, 0, 0 },
 			{ "speaker_eq_bands", "0,0,0,0,0,0,0", TEXT, nullptr, 0, 0 },

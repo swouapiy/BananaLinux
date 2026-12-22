@@ -28,6 +28,13 @@ UI_LIBS = $(shell $(PKG_CONFIG) --libs $(PKGS))
 ifeq ($(ALSA),1)
 UI_LIBS += $(shell $(PKG_CONFIG) --libs alsa)
 endif
+# the menu music's decoder (libvorbisfile, in the image already); a machine without it builds the menu silent of music
+VORBIS ?= $(shell $(PKG_CONFIG) --exists vorbisfile 2>/dev/null && echo 1)
+VORBIS_FLAGS = $(if $(filter 1,$(VORBIS)),-DBANANA_VORBIS $(shell $(PKG_CONFIG) --cflags vorbisfile))
+VORBIS_LIBS = $(if $(filter 1,$(VORBIS)),$(shell $(PKG_CONFIG) --libs vorbisfile))
+ifeq ($(ALSA),1)
+UI_LIBS += $(VORBIS_LIBS)
+endif
 
 # per-compiler object directory so host and cross builds (and ALSA=0/ALSA=1 sound.cpp) never collide,
 # enabling parallel -j builds, incremental rebuilds with -MMD -MP header tracking, and ccache hits
@@ -52,7 +59,7 @@ $(OBJ_DIR)/src/sound-a0.o: src/sound.cpp
 
 $(OBJ_DIR)/src/sound-a1.o: src/sound.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(UI_COMMON_FLAGS) -DBANANA_ALSA $(shell $(PKG_CONFIG) --cflags alsa) -MMD -MP -c -o $@ $<
+	$(CXX) $(CXXFLAGS) $(UI_COMMON_FLAGS) -DBANANA_ALSA $(shell $(PKG_CONFIG) --cflags alsa) $(VORBIS_FLAGS) -MMD -MP -c -o $@ $<
 
 # rcheevos' rhash (third_party/rcheevos: only its hashing): C, so built with CC, its objects linked in (no archive: the
 # host's ar may not index a cross build's objects); a folder per compiler, so a host build's objects never go into a
@@ -203,7 +210,7 @@ tests/wav-test: tests/wav-test.cpp src/sound.cpp src/sound.h
 
 # theme sound reload through ALSA's file/null plugins (requires ALSA development files)
 tests/sound-reload-test: tests/sound-reload-test.cpp $(OBJ_DIR)/src/sound-a1.o src/sound.h
-	$(CXX) $(CXXFLAGS) -DBANANA_ALSA -Isrc -o $@ tests/sound-reload-test.cpp $(OBJ_DIR)/src/sound-a1.o $(shell $(PKG_CONFIG) --cflags --libs alsa) -lpthread
+	$(CXX) $(CXXFLAGS) -DBANANA_ALSA -Isrc -o $@ tests/sound-reload-test.cpp $(OBJ_DIR)/src/sound-a1.o $(shell $(PKG_CONFIG) --cflags --libs alsa) $(VORBIS_FLAGS) $(VORBIS_LIBS) $(if $(filter 1,$(VORBIS)),$(shell $(PKG_CONFIG) --libs vorbisenc vorbis ogg)) -lpthread
 
 # the menu's language lookup on the shipped translations (tests/run.sh runs it)
 tests/lang-test: tests/lang-test.cpp $(OBJ_DIR)/src/lang.o src/lang.h
