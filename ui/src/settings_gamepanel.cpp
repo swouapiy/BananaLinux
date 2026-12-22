@@ -66,6 +66,15 @@ namespace banana
 			return v;
 		}
 		// a POST to the server's dorequest.php; "" when it can't be reached
+		static std::string formEnc(const std::string& v)	// (a form field's value: a password's & and + kept)
+		{
+			std::string r;
+			char b[4];
+			for (unsigned char c : v)
+				if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') r += (char)c;
+				else { snprintf(b, sizeof b, "%%%02X", c); r += b; }
+			return r;
+		}
 		std::string raPost(const std::string& fields)
 		{
 			Curl cu;
@@ -159,6 +168,7 @@ namespace banana
 		int gen = 0;
 		int awards = 0;		// achievements unlocked while the game runs (each one wakes a dimmed bottom panel)
 		std::string user, token;
+		std::string pass;	// the account's password (accounts.conf), for a token when there's none (fetch)
 		std::string rp;		// the game's rich presence ("Lv 23, Viridian Forest"), from the emulator's RA block
 		struct Near { uint32_t id; unsigned percent; std::string measured, title; };
 		std::vector<Near> nearest;	// the locked achievements closest to done (measured progress)
@@ -185,14 +195,23 @@ namespace banana
 		}
 		static void fetch(std::shared_ptr<RaWatch> w)
 		{
-			std::string user, token, hash;
+			std::string user, token, hash, pass;
 			uint32_t id;
 			{
 				std::lock_guard<std::mutex> l(w->mu);
-				user = w->user; token = w->token; hash = w->hash; id = w->gameId;
+				user = w->user; token = w->token; hash = w->hash; id = w->gameId; pass = w->pass;
 			}
 			Curl cu;
 			std::string g = std::to_string(id);
+			// no token kept for the account (one typed in Settings before tokens were kept, BananaFront running the
+			// games): a login with its password, which answers with one (the Achievements page's way, achievements.cpp)
+			if (token.empty() && !pass.empty() && !user.empty())
+			{
+				std::string l2 = raPost("r=login2&u=" + formEnc(user) + "&p=" + formEnc(pass));
+				token = jsonField(l2, "Success") == "true" ? jsonField(l2, "Token") : "";
+				fprintf(stderr, "game panel: no token kept: %s\n", l2.empty() ? "no reply to the login" : token.empty() ? "the login was refused" : "a login gave one");
+				if (!token.empty()) { std::lock_guard<std::mutex> l(w->mu); w->token = token; }
+			}
 			std::string patch = raPost("r=patch&u=" + user + "&t=" + token + "&g=" + g);
 			fprintf(stderr, "game panel: game %s: the server sent %zu bytes (%s)\n", g.c_str(), patch.size(),
 				patch.empty() ? "no reply" : jsonField(patch, "Success") == "true" ? "ok" : jsonField(patch, "Error").c_str());
@@ -409,6 +428,7 @@ namespace banana
 		// accounts.conf, for the same account: read from there, or every request got "Invalid user/token combination"
 		// and the panel showed no achievements
 		if (raw->token.empty() && !raw->user.empty() && account("ra_user") == raw->user) raw->token = account("ra_retroarch_token");
+		if (!raw->user.empty() && account("ra_user") == raw->user) raw->pass = account("ra_password");
 		if (cfgValue(cfg, "cheevos_enable") != "true" || raw->user.empty()) raw->state = 4;
 		if (gPsp)
 		{
