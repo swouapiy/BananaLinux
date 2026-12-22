@@ -276,7 +276,28 @@ namespace
 	// a system's cover and title names, and where its pictures are: the site's listing and pictures while it has them,
 	// else its GitHub repository (its list and raw pictures). ok false: neither could be read
 	// logos: the games' logos too (Named_Logos, a layout theme's "marquee")
-	struct LibretroIndex { std::string picBase; std::vector<std::string> boxes, titles, logos; bool ok = false; };
+	struct LibretroIndex { std::string picBase, logoBase; std::vector<std::string> boxes, titles, logos; bool ok = false; };	// (logoBase: where the logos are, "" picBase)
+	// a collection's logos from its GitHub repository: the week's list, else its tree. root: the repository's root tree
+	// when already read ("" asks for it). An empty list is kept for the week only when the root really was read and
+	// has no Named_Logos; a folder that is there but couldn't be read (GitHub's 60 requests an hour without an account,
+	// used up halfway through a scrape: it answers with a message, not a tree) is asked again at the next scrape - it
+	// was kept empty for the week, and the Game Boy Color had no marquees at all
+	void ghLogos(const std::string& repo, std::vector<std::string>& out, const banana::JVal* root = nullptr)
+	{
+		if (readIdx(DATA + "/cache/libretro-" + repo + "-Named_Logos.idx", out)) return;
+		banana::JPtr mine;
+		if (!root)
+		{
+			std::string body = get(LIBRETRO_GH_API + "/" + repo + "/git/trees/master");
+			mine = body.empty() ? nullptr : banana::parseJson(body);
+			root = mine.get();
+		}
+		const banana::JVal* tree = root && root->isObj() ? root->get("tree") : nullptr;
+		if (!tree || !tree->isArr()) return;
+		std::string ls = treeSha(*root, "Named_Logos");
+		if (ls.empty()) writeIdx(DATA + "/cache/libretro-" + repo + "-Named_Logos.idx", out);
+		else ghTree(repo, "Named_Logos", ls, out);
+	}
 	LibretroIndex libretroIndex(const std::string& name, bool logos = false)
 	{
 		LibretroIndex r;
@@ -286,7 +307,9 @@ namespace
 		if (!r.boxes.empty() || !r.titles.empty())
 		{
 			r.picBase = site;
-			if (logos) r.logos = indexNames(get(site + "Named_Logos/"));
+			// (the site's logos, else the repository's: the site had none for any system, and a working site meant no
+			// marquees from libretro at all)
+			if (logos) { r.logos = indexNames(get(site + "Named_Logos/")); if (r.logos.empty()) { ghLogos(ghName(name), r.logos); r.logoBase = LIBRETRO_GH + "/" + esc(ghName(name)) + "/master/"; } }
 			r.ok = true;
 			return r;
 		}
@@ -300,11 +323,9 @@ namespace
 			std::string root = get(LIBRETRO_GH_API + "/" + repo + "/git/trees/master");
 			banana::JPtr j = root.empty() ? nullptr : banana::parseJson(root);
 			std::string bs = j && j->isObj() ? treeSha(*j, "Named_Boxarts") : "", ts = j && j->isObj() ? treeSha(*j, "Named_Titles") : "";
-			std::string ls = j && j->isObj() && !l ? treeSha(*j, "Named_Logos") : "";
 			if (!b && !bs.empty()) b = ghTree(repo, "Named_Boxarts", bs, r.boxes);
 			if (!t && !ts.empty()) t = ghTree(repo, "Named_Titles", ts, r.titles);
-			// (a collection with no logos: an empty list kept for the week too, not asked again every scrape)
-			if (!l && j && j->isObj()) { if (ls.empty() || !ghTree(repo, "Named_Logos", ls, r.logos)) writeIdx(DATA + "/cache/libretro-" + repo + "-Named_Logos.idx", r.logos); }
+			if (!l && j) ghLogos(repo, r.logos, j.get());
 		}
 		r.ok = b || t;
 		return r;
@@ -922,7 +943,7 @@ int main(int argc, char** argv)
 		// the collection's names, to match ours against (the site's listing, else its GitHub repository's index), and
 		// the games' logos (a layout theme's "marquee"; a DS game shows its own icon instead)
 		LibretroIndex li = libretroIndex(lr->second, sys.id != "nds");
-		std::string base = li.picBase;
+		std::string base = li.picBase, logoBase = li.logoBase.empty() ? li.picBase : li.logoBase;
 		std::vector<std::string> boxes = li.boxes, titles = li.titles, logos = li.logos;
 		if (!li.ok) indexFailed = true;
 		Logos lb = logos.empty() ? launchboxLogos(sys.id) : Logos();	// (PSP, arcade: none there)
@@ -964,7 +985,7 @@ int main(int argc, char** argv)
 			{
 				j.box = base + "Named_Boxarts/" + esc(mi->second) + ".png";
 				j.title = base + "Named_Titles/" + esc(mi->second) + ".png";
-				if (!logos.empty()) j.logo = base + "Named_Logos/" + esc(mi->second) + ".png";
+				if (!logos.empty()) j.logo = logoBase + "Named_Logos/" + esc(mi->second) + ".png";
 				else if (!lb.byNorm.empty()) j.logo = launchboxLogo(lb, mi->second);
 				jobs.push_back(j);
 				continue;
@@ -997,7 +1018,7 @@ int main(int argc, char** argv)
 			};
 			if (auto v = find(byBox, byBoxW)) j.box = base + "Named_Boxarts/" + esc(best(*v, key)) + ".png";
 			if (auto v = find(byTitle, byTitleW)) j.title = base + "Named_Titles/" + esc(best(*v, key)) + ".png";
-			if (auto v = find(byLogo, byLogoW)) j.logo = base + "Named_Logos/" + esc(best(*v, key)) + ".png";
+			if (auto v = find(byLogo, byLogoW)) j.logo = logoBase + "Named_Logos/" + esc(best(*v, key)) + ".png";
 			else if (!lb.byNorm.empty()) j.logo = launchboxLogo(lb, key);
 			jobs.push_back(j);
 		}
