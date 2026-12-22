@@ -3452,10 +3452,12 @@ int main(int argc, char** argv)
 		// stopped the screens for ~200 ms)
 		uiPtr->update(nowMs());
 		uiPtr->finishWork();
+		bootMark("banana-ui: menu built");	// (the library, the theme and its pictures: what the animation waits for)
 		ready = true;
 	});
 	playSplash(disp, be, o, variant, settings["splash"] != "off", ready, sound, sigPipe[0]);
 	loader.join();
+	bootMark("banana-ui: boot animation over");
 	// in English (no language active) the Language row still names each language in its own script (简体中文) and its
 	// help credits the translator: the CJK font read once the menu is up, off the boot's path (7 MB, ~80 ms from the
 	// card), so those names aren't boxes
@@ -3502,6 +3504,7 @@ int main(int argc, char** argv)
 	settingsView.allGames = [&]() { return lib.allGames(); };
 	settingsView.artCount = [&] { return artCount(lib); };
 	settingsView.setVariant(settings["theme"]);	// (Carts: Inter)
+	bootMark("banana-ui: settings built");	// (then the iris onto the menu: "the menu")
 	if (setupNow)
 	{
 		// the very first start (no step reached yet): the arrival after the boot animation; else the animation's last
