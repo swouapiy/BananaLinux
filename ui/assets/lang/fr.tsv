@@ -2825,7 +2825,7 @@ settings		Offline: the list saved on the card	Hors ligne : la liste gardée sur
 settings		Offline: as of {date}	Hors ligne : au {date}
 settings		Loading the list from RetroAchievements...	Chargement de la liste depuis RetroAchievements...
 settings		Identifying the game: reading its file once. A big game takes a while.	Identification du jeu : lecture de son fichier une fois. Un gros jeu prend un moment.
-settings		No RetroAchievements account on this handheld. Add one in Settings > System > First-time setup, at its RetroAchievements step.	Aucun compte RetroAchievements sur cette console. Ajoutez-en un dans Paramètres > Système > Première configuration, à son étape RetroAchievements.
+settings		No RetroAchievements account on this handheld. Add one in Settings > System > RetroAchievements > Account.	Aucun compte RetroAchievements sur cette console. Ajoutez-en un dans Paramètres > Système > RetroAchievements > Compte.
 settings		No connection to RetroAchievements, and no list saved for this game yet. Check Wi-Fi and open the page again.	Pas de connexion à RetroAchievements, et pas encore de liste gardée pour ce jeu. Vérifiez le Wi-Fi et rouvrez la page.
 settings		No achievements for this system.	Pas de succès pour ce système.
 settings		RetroAchievements has no achievements for this game, or doesn't know this version of it.	RetroAchievements n'a pas de succès pour ce jeu, ou ne connaît pas cette version.
@@ -3405,6 +3405,10 @@ settings		On: X and Y swap places in this system's games and in RetroArch's own 
 settings		Only games count. Time already counted stays.	Seuls les jeux comptent. Le temps déjà compté reste.
 settings		Read	Lire
 settings		RetroAchievements account	Compte RetroAchievements
+settings		Your account, how strict achievements are, and achievements with no connection.	Votre compte, la sévérité des succès, et les succès sans connexion.
+settings		Account	Compte
+settings		Mode	Mode
+settings		How strict achievements are, in RetroArch's games.	La sévérité des succès, dans les jeux de RetroArch.
 settings		SGB	SGB
 settings		Set	Défini
 settings		Softer colours, as a Game Boy Color's screen showed them.	Des couleurs plus douces, comme l'écran d'une Game Boy Color les montrait.
