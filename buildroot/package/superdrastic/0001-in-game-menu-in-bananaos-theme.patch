@@ -1,0 +1,82 @@
+From: swouapiy <swouapiy@users.noreply.github.com>
+Subject: [PATCH] In-game menu in BananaOS's theme, whichever it is
+
+The menu writes its look at a game's start (/run/banana/game-theme.conf, Settings::writeGameTheme): the theme's colours, its fonts, and whether its backgrounds are dotted. The Paused menu reads it when it sets up; with no file it looks as before.
+---
+diff --git a/src/menu.c b/src/menu.c
+index 958b42a..42d6991 100644
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -117,6 +117,41 @@ static void theme_banana(void) {
+     C_BARSEL = 0x17161c; C_BAROFFSEL = 0xc9921f;
+ }
+ 
++/* BananaOS's own theme, whichever it is: the menu writes its look at a game's start (BananaLinux Settings::writeGameTheme,
++ * /run/banana/game-theme.conf, BANANA_GAME_THEME in tests): "key=RRGGBB" for the colours below, its fonts, and
++ * whether its backgrounds are dotted. A key it doesn't name keeps the colour it had */
++static int T_DOTS = 1;
++static char T_FONT_MED[256], T_FONT_REG[256];
++static void theme_file(void) {
++    const char *path = getenv("BANANA_GAME_THEME");
++    if (!path || !*path) path = "/run/banana/game-theme.conf";
++    FILE *f = fopen(path, "r");
++    if (!f) return;
++    static const struct { const char *k; uint32_t *v; } K[] = {
++        { "bg", &C_BG }, { "dot", &C_DOT }, { "panel", &C_PANEL }, { "border", &C_BORDER }, { "ink", &C_LIGHT },
++        { "muted", &C_GREY }, { "pick", &C_BLUE }, { "accent", &C_CYAN }, { "dark", &C_DARK }, { "line", &C_LINE },
++        { "onpick", &C_ONSEL }, { "onpicksub", &C_ONSELSUB }, { "pill", &C_PILLBG }, { "body", &C_BODY }, { "dim", &C_DIM },
++        { "dimbg", &C_DIMBG }, { "dimborder", &C_DIMBORDER }, { "empty0", &C_EMPTY0 }, { "empty1", &C_EMPTY1 },
++        { "nopic", &C_NOPIC }, { "barsel", &C_BARSEL }, { "baroffsel", &C_BAROFFSEL }, { "card", &C_TEAL },
++        { "carddot", &C_TEALDOT }, { "cardtext", &C_TEALTXT }, { "cardline", &C_TEALLN },
++        { "red", &C_RED }, { "redl", &C_REDL }, { "reddim", &C_REDDIM },
++    };
++    char ln[400];
++    while (fgets(ln, sizeof ln, f)) {
++        char *eq = strchr(ln, '=');
++        if (ln[0] == '#' || !eq) continue;
++        *eq = 0;
++        char *v = eq + 1;
++        v[strcspn(v, "\r\n")] = 0;
++        if (!strcmp(ln, "font_medium")) snprintf(T_FONT_MED, sizeof T_FONT_MED, "%s", v);
++        else if (!strcmp(ln, "font_regular")) snprintf(T_FONT_REG, sizeof T_FONT_REG, "%s", v);
++        else if (!strcmp(ln, "dots")) T_DOTS = atoi(v) != 0;
++        else for (size_t i = 0; i < sizeof K / sizeof K[0]; i++)
++            if (!strcmp(ln, K[i].k) && strlen(v) == 6) { *K[i].v = (uint32_t)strtoul(v, NULL, 16); break; }
++    }
++    fclose(f);
++}
++
+ /* ---------- drawing: XRGB8888 canvases in ordinary memory, copied to the panel's buffer when done ---------- */
+ typedef struct { uint32_t *px; int w, h; float s; } canvas;   /* s: panel width / 640 (layouts are made at 640x480) */
+ #define S(v) ((int)lroundf((v) * c->s))
+@@ -143,6 +178,7 @@ static void fill(canvas *c, int x0, int y0, int x1, int y1, uint32_t rgb, float
+ /* the theme's dotted background: a dot every `step` px (6 at 640 wide) */
+ static void dots(canvas *c, int x0, int y0, int x1, int y1, uint32_t bg, uint32_t dot) {
+     fill(c, x0, y0, x1, y1, bg, 1.0f);
++    if (!T_DOTS) return;   /* (a theme without the dots) */
+     int step = S(6), d = S(1) < 1 ? 1 : S(1);
+     for (int y = y0 + step / 2; y + d <= y1; y += step) for (int x = x0 + step / 2; x + d <= x1; x += step) fill(c, x, y, x + d, y + d, dot, 1.0f);
+ }
+@@ -676,18 +712,18 @@ static int setup(void) {
+         if (!(CV[i].px = malloc((size_t)pw[i] * ph[i] * 4))) return 0;
+     }
+     if (!(bgtop = malloc((size_t)pw[0] * ph[0] * 4))) return 0;
+-    { const char *t = getenv("DSFLIP_MENU_THEME"); if (t && !strcmp(t, "banana")) theme_banana(); }
+-    const char *const med[] = { getenv("DSFLIP_MENU_FONT"), "/usr/share/banana/rnds/fonts/PixelifySans-Medium.ttf",
++    { const char *t = getenv("DSFLIP_MENU_THEME"); if (t && !strcmp(t, "banana")) { theme_banana(); theme_file(); } }
++    const char *const med[] = { T_FONT_MED[0] ? T_FONT_MED : NULL, getenv("DSFLIP_MENU_FONT"), "/usr/share/banana/rnds/fonts/PixelifySans-Medium.ttf",
+         "/storage/.config/emulationstation/themes/rocknixds-pixel-dark/rnds/fonts/PixelifySans-Medium.ttf",
+         "/storage/.config/emulationstation/themes/rocknixds-pixel-light/rnds/fonts/PixelifySans-Medium.ttf",
+         "/usr/share/fonts/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf" };
+-    const char *const reg[] = { "/usr/share/banana/rnds/fonts/PixelifySans-Regular.ttf", getenv("DSFLIP_MENU_FONT"),
++    const char *const reg[] = { T_FONT_REG[0] ? T_FONT_REG : NULL, "/usr/share/banana/rnds/fonts/PixelifySans-Regular.ttf", getenv("DSFLIP_MENU_FONT"),
+         "/storage/.config/emulationstation/themes/rocknixds-pixel-dark/rnds/fonts/PixelifySans-Regular.ttf",
+         "/storage/.config/emulationstation/themes/rocknixds-pixel-light/rnds/fonts/PixelifySans-Regular.ttf",
+         "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf" };
+-    if (!font_load(&F_MED, med, 8) || !font_load(&F_REG, reg, 7)) { dsflip_log("[menu] no font: DraStic's menu instead\n"); return 0; }
++    if (!font_load(&F_MED, med, 9) || !font_load(&F_REG, reg, 8)) { dsflip_log("[menu] no font: DraStic's menu instead\n"); return 0; }
+     if (lang_init("superdrastic")) cjk_ready();   /* the language, and the pixel font for its characters */
+     const char *snd[SND_N] = { "scroll.wav", "select.wav", "back.wav" };
+     for (int k = 0; k < SND_N; k++) {
