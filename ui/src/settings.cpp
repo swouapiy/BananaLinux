@@ -1903,6 +1903,7 @@ namespace banana
 		page = LIST;
 		message.clear();
 		if (wifiOn() && !statusJob.running()) statusJob.start(wifiTool + " status", sync);	// the network's name on its row
+		nextWstat = 0;	// (and again a few seconds on: update)
 		btEnabled = btOn();
 		if (btEnabled && !btListJob.running()) btListJob.start(btTool + " devices", sync);	// what is connected, on its row
 		mOpen = true;
@@ -4185,6 +4186,15 @@ namespace banana
 		waited |= pollSyncStatus(t, false);
 		waited |= pollGetRestart();
 		if (!mOpen) return false;
+		// Wi-Fi's state on its rows looked at again while Settings is open: every 3 s while it says Not connected, every
+		// 15 s once connected (a drop). Read only as Settings opened, a connection that came a few seconds later - after
+		// a wake Wi-Fi comes back in the background - said Not connected until Settings was opened again
+		if (now >= nextWstat)
+		{
+			const bool on = wifiOn();
+			if (nextWstat > 0 && on && !statusJob.running()) statusJob.start(wifiTool + " status", sync);
+			nextWstat = now + (on && !wstat.connected ? 3000 : 15000);	// (Wi-Fi off: only to see it switched on elsewhere)
+		}
 		if (page == MOTION && updateMotion(t)) return true;
 		bool levels = false;
 		if (now >= nextLevels)
@@ -4439,9 +4449,11 @@ namespace banana
 		if (testing) return 300;	// (the setup's Wi-Fi test: its lines as they come)
 		if (page == SETUP && wizard && (!joining.empty() || testAfterJoin)) return std::max(0, (int)(nextStatus - t));
 		if (page == SETUP && wizard && raCheck) return 250;	// (the dots going round)
-		if (page != NETWORKS || !wifiEnabled) return -1;
+		// (Wi-Fi's state looked at again: update)
+		const int ws = nextWstat > 0 ? std::max(0, (int)(nextWstat - t)) : 0;
+		if (page != NETWORKS || !wifiEnabled) return ws;
 		double due = joining.empty() ? nextScan : std::min(nextStatus, joinStart + 30001);
-		return std::max(0, (int)(due - t));
+		return std::min(ws, std::max(0, (int)(due - t)));
 	}
 
 	void Settings::join(const wifi::Network& n, const std::string& password)
