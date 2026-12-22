@@ -39,6 +39,7 @@
 #include "colors.h"
 #include "zip.h"
 #include "sound.h"
+#include "music.h"
 #include "menu.h"
 #include "carts.h"
 #include "layout.h"
@@ -3415,6 +3416,7 @@ int main(int argc, char** argv)
 	FrameStats fstat;
 	ClockBoost boost;
 	sound.enabled = settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;
+	sound.music(menuMusicFiles(settings["menu_music"]));	// (Settings > Look & sound > Sound > Menu music, music.h)
 	// (a library's cue is a launch animation's: its sound the last before the game, so the device closes once it has played)
 	lib.onCue = [&sound](const std::string& n) { sound.play(n, true); };
 
@@ -3680,6 +3682,7 @@ int main(int argc, char** argv)
 			rnds::endlessHome = settings["home_endless"] != "off";
 			lib.batteryShown = settings["battery"] == "percent" ? "text" : "icon";
 			sound.enabled = settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;
+			sound.music(menuMusicFiles(settings["menu_music"]));
 			bottomReload();	// the idle dim's timeout or level may have changed
 			ui->dataChanged();
 			sound.play("select");
@@ -4763,6 +4766,7 @@ int main(int argc, char** argv)
 		be.invalidate();
 		input.open(o.touch, disp.width(), disp.height());
 		bottomIdle.setOwned(false, nowMs());	// the game session is over: the menu keeps the bottom screen awake
+		sound.resume();	// the menu music again (release() held it for the game)
 		std::lock_guard<std::mutex> l(worker.uiLock);
 		{
 			int achA = -1, achB = 0;

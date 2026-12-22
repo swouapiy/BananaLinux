@@ -123,6 +123,12 @@ settings		Off	Désactivé
 settings		Volume	Volume
 settings		The speakers or the headphones, whichever is playing. The volume keys change it anywhere.	Les haut-parleurs ou le casque, celui qui joue. Les touches de volume le changent partout.
 settings		Menu sounds	Sons du menu
+settings		Menu music	Musique du menu
+settings		Shuffle	Aléatoire
+settings		Soft music in the menu. It stops while you play.	Une musique douce dans le menu. Elle s'arrête pendant que vous jouez.
+settings		No music in the menu.	Pas de musique dans le menu.
+settings		All the songs, one after another in a random order.	Tous les morceaux, l'un après l'autre, dans un ordre au hasard.
+settings		This song, over and over.	Ce morceau, en boucle.
 settings		The menu's clicks, and the cartridge going into the console.	Les clics du menu, et la cartouche qui entre dans la console.
 settings		Battery	Batterie
 settings		The battery on the top screen: its icon, or its icon and how full it is.	La batterie sur l'écran du haut : son icône, ou son icône et son niveau.
@@ -2996,7 +3002,7 @@ settings		Each screen's brightness, and its colours.	La luminosité de chaque é
 settings		How bright the top screen is. F + volume changes both screens, in games too.	La luminosité de l'écran du haut. F + volume change les deux écrans, même en jeu.
 settings		How bright the bottom screen is. F + volume changes both screens, in games too.	La luminosité de l'écran du bas. F + volume change les deux écrans, même en jeu.
 settings		Sound	Son
-settings		The volume, the menu's sounds and the speakers' EQ.	Le volume, les sons du menu et l'égaliseur des haut-parleurs.
+settings		The volume, the menu's sounds and music, and the speakers' EQ.	Le volume, les sons et la musique du menu, et l'égaliseur des haut-parleurs.
 settings		The speakers or headphones. The volume keys change it anywhere.	Les haut-parleurs ou le casque. Les touches de volume le changent partout.
 settings		The menu's sounds, softer than the games.	Les sons du menu, plus doux que les jeux.
 settings		Evens out the speakers. Headphones stay as they are.	Équilibre les haut-parleurs. Le casque reste tel quel.

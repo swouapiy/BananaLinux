@@ -10,8 +10,56 @@
 #include <thread>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <cmath>
+#ifdef BANANA_VORBIS
+#include <vorbis/vorbisenc.h>
+#endif
 
 namespace rnds { ThemeFiles themeFiles; }
+
+#ifdef BANANA_VORBIS
+// a 2 s 440 Hz tone, 48 kHz stereo, as an Ogg Vorbis file (the menu music's format)
+static bool tone(const std::string& path)
+{
+	FILE* f = fopen(path.c_str(), "wb");
+	if (!f) return false;
+	vorbis_info vi; vorbis_info_init(&vi);
+	if (vorbis_encode_init_vbr(&vi, 2, 48000, 0.3f)) { fclose(f); return false; }
+	vorbis_comment vc; vorbis_comment_init(&vc);
+	vorbis_dsp_state vd; vorbis_analysis_init(&vd, &vi);
+	vorbis_block vb; vorbis_block_init(&vd, &vb);
+	ogg_stream_state os; ogg_stream_init(&os, 1);
+	ogg_packet h, hc, hk; vorbis_analysis_headerout(&vd, &vc, &h, &hc, &hk);
+	ogg_stream_packetin(&os, &h); ogg_stream_packetin(&os, &hc); ogg_stream_packetin(&os, &hk);
+	ogg_page og;
+	while (ogg_stream_flush(&os, &og)) { fwrite(og.header, 1, og.header_len, f); fwrite(og.body, 1, og.body_len, f); }
+	const int N = 96000;
+	for (int at = 0; at <= N; at += 1024)
+	{
+		int n = std::min(1024, N - at);
+		if (n > 0)
+		{
+			float** b = vorbis_analysis_buffer(&vd, n);
+			for (int i = 0; i < n; i++) b[0][i] = b[1][i] = 0.4f * (float)sin(2 * M_PI * 440 * (at + i) / 48000.0);
+		}
+		vorbis_analysis_wrote(&vd, n);
+		while (vorbis_analysis_blockout(&vd, &vb) == 1)
+		{
+			vorbis_analysis(&vb, nullptr); vorbis_bitrate_addblock(&vb);
+			ogg_packet op;
+			while (vorbis_bitrate_flushpacket(&vd, &op))
+			{
+				ogg_stream_packetin(&os, &op);
+				while (ogg_stream_pageout(&os, &og)) { fwrite(og.header, 1, og.header_len, f); fwrite(og.body, 1, og.body_len, f); }
+			}
+		}
+		if (n == 0) break;
+	}
+	ogg_stream_clear(&os); vorbis_block_clear(&vb); vorbis_dsp_clear(&vd); vorbis_comment_clear(&vc); vorbis_info_clear(&vi);
+	fclose(f);
+	return true;
+}
+#endif
 
 static void wav(const std::string& path, int16_t value)
 {
@@ -38,6 +86,7 @@ int main()
 	{ std::ofstream f(config); f << "pcm.!default { type file slave.pcm { type null } file \"" << fifo << "\" format \"raw\" }\n"; }
 	setenv("ALSA_CONFIG_PATH", config.c_str(), 1);
 	std::atomic<bool> done{false}, first{false}, second{false}, fallback{false};
+	std::atomic<long> loud{0};	// the music's samples heard (|v| > 2000, not one of the clips' values)
 	std::thread reader([&] {
 		unsigned char b[4096];
 		while (!done) {
@@ -47,6 +96,8 @@ int main()
 				if (v == 6000) first = true;
 				if (v == 9000) second = true;
 				if (v == 3000) fallback = true;
+				int sv = (int16_t)v;
+				if ((sv > 2000 || sv < -2000) && sv != 3000 && sv != 6000 && sv != 9000) loud++;
 			}
 			if (n <= 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		}
@@ -69,6 +120,31 @@ int main()
 		sound.reload(root);
 		sound.play("select");
 		if (!heard(fallback)) { fprintf(stderr, "FAIL fallback theme sound\n"); result = 1; }
+#ifdef BANANA_VORBIS
+		// the menu music: it plays, stops while away and after release(), comes back after, and stops with no songs
+		const std::string song = root + "/song.ogg", awayF = root + "/away";
+		sound.awayFile = awayF;
+		auto awayIs = [&](const char* t) { std::ofstream(awayF) << t; };
+		auto music = [&](int ms) { long a = loud; std::this_thread::sleep_for(std::chrono::milliseconds(ms)); return loud - a; };
+		if (!tone(song)) { fprintf(stderr, "FAIL the test song can't be written\n"); result = 1; }
+		awayIs("0 0");
+		sound.music({ song });
+		if (music(2500) <= 0) { fprintf(stderr, "FAIL the music plays\n"); result = 1; }
+		if (music(2500) <= 0) { fprintf(stderr, "FAIL the song loops\n"); result = 1; }
+		awayIs("5 1");
+		music(1500);
+		if (long n = music(800); n > 0) { fprintf(stderr, "FAIL the music stops while away (%ld)\n", n); result = 1; }
+		awayIs("5 0");
+		if (music(2500) <= 0) { fprintf(stderr, "FAIL the music comes back\n"); result = 1; }
+		sound.release();
+		if (long n = music(1500); n > 0) { fprintf(stderr, "FAIL the music stops for a game (%ld)\n", n); result = 1; }
+		sound.resume();
+		if (music(2500) <= 0) { fprintf(stderr, "FAIL the music after the game\n"); result = 1; }
+		sound.music({});
+		music(800);
+		if (long n = music(800); n > 0) { fprintf(stderr, "FAIL the music off (%ld)\n", n); result = 1; }
+		unlink(song.c_str()); unlink(awayF.c_str());
+#endif
 	}
 	done = true;
 	reader.join();

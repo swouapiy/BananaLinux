@@ -10,6 +10,10 @@
 // any other new sound cuts the one playing.
 // The theme's sounds are loaded again when the theme changes (reload); the intro and the outro always play the menu's
 // own sounds (playBase), whichever theme is chosen.
+// Menu music (Settings > Look & sound > Sound > Menu music, music()): Ogg Vorbis files streamed by the sound thread
+// (a few hundred KB of decoder, never a whole song in memory), mixed under the menu's sounds. The device then stays
+// open while the menu is shown; the music stops while a game runs (release() until resume()) and while the handheld
+// is away (bananad's /run/banana/away: the lid shut, asleep, dark on the charger), and goes on where it was after.
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -35,9 +39,14 @@ namespace banana
 		// close the device now (a game is starting); wait: until it is closed, else the close goes on in the sound thread
 		// (a game opening the device meanwhile waits in the kernel for it, while everything before its open goes on)
 		void release(bool wait = true);
+		// the menu music: these files (shuffled, a new song after each; one file: it loops), none: off
+		void music(const std::vector<std::string>& files);
+		void resume();	// back in the menu after a game: the music (held by release()) again
 		bool enabled = true;
 		std::function<void(const std::string&)> onLog;	// (the sound thread's: a release's close, how long after it)
 		std::atomic<float> gain{ 1.0f };	// Settings > Look & sound > Sound > Menu sounds: 1 Normal, less Quiet
+		std::atomic<float> musicGain{ 0.5f };	// the music under the menu's sounds
+		std::string awayFile = "/run/banana/away";	// (tests: their own)
 
 	private:
 		struct Clip { std::vector<int16_t> pcm; int rate = 44100, channels = 2; };
@@ -47,6 +56,9 @@ namespace banana
 		std::condition_variable cv;
 		std::shared_ptr<const Clip> queued;
 		bool stop = false, closeNow = false, closeAfterQueued = false;
+		std::vector<std::string> songs;	// music()'s (under m)
+		unsigned songsGen = 0;		// changed by each music() (under m)
+		bool musicHeld = false;		// release() to resume() (under m)
 		bool releaseTimed = false;	// release() asked at releasedAt: its close logged (under m)
 		std::chrono::steady_clock::time_point releasedAt;
 		void logRelease();
