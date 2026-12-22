@@ -1839,6 +1839,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		// slides (a shot draws two, too soon after each other for an easing to get anywhere)
 		else if (op == "frames") { int k = 0; cs >> k; for (int i = 0; i < k && settings.isOpen(); i++) { usleep(16000); now += 16; settings.update(now); settings.render(); } }
 		else if (op == "levels") logf("levels: %s", settings.levelsLine().c_str());	// the Volume and brightness rows' steps
+		else if (op == "wifistate") logf("wifistate: %s", settings.wifiLine().c_str());	// what the Wi-Fi rows go by
 		else if (op == "upstate") { settings.update(now); logf("upstate: %s", settings.updateState().c_str()); }
 		// type <text>: typed on the open keyboard at once (the rest of the command, spaces too; never logged)
 		else if (op == "type") { std::string t; std::getline(cs >> std::ws, t); settings.typeText(t); }

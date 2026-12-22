@@ -683,6 +683,7 @@ namespace banana
 		std::string joining, message;	// the network being joined; the last thing to tell
 		std::string failed;				// the last network that couldn't be joined: A on it asks for the password again
 		double joinStart = 0, nextStatus = 0, nextScan = 0, now = 0;
+		double nextWstat = 0;	// Wi-Fi's state looked at again while Settings is open (update)
 		wifi::Network target;			// the network the keyboard is for
 		std::string pw;
 		int kcol = 0, krow = 1, layer = 0;	// the keyboard's selection (column 0..9, row 0..4), lower / upper / symbols
@@ -747,7 +748,9 @@ namespace banana
 		double nextLevels = 0;		// when the open Volume and brightness rows look at their levels again (#362: the keys change them)
 		bool levelsShowing() const;
 	public:
-		std::string levelsLine() const;	// the Volume and brightness rows' steps, for the test script's "levels"
+		std::string levelsLine() const;
+		// (the headless "wifistate": what the Wi-Fi rows go by)
+		std::string wifiLine() const { return wstat.connected ? "connected " + wstat.ssid : "not connected"; }	// the Volume and brightness rows' steps, for the test script's "levels"
 	private:
 		void readOnline();
 		void pollDownload();

@@ -142,7 +142,14 @@ test)
     [ -f /run/banana/time-synced ] && echo "time ok" || echo "time fail"
     ;;
 wlan0)
-    # wpa_cli's events
+    # wpa_cli's events, each a line in logs/wifi.log: when, the access point, and on a drop the kernel's last
+    # words on it (a drop that took 8 minutes to come back left nothing to say why). Kept under 64 KB
+    WLOG=/data/banana/logs/wifi.log
+    if [ -d /data/banana/logs ]; then
+        [ -f $WLOG ] && [ "$(wc -c < $WLOG)" -gt 65536 ] && mv -f $WLOG $WLOG.1
+        { printf '%s %s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$2" "$($W status 2>/dev/null | sed -n 's/^bssid=/bssid /p; s/^freq=/freq /p' | tr '\n' ' ')"
+          [ "$2" = DISCONNECTED ] && dmesg 2>/dev/null | grep -E 'wlan0|rtw' | tail -n 4 | sed 's/^/    /'; } >> $WLOG 2>/dev/null
+    fi
     case $2 in
     CONNECTED)
         stop /run/banana/udhcpc.pid

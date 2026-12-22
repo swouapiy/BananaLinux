@@ -288,6 +288,16 @@ for size in 640x480 1024x768; do
     [ "$(sed -n 's/^[[:space:]]*ssid=//p' "$conf" | tr '\n' '|')" = '"Banana Home"|"Cafe Free"|' ] || { echo "FAIL $size: saved network not moved first: $(grep ssid= "$conf" | tr -d '\t' | tr '\n' ' ')"; fail=1; }
     grep -q 'psk="oldpassw"' "$conf" && grep -q 'priority=3' "$conf" && [ "$(grep -c priority= "$conf")" = 2 ] || { echo "FAIL $size: the saved block: $(tr -d '\t' < "$conf" | tr '\n' ' ')"; fail=1; }
     rm -f "$conf"
+    # Wi-Fi connected a few seconds after Settings opened (after a wake it comes back in the background): the rows follow
+    # it (read only at the opening, they said Not connected until Settings was opened again)
+    lconf=$OUT/$size-wifi-late.conf; llog=$OUT/$size-wifi-late.log; rm -f "$lconf"
+    ( sleep 1; printf 'network={\n\tssid="Banana Home"\n}\n' > "$lconf" ) & LATE=$!
+    BANANA_WIFI="$HERE/tests/fake-wifi.sh" FAKE_WIFI_CONF="$lconf" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size \
+        --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
+        --script "home nds; press start; row Wi-Fi network; wait 300; wifistate; sleep 1500; wait 3500; wifistate" 2> "$llog" || { echo "FAIL $size: banana-ui (late Wi-Fi) exited $?"; fail=1; }
+    wait $LATE || true
+    [ "$(sed -n 's/^.*wifistate: //p' "$llog" | tr '\n' '|')" = 'not connected|connected Banana Home|' ] || { echo "FAIL $size: Wi-Fi connected after Settings opened: $(grep wifistate "$llog" | tr '\n' ' ')"; fail=1; }
+    rm -f "$lconf"
     # Bluetooth: Settings > Network > Bluetooth (its page) > Bluetooth switched on (the script's up), Bluetooth devices: a search (a stand-in
     # bluetooth script: headphones, a pad, an 8BitDo that refuses), the headphones paired (and connected), forgotten,
     # the 8BitDo's refusal, the headphones paired again, then Bluetooth off (down); settings.conf keeps it off
