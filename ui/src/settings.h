@@ -157,6 +157,10 @@ namespace banana
 		void gameSystem(const std::string& id) { gSysId = id; }
 		int gameSlot() const { return gSlotPick; }	// G_LOADSLOT's slot
 		void gameClose();
+		// the emulators' own in-game menus (SuperDrastic's and BananaDS's Paused menu) in the menu's look: the theme's
+		// colours (as the game panel's, glass panes made solid), its fonts and its dots, written at a game's start
+		// to path (/run/banana/game-theme.conf), "key=RRGGBB" lines the overlays read; false: not written
+		bool writeGameTheme(const std::string& path);
 		bool gameUpdate(double nowMs);		// true: the panel changed (a log line, a reply, a badge, a flash ending)
 		// true once after something the player should see came up on the panel (an achievement unlocked): it wakes a
 		// dimmed bottom panel, as a touch does (gameplay buttons don't)

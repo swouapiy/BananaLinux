@@ -4,6 +4,7 @@
 // other GBA game with a definition: the game companion, gamecomp.h). Moved out of settings.cpp as it was.
 #include "settings.h"
 #include "settings_draw.h"
+#include "theme.h"
 #include "settings_curl.h"
 #include <linux/input.h>
 #include "recorder.h"
@@ -1675,5 +1676,61 @@ namespace banana
 			gcTabX[i] = cx; gcTabW[i] = cell;
 			cx += cell;
 		}
+	}
+
+	// (writeGameTheme) a colour as RRGGBB, and one colour over another
+	static std::string rgbHex(const rnds::Color& c)
+	{
+		auto b = [](float v) { int i = (int)std::lround(std::min(1.0f, std::max(0.0f, v)) * 255); return i; };
+		char t[8];
+		snprintf(t, sizeof t, "%02x%02x%02x", b(c.r), b(c.g), b(c.b));
+		return t;
+	}
+	static rnds::Color over(const rnds::Color& top, const rnds::Color& under, float a)
+	{
+		return rnds::Color(top.r * a + under.r * (1 - a), top.g * a + under.g * (1 - a), top.b * a + under.b * (1 - a));
+	}
+	static rnds::Color argb(uint32_t c) { return rnds::Color::hex(c & 0xffffff, ((c >> 24) & 255) / 255.0f); }
+
+	bool Settings::writeGameTheme(const std::string& path)
+	{
+		SPal p = pal(light);
+		const bool glass = glassLook.blur > 0;
+		// the game panel's surfaces: a glass theme's pane and edge over its background, made solid (the overlays don't
+		// blur); the others' boxes as the game panel draws them
+		const rnds::Color bg = p.screenBg;
+		const rnds::Color pane = argb(glassLook.pane);
+		const rnds::Color panel = glass ? over(pane, bg, std::max(pane.a, 0.55f)) : p.bubbleBody;
+		const rnds::Color border = glass ? over(p.ink, panel, 0.22f) : over(p.line, bg, 0.6f);	// (a glass edge is a highlight: white on light panes)
+		const rnds::Color dot = rnds::themeFiles.dither && !glass ? over(p.ditherA, bg, p.ditherA.a) : bg;
+		const rnds::Color line = over(p.muted, bg, 0.35f);
+		struct { const char* k; rnds::Color c; } cols[] = {
+			{ "bg", bg }, { "dot", dot }, { "panel", panel }, { "border", border }, { "ink", p.ink }, { "muted", p.muted },
+			{ "pick", p.pick }, { "accent", p.accent }, { "onpick", p.onPick }, { "onpicksub", p.onPickAccent },
+			{ "dark", p.screenFrame }, { "line", line }, { "pill", over(p.ink, panel, 0.08f) },
+			{ "body", over(p.ink, p.muted, 0.5f) }, { "dim", over(p.muted, bg, 0.55f) }, { "dimbg", over(panel, bg, 0.5f) },
+			{ "dimborder", over(border, bg, 0.5f) }, { "empty0", over(p.ink, panel, 0.03f) }, { "empty1", over(p.ink, panel, 0.07f) },
+			{ "nopic", over(p.ink, panel, 0.12f) }, { "barsel", p.onPick }, { "baroffsel", over(p.onPick, p.pick, 0.3f) },
+			// the top screen's card (SuperDrastic's Paused card): the theme's raised surface
+			{ "card", over(p.ink, panel, 0.06f) }, { "carddot", over(p.ink, panel, 0.12f) }, { "cardtext", p.muted },
+			{ "cardline", border },
+			// Quit's reds: a light theme's darker, to read on its light panels
+			{ "red", rnds::Color::hex(light ? 0xc0303f : 0xa3283a) }, { "redl", rnds::Color::hex(light ? 0xb3243a : 0xff8a96) },
+			{ "reddim", light ? over(rnds::Color::hex(0xc0303f), panel, 0.45f) : rnds::Color::hex(0x6b2a33) },
+		};
+		// its fonts: the ones setVariant loaded for the menu (Inter for Glass and Carts, a theme's own, else Pixelify Sans)
+		const bool clean = cleanFonts;
+		const std::string& ownR = rnds::themeFiles.fontRegular, &ownM = rnds::themeFiles.fontMedium;
+		const std::string fr = clean ? fontDir + "/Inter-Regular.ttf" : !ownR.empty() ? ownR : assets + "/fonts/PixelifySans-Regular.ttf";
+		const std::string fm = clean ? fontDir + "/Inter-Medium.ttf" : !ownM.empty() ? ownM : assets + "/fonts/PixelifySans-Medium.ttf";
+		const std::string tmp = path + ".new";
+		FILE* f = fopen(tmp.c_str(), "w");
+		if (!f) return false;
+		fprintf(f, "# the menu's look for the emulators' in-game menus (Settings::writeGameTheme), written at a game's start\n");
+		for (auto& c : cols) fprintf(f, "%s=%s\n", c.k, rgbHex(c.c).c_str());
+		fprintf(f, "dots=%d\nfont_regular=%s\nfont_medium=%s\n", rnds::themeFiles.dither && !glass ? 1 : 0, fr.c_str(), fm.c_str());
+		const bool ok = fclose(f) == 0 && rename(tmp.c_str(), path.c_str()) == 0;
+		if (!ok) unlink(tmp.c_str());
+		return ok;
 	}
 }

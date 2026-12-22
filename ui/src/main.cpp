@@ -1831,6 +1831,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		// ended <game>: the program started from the open shelf has ended (what the handheld's loop does then)
 		// gameclose: the game panel's game has ended (what runGame does with the panel then)
 		else if (op == "gameclose") { settings.gameClose(); logf("gameclose"); }
+		else if (op == "gametheme") { std::string p; cs >> p; logf("gametheme %s: %d", p.c_str(), settings.writeGameTheme(p) ? 1 : 0); }	// (the file a game's start writes)
 		else if (op == "ended") { int g = 0; cs >> g; backFromGame(lib, ui, g); logf("ended: view %d sys %d", (int)ui.view(), ui.systemIndex()); }
 		else if (op == "wait") { double ms = 0; cs >> ms; now += ms; }
 		// sleep <ms>: as wait, but the time really passes (a helper process working meanwhile: the update download)
@@ -4295,6 +4296,12 @@ int main(int argc, char** argv)
 		// it; the amplifiers' stop on the RG DS Plus is the kernel's background work, linux-patches 0032)
 		sound.release(false);
 		const double soundMs = nowMs() - letGo;
+		// the emulators' Paused menus (SuperDrastic, BananaDS) in the theme's look (Settings::writeGameTheme)
+		{
+			const char* gt = getenv("BANANA_GAME_THEME");	// (the overlays read the same variable: tests)
+			const std::string path = gt && *gt ? gt : "/run/banana/game-theme.conf";
+			if (!settingsView.writeGameTheme(path)) logf("game theme: %s can't be written", path.c_str());
+		}
 		boost.release();
 		forgetDecoded();
 		{
