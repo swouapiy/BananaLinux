@@ -142,6 +142,47 @@ int main()
 	expect(value(d, "nds_swap_ab"), "off", "new card: A/B off");
 	expect(value(d, "nds_swap_xy"), "off", "new card: X/Y off");
 
+	// a template key the schema doesn't know: once on the card, the card's value, however many starts (it was added
+	// again at every start: 20 ff_button lines on a handheld), and a card's old copies cleaned up
+	auto count = [&](const std::string& key)
+	{
+		std::ifstream f(d + "/settings.conf");
+		std::string ln;
+		int n = 0;
+		while (std::getline(f, ln)) if (ln.rfind(key + " =", 0) == 0) n++;
+		return std::to_string(n);
+	};
+	const std::string et = d + "/etc-settings.conf";
+	std::ofstream(et) << "# the image's template\ntheme = light\nzz_new = a\n";
+	setenv("BANANA_ETC_SETTINGS", et.c_str(), 1);
+	card(d, "theme = dark\nzz_new = b\n");
+	normalizeSettings(d);
+	normalizeSettings(d);
+	normalizeSettings(d);
+	expect(count("zz_new"), "1", "an unknown template key: one line after three starts");
+	expect(value(d, "zz_new"), "b", "an unknown template key: the card's value kept");
+	card(d, "theme = dark\nzz_new = b\nzz_new = b\nzz_new = c\n");
+	normalizeSettings(d);
+	expect(count("zz_new"), "1", "an unknown template key's copies: one left");
+	expect(value(d, "zz_new"), "c", "an unknown template key's copies: the last one's value");
+	card(d, "theme = dark\n");
+	normalizeSettings(d);
+	normalizeSettings(d);
+	expect(count("zz_new"), "1", "an unknown template key missing: added once");
+	expect(value(d, "zz_new"), "a", "an unknown template key missing: the template's value");
+	unsetenv("BANANA_ETC_SETTINGS");
+	unlink(et.c_str());
+
+	// Fast-forward button, Offline achievements and the GBA's Back button: the menu's choices survive a start
+	card(d, "ff_button = toggle\nra_offline = off\nra_btn_back.gba = menu\n");
+	normalizeSettings(d);
+	expect(value(d, "ff_button"), "toggle", "ff_button toggle kept");
+	expect(value(d, "ra_offline"), "off", "ra_offline off kept");
+	expect(value(d, "ra_btn_back.gba"), "menu", "the GBA's Back button: Menu kept (it went back to Companion)");
+	card(d, "ff_button = sideways\n");
+	normalizeSettings(d);
+	expect(value(d, "ff_button"), "hold", "ff_button nonsense: hold");
+
 	unlink((d + "/settings.conf").c_str());
 	rmdir(tmpl);
 	if (!fails) fprintf(stderr, "settings-test: all passed\n");

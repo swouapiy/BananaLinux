@@ -59,7 +59,9 @@ namespace banana
 		// Nintendo DS > Buttons: L2, R2, L3 and R3's job in both DS emulators (nds-buttons)
 		// Other systems > Per system configurations > a system: L2, R2, L3 and R3 in its RetroArch games (run-retroarch, bananad)
 		const char* const RA_BTN[] = { "game", "ff", "save", "load", "menu", "pause", "screenshot", "companion", "none", nullptr };
-		const char* const RA_BTN_BACK[] = { "companion", "none", nullptr };
+		// (menu: the game's menu, the Back row's first choice; it was missing, so a start set Menu back to Companion)
+		const char* const RA_BTN_BACK[] = { "menu", "companion", "none", nullptr };
+		const char* const FF_BUTTON[] = { "hold", "toggle", nullptr };
 		const char* const NDS_BTN[] = { "a", "b", "x", "y", "l", "r", "start", "select", "swap", "save", "load", "ff", "blow", "menu", "none", nullptr };
 		const char* const ASK[] = { "ask", "always", "never", nullptr };
 		const char* const SWITCHER_GAMES[] = { "5", "10", "15", nullptr };
@@ -94,6 +96,8 @@ namespace banana
 			{ "coll_ach", "off", ENUM, ON_OFF, 0, 0 },
 			{ "coll_tile", "off", ENUM, ON_OFF, 0, 0 },
 			{ "coll_place", "start", ENUM, COLL_PLACE, 0, 0 },
+			{ "ff_button", "hold", ENUM, FF_BUTTON, 0, 0 },
+			{ "ra_offline", "on", ENUM, ON_OFF, 0, 0 },
 			{ "bottom_idle_mode", "dim", ENUM, IDLE, 0, 0, true },
 			{ "bottom_idle_seconds", "30", INTEGER, nullptr, 0, 3600, true },
 			{ "bottom_dim_percent", "25", INTEGER, nullptr, 0, 100, true },
@@ -281,6 +285,13 @@ namespace banana
 			return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
 		}
 
+		// the image's template; BANANA_ETC_SETTINGS stands in for it in the host test (as in banana-scrape)
+		std::string templatePath()
+		{
+			const char* e = getenv("BANANA_ETC_SETTINGS");
+			return e && *e ? e : "/etc/banana/settings.conf";
+		}
+
 		std::string defaultFor(const std::string& key)
 		{
 			if (const KeyDef* k = find(key)) return k->def;
@@ -291,7 +302,7 @@ namespace banana
 		std::vector<std::pair<std::string, std::string>> templateKeys()
 		{
 			std::vector<std::pair<std::string, std::string>> out;
-			std::ifstream f("/etc/banana/settings.conf");
+			std::ifstream f(templatePath());
 			std::string ln, key, value;
 			while (std::getline(f, ln))
 				if (split(ln, key, value)) out.emplace_back(key, value);
@@ -326,7 +337,7 @@ namespace banana
 	std::string settingDefault(const std::string& key)
 	{
 		std::map<std::string, std::string> t;
-		readConf("/etc/banana/settings.conf", t);
+		readConf(templatePath(), t);
 		auto it = t.find(key);
 		return it == t.end() ? defaultFor(key) : it->second;
 	}
@@ -349,7 +360,7 @@ namespace banana
 		// compiled defaults, then the image's template (it may be newer than the menu), then the card's own values
 		std::map<std::string, std::string> r;
 		for (const auto& k : KEYS) r[k.key] = k.def;
-		readConf("/etc/banana/settings.conf", r);
+		readConf(templatePath(), r);
 		readConf(dataDir + "/settings.conf", r);
 		return r;
 	}
@@ -372,7 +383,7 @@ namespace banana
 		// schema's values written out plainly
 		if (access(path.c_str(), F_OK) != 0)
 		{
-			std::string text = readAll("/etc/banana/settings.conf");
+			std::string text = readAll(templatePath());
 			if (text.empty())
 				for (const auto& d : defs)
 					if (validKey(d.first, d.second)) text += d.first + " = " + d.second + "\n";
@@ -395,7 +406,9 @@ namespace banana
 			if (!ln.empty() && ln.back() == '\r') l.raw.pop_back();
 			if (split(ln, l.key, l.value))
 			{
-				l.known = knownKey(l.key);
+				// (a template key the schema lacks counts too: kept as the card has it, but once, or the end below
+				// added the template's line again at every start - 20 ff_button lines on a card)
+				l.known = knownKey(l.key) || defmap.count(l.key);
 				if (l.known) last[l.key] = (int)lines.size();
 			}
 			lines.push_back(l);
