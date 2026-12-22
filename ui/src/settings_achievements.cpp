@@ -111,7 +111,7 @@ namespace banana
 		{
 		case ach::Loader::LOADING: return lang::tr("Loading the list from RetroAchievements...");
 		case ach::Loader::IDENTIFYING: return lang::tr("Identifying the game: reading its file once. A big game takes a while.");
-		case ach::Loader::NO_ACCOUNT: return lang::tr("No RetroAchievements account on this handheld. Add one in Settings > System > First-time setup, at its RetroAchievements step.");
+		case ach::Loader::NO_ACCOUNT: return lang::tr("No RetroAchievements account on this handheld. Add one in Settings > System > RetroAchievements > Account.");
 		case ach::Loader::NO_CONNECTION: return lang::tr("No connection to RetroAchievements, and no list saved for this game yet. Check Wi-Fi and open the page again.");
 		case ach::Loader::NO_SYSTEM: return lang::tr("No achievements for this system.");
 		case ach::Loader::NO_GAME: return lang::tr("RetroAchievements has no achievements for this game, or doesn't know this version of it.");

@@ -934,17 +934,6 @@ namespace banana
 				"/data/retroarch/retroarch.cfg", "audio_fastforward_mute", { "Off", "On" }, { "true", "false" });
 			items.back().hints = { "Silent until fast-forward stops.", "The game's sound, played faster with it." };
 		}
-		add(O, "gamepad", "RetroAchievements", "How strict achievements are.",
-			"/data/retroarch/retroarch.cfg", "cheevos_hardcore_mode_enable", { "Softcore", "Hardcore" }, { "false", "true" });
-		items.back().hints = { "Save states, rewind and cheats still work.", "Those are locked, and unlocks count as hardcore on retroachievements.org." };
-		// offline achievements (ra_offline.h): RetroArch and BananaFront through banana-raproxy, which answers from the
-		// card with no connection and sends the unlocks once there is one (the menu sends what waits too, main.cpp)
-		add(O, "gamepad", "Offline achievements", "Achievements in games with no connection, sent once Wi-Fi is back.",
-			menu, "ra_offline", { "On", "Off" }, { "on", "off" });
-		items.back().hints = { "A game opened online once keeps its achievements and pop-ups offline. Unlocks are softcore and wait on the card, up to 7 days.",
-			"Achievements only with a connection." };
-		add(O, "gamepad", "Send waiting achievements", "Unlocks made offline, sent to retroachievements.org now.",
-			"", "ra_send", { "" }, { "" }, Item::ACTION);
 		add(O, "gamepad", "Quick resume", "What quitting a game does.", "/data/retroarch/retroarch.cfg", "savestate_auto_save", { "Off", "On" }, { "false", "true" });
 		items.back().hints = { "Quitting ends the game. Next time it starts from its title screen.", "Quitting keeps your place. Next time the game carries on from there (not in Hardcore)." };
 		add(O, "gamepad", "Frontend", "What runs the systems other than the DS, N64 and PlayStation.",
@@ -1201,10 +1190,26 @@ namespace banana
 		}
 		add(S, "gear", "Updates", "New versions of Banana: checking, installing, and going back.", "", "sys_updates", {}, {}, Item::PAGE);
 		add(D, "picture", "Scrape artworks", "Covers, logos and title screens: fetch them, for the systems you pick.", "", "sys_boxart", {}, {}, Item::PAGE);
-		// the account the first-time setup asks for, here too (#56: skipped there, logging in meant the whole setup again):
-		// A types its name, then its password, and the site says at once whether they work (startRaCheck)
-		add(S, "gear", "RetroAchievements account", "Your retroachievements.org account, for achievements in every emulator. Type its name, then its password: the login is checked at once.",
-			"", "ra_account", {}, {}, Item::PAGE);
+		// RetroAchievements, all on one page (System > RetroAchievements): the account, how strict, and offline
+		add(S, "gear", "RetroAchievements", "Your account, how strict achievements are, and achievements with no connection.", "", "sys_ra", {}, {}, Item::PAGE);
+		{
+			const char* RA = "RetroAchievements";
+			// the account the first-time setup asks for, here too (#56: skipped there, logging in meant the whole setup
+			// again): A types its name, then its password, and the site says at once whether they work (startRaCheck)
+			add(RA, "gear", "Account", "Your retroachievements.org account, for achievements in every emulator. Type its name, then its password: the login is checked at once.",
+				"", "ra_account", {}, {}, Item::PAGE);
+			add(RA, "gear", "Mode", "How strict achievements are, in RetroArch's games.",
+				"/data/retroarch/retroarch.cfg", "cheevos_hardcore_mode_enable", { "Softcore", "Hardcore" }, { "false", "true" });
+			items.back().hints = { "Save states, rewind and cheats still work.", "Those are locked, and unlocks count as hardcore on retroachievements.org." };
+			// offline achievements (ra_offline.h): RetroArch and BananaFront through banana-raproxy, which answers from
+			// the card with no connection and sends the unlocks once there is one (the menu sends what waits too, main.cpp)
+			add(RA, "gear", "Offline achievements", "Achievements in games with no connection, sent once Wi-Fi is back.",
+				menu, "ra_offline", { "On", "Off" }, { "on", "off" });
+			items.back().hints = { "A game opened online once keeps its achievements and pop-ups offline. Unlocks are softcore and wait on the card, up to 7 days.",
+				"Achievements only with a connection." };
+			add(RA, "gear", "Send waiting achievements", "Unlocks made offline, sent to retroachievements.org now.",
+				"", "ra_send", { "" }, { "" }, Item::ACTION);
+		}
 		// the Updates page (System > Updates)
 		{
 			const char* UP = "Updates";
@@ -1500,7 +1505,7 @@ namespace banana
 			// (what runs the games first, as in Other systems)
 			{ "Nintendo DS", { "Emulator", "Buttons", "Quick resume", "DS language", "DS name", "Emulator configurations" } },
 			{ "Emulator configurations", { "SuperDrastic", "BananaDS" } },
-			{ "Other systems", { "Frontend", "Game screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward", "RetroAchievements", "Offline achievements", "Send waiting achievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
+			{ "Other systems", { "Frontend", "Game screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
 			// (the menu's own look first, then the screens and the sound)
 			{ "Look & sound", { "Theme", "Theme options", "Home row", "Scrape artworks", "Screens", "Sound", "Clock", "Date", "Battery", "Boot animation" } },
 			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Infinite scroll", "Collections" } },
@@ -1512,10 +1517,11 @@ namespace banana
 			// (the idle chain in the order it happens, then the lid, the lights, the battery; Waking up last, rarely changed)
 			{ "Sleep & power", { "Dim when idle", "Sleep when idle", "Power-off after sleep", "When you close the lid", "LED brightness", "LED while asleep", "Battery", "Waking up" } },
 			{ "Battery", { "Charge", "Time left", "Power used", "Voltage", "Capacity", "Charge cycles" } },
-			{ "System", { "Language", "Time zone", "Updates", "Second SD card", "Parental controls", "RetroAchievements account", "Apps in play time", "Hotkeys", "Game switcher", "First-time setup", "Reset options", "About", "Credits", "Developer options" } },
+			{ "System", { "Language", "Time zone", "Updates", "Second SD card", "Parental controls", "RetroAchievements", "Apps in play time", "Hotkeys", "Game switcher", "First-time setup", "Reset options", "About", "Credits", "Developer options" } },
 			{ "Game switcher", { "Game switcher", "Games in the switcher" } },
 			{ "SuperDrastic", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Threaded 3D", "Microphone", "Low latency (experimental)", "Hotkeys", "Reset buttons", "Reset DraStic" } },
 			{ "BananaDS", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Timing", "DS CPU speed", "Microphone", "Mic sensitivity", "Edge marking", "Fog", "Low latency (experimental)", "Hotkeys", "Reset BananaDS" } },
+			{ "RetroAchievements", { "Account", "Mode", "Offline achievements", "Send waiting achievements" } },
 			{ "Fast-forward", { "Fast-forward button", "Fast-forward speed", "Fast-forward sound" } },
 			{ "Picture & sound", { "Shader", "Screen border", "Picture size", "Integer scaling", "VSync", "Audio latency", "Game Boy colours", "GBC colour correction" } },
 		};
@@ -2054,6 +2060,7 @@ namespace banana
 				{ "net_bt", "Bluetooth", "bluetooth" },
 				{ "net_share", "File sharing", "share" },
 				{ "sys_updates", "Updates" },
+				{ "sys_ra", "RetroAchievements" },
 				{ "sys_switcher", "Game switcher", "game_switcher" },
 				{ "sys_boxart", "Scrape artworks" },
 				{ "art_systems", "Artwork systems" },
