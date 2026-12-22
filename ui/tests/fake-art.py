@@ -6,6 +6,8 @@
 #   /gh_api/...                              GitHub's tree API for the collection (#371): the GBA's folder trees,
 #                                            "Yellow Planet (USA).png" the box one; /gh_raw/... that picture
 #   /gh_api_dead/                            a tree API that answers for a repository but has no trees
+#   /gh_api_limited/                         as /gh_api/, but the logos' folder refused as GitHub does once the 60
+#                                            requests an hour are used up (403, a message); /gh_api_limit_all/ all of it
 #   /meta/...                                404 (no genre or year from libretro)
 #   /twilight/v2/art.png                     a green PNG for "Yellow Planet*", else 404 (TwilightBoxart's answers)
 #   POST /twitch/token                       client_id=good-id&client_secret=good-secret: a token, else 400
@@ -45,6 +47,13 @@ class H(http.server.BaseHTTPRequestHandler):
         path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
         log('GET ' + path)
+        RATE = b'{"message":"API rate limit exceeded for 127.0.0.1.","documentation_url":"https://docs.github.com"}'
+        if path.startswith('/gh_api_limit_all/'):
+            return self.send(403, RATE, 'application/json')
+        if path.startswith('/gh_api_limited/'):
+            if path.endswith('/logo-tree'):
+                return self.send(403, RATE, 'application/json')
+            path = '/gh_api/' + path[len('/gh_api_limited/'):]
         if path == '/libretro/':
             return self.send(200, b'<html>index</html>', 'text/html')
         if path.startswith('/libretro/') and path.endswith('/Named_Boxarts/'):
@@ -58,7 +67,12 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(200, b'{}', 'application/json')
         if path == '/gh_api/Nintendo_-_Game_Boy_Advance/git/trees/master':
             return self.send(200, b'{"tree":[{"path":"Named_Boxarts","type":"tree","sha":"box-tree"},'
-                                  b'{"path":"Named_Titles","type":"tree","sha":"title-tree"}]}', 'application/json')
+                                  b'{"path":"Named_Titles","type":"tree","sha":"title-tree"},'
+                                  b'{"path":"Named_Logos","type":"tree","sha":"logo-tree"}]}', 'application/json')
+        if path == '/gh_api/Nintendo_-_Game_Boy_Advance/git/trees/logo-tree':
+            return self.send(200, b'{"tree":[{"path":"Yellow Planet (USA).png","type":"blob"}]}', 'application/json')
+        if path == '/gh_raw/Nintendo_-_Game_Boy_Advance/master/Named_Logos/Yellow Planet (USA).png':
+            return self.send(200, BLUE, 'image/png')
         if path == '/gh_api/Nintendo_-_Game_Boy_Advance/git/trees/box-tree':
             return self.send(200, b'{"tree":[{"path":"Yellow Planet (USA).png","type":"blob"}]}', 'application/json')
         if path == '/gh_api/Nintendo_-_Game_Boy_Advance/git/trees/title-tree':

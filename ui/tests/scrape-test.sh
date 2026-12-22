@@ -125,5 +125,27 @@ GH_API="$U/nothing" ghrun --force
 r=$(GH_API="$U/nothing" ghrun --search gba "Yellow")
 [ "$r" = "ERROR no connection" ] || bad "6: a search with no connection said \"$r\""
 
+# the games' logos (media/marquee): GitHub's limit for a device with no account used up as the logos' folder is asked
+# for is no "collection without logos" kept for the week (the Game Boy Color had no marquees for that week): the next
+# scrape asks again and gets them
+LI="$OUT/data/cache/libretro-Nintendo_-_Game_Boy_Advance-Named_Logos.idx"
+MQ="$M/marquee/Yellow Planet (USA).png"
+rm -rf "$M" "$OUT/data/cache"
+GH_API="$U/gh_api_limited" ghrun --force
+[ -e "$MQ" ] && bad "7: a logo though its folder was refused"
+[ -e "$LI" ] && bad "7: a refused logos' folder kept as an empty list: $(wc -l < "$LI") names"
+[ "$(colour "$M/box/$YP")" = r ] || bad "7: the cover not fetched beside the refused logos"
+ghrun --force
+[ "$(colour "$MQ")" = b ] || bad "7: the next scrape didn't get the logo: $(colour "$MQ")"
+[ "$(cat "$LI" 2>/dev/null)" = "Yellow Planet (USA)" ] || bad "7: the logos' list not kept once read"
+# the whole API refusing (a message for the root too): nothing kept as "no logos" either
+rm -rf "$M" "$OUT/data/cache"
+GH_API="$U/gh_api_limit_all" ghrun --force
+[ -e "$LI" ] && bad "7: a refused root kept as an empty logos' list"
+# the site answering for the covers but with no logos: the repository's logos all the same
+rm -rf "$M" "$OUT/data/cache"
+BANANA_SCRAPE_LIBRETRO_GH="$U/gh_raw" BANANA_SCRAPE_LIBRETRO_GH_API="$U/gh_api" run --force
+[ "$(colour "$MQ")" = b ] || bad "7: with the site up, no logo from the repository: $(colour "$MQ")"
+
 [ $fail = 0 ] && echo "scrape-test: all passed" >&2
 exit $fail
