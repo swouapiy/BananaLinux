@@ -135,6 +135,30 @@ namespace
 		return ok && status == 200 ? body : "";
 	}
 	std::string get(const std::string& url, const std::vector<std::string>& headers = {}) { return request(url, headers, nullptr, nullptr); }
+	// a picture: PNG or JPEG data, else "". libretro's collections keep a picture shared by two names (another region's
+	// release, a revision) as a symbolic link, and GitHub's raw files serve a link as its target's name in plain text
+	// ("Grand Theft Auto (Europe) (En,Fr,De,Es,It) (GB Compatible).png", 62 bytes): that taken for the picture, the
+	// logo was "fetched", never saved, and LaunchBox's never asked (27 of 54 Game Boy Color games without a marquee).
+	// The link is followed once, in the same folder
+	std::string esc(const std::string& s);
+	bool isPicture(const std::string& d)
+	{
+		return (d.size() > 8 && !d.compare(0, 8, "\x89PNG\r\n\x1a\n")) || (d.size() > 3 && !d.compare(0, 3, "\xff\xd8\xff"));
+	}
+	std::string getPicture(const std::string& url)
+	{
+		if (url.empty()) return "";
+		std::string d = get(url);
+		if (isPicture(d)) return d;
+		// (a link: one line, a file name; ../ to another folder too, as git keeps it)
+		if (d.empty() || d.size() > 400 || d.find('\n') != std::string::npos || d.find('\0') != std::string::npos) return "";
+		size_t slash = url.rfind('/');
+		if (slash == std::string::npos) return "";
+		std::string dir = url.substr(0, slash), target = d;
+		while (!target.compare(0, 3, "../")) { target.erase(0, 3); size_t up = dir.rfind('/'); if (up == std::string::npos) return ""; dir.erase(up); }
+		d = get(dir + "/" + esc(target));
+		return isPicture(d) ? d : "";
+	}
 	std::string esc(const std::string& s)
 	{
 		void* h = cu.init();
@@ -868,8 +892,8 @@ int main(int argc, char** argv)
 		std::string stem = file.substr(0, file.rfind('.'));
 		// the site's picture, else the collection's repository (the name picked is one of its own)
 		std::string base = LIBRETRO_URL + "/" + esc(libretro) + "/";
-		std::string box = get(base + "Named_Boxarts/" + esc(name) + ".png");
-		if (box.empty()) box = get(ghBase + "Named_Boxarts/" + esc(name) + ".png");
+		std::string box = getPicture(base + "Named_Boxarts/" + esc(name) + ".png");
+		if (box.empty()) box = getPicture(ghBase + "Named_Boxarts/" + esc(name) + ".png");
 		if (box.empty()) { printf("ERROR no cover by that name\n"); return 1; }
 		mkdir((dir + "/media").c_str(), 0755);
 		mkdir((dir + "/media/box").c_str(), 0755);
@@ -877,17 +901,17 @@ int main(int argc, char** argv)
 		unlink((dir + "/media/box/" + stem + ".png").c_str());	// (an older PNG would win over it)
 		// (and libretro's own copy, for a screen given libretro's cover: the name picked is libretro's)
 		if (access((dir + "/media/box-libretro").c_str(), F_OK) == 0) savePicture(box, dir + "/media/box-libretro/" + stem + ".jpg", 512);
-		std::string title = get(base + "Named_Titles/" + esc(name) + ".png");
-		if (title.empty()) title = get(ghBase + "Named_Titles/" + esc(name) + ".png");
+		std::string title = getPicture(base + "Named_Titles/" + esc(name) + ".png");
+		if (title.empty()) title = getPicture(ghBase + "Named_Titles/" + esc(name) + ".png");
 		if (!title.empty())
 		{
 			mkdir((dir + "/media/label").c_str(), 0755);
 			if (savePicture(title, dir + "/media/label/" + stem + ".jpg", 320)) unlink((dir + "/media/label/" + stem + ".png").c_str());
 		}
-		std::string logo = std::string(argv[2]) == "nds" ? std::string() : get(base + "Named_Logos/" + esc(name) + ".png");
-		if (logo.empty() && std::string(argv[2]) != "nds") logo = get(ghBase + "Named_Logos/" + esc(name) + ".png");
+		std::string logo = std::string(argv[2]) == "nds" ? std::string() : getPicture(base + "Named_Logos/" + esc(name) + ".png");
+		if (logo.empty() && std::string(argv[2]) != "nds") logo = getPicture(ghBase + "Named_Logos/" + esc(name) + ".png");
 		if (logo.empty())	// (none in libretro's: LaunchBox's)
-			if (std::string u = launchboxLogo(launchboxLogos(argv[2]), name); !u.empty()) logo = get(u);
+			if (std::string u = launchboxLogo(launchboxLogos(argv[2]), name); !u.empty()) logo = getPicture(u);
 		if (!logo.empty())
 		{
 			mkdir((dir + "/media/marquee").c_str(), 0755);
@@ -1088,7 +1112,7 @@ int main(int argc, char** argv)
 				}
 				return j.ig.cover.empty() ? "" : get(j.ig.cover);
 			};
-			auto ask = [&](const std::string& src) { return src == "libretro" ? (j.box.empty() ? "" : get(j.box)) : src == "twilight" ? askTwilight() : askIgdb(); };
+			auto ask = [&](const std::string& src) { return src == "libretro" ? getPicture(j.box) : src == "twilight" ? askTwilight() : askIgdb(); };
 			// the scrape's own pick (media/box): Box art from's order
 			std::vector<std::string> order = source == "twilight" ? std::vector<std::string>{ "twilight", "libretro" }
 				: source == "both" ? std::vector<std::string>{ "libretro", "twilight" }
@@ -1120,7 +1144,7 @@ int main(int argc, char** argv)
 			{
 				mkdir((j.dir + "/media").c_str(), 0755);
 				mkdir((j.dir + "/media/label").c_str(), 0755);
-				std::string d = get(j.title);
+				std::string d = getPicture(j.title);
 				if (!d.empty()) savePicture(d, labelPath, 320);
 			}
 			std::string logoPath = j.dir + "/media/marquee/" + j.stem + ".png";
@@ -1129,8 +1153,8 @@ int main(int argc, char** argv)
 			{
 				mkdir((j.dir + "/media").c_str(), 0755);
 				mkdir((j.dir + "/media/marquee").c_str(), 0755);
-				std::string d = get(j.logo);
-				if (d.empty() && !j.logo2.empty()) d = get(j.logo2);	// (the first collection's file missing: the other's)
+				std::string d = getPicture(j.logo);
+				if (d.empty()) d = getPicture(j.logo2);	// (the first collection's file missing, or no picture: the other's)
 				if (!d.empty()) savePicture(d, logoPath, 320, true);
 			}
 			if (got) found++;
