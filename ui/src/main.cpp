@@ -3418,7 +3418,7 @@ int main(int argc, char** argv)
 	FrameStats fstat;
 	ClockBoost boost;
 	sound.enabled = settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;
-	sound.music(menuMusicFiles(settings["menu_music"]));	// (Settings > Look & sound > Sound > Menu music, music.h)
+	sound.music(menuMusicFiles(settings["menu_music"])); sound.musicGain = menuMusicGain(settings["menu_music_volume"]);	// (Settings > Look & sound > Sound > Menu music, music.h)
 	// (a library's cue is a launch animation's: its sound the last before the game, so the device closes once it has played)
 	lib.onCue = [&sound](const std::string& n) { sound.play(n, true); };
 
@@ -3687,7 +3687,7 @@ int main(int argc, char** argv)
 			rnds::endlessHome = settings["home_endless"] != "off";
 			lib.batteryShown = settings["battery"] == "percent" ? "text" : "icon";
 			sound.enabled = settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;
-			sound.music(menuMusicFiles(settings["menu_music"]));
+			sound.music(menuMusicFiles(settings["menu_music"])); sound.musicGain = menuMusicGain(settings["menu_music_volume"]);
 			bottomReload();	// the idle dim's timeout or level may have changed
 			ui->dataChanged();
 			sound.play("select");

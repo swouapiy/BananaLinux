@@ -916,3 +916,7 @@ ux_check kbphone 'keyboard: "wQqQW|" caps touch buzz=5'
 ux_check kbphone 'keyboard: "wQqQWq|" touch buzz=6'
 ux_check kbphone 'keyboard: "wQqQWq|" buzz=6'
 ux_check kbphone 'keyboard: "wQqQWqw|" buzz=6'
+# Look & sound > Sound > Music volume: how loud the menu music is (50% at first, as before the setting); Right saves 60
+ux_run musicvol "home nds; press start; row Sound menu_music_volume; press right" BANANA_MUSIC_DIR="$HERE/../system/rootfs/usr/share/banana/music"
+grep -q '^menu_music_volume = 60$' "$UXFX/data/settings.conf" || { echo "FAIL $size: Music volume: Right from 50% didn't save 60: $(grep menu_music_volume "$UXFX/data/settings.conf")"; fail=1; }
+sed -i '/^menu_music_volume = /d' "$UXFX/data/settings.conf"

@@ -3,6 +3,7 @@
 // (/usr/share/banana/music, BANANA_MUSIC_DIR in tests), its songs.tsv naming them, a line a song:
 // "<file>\t<title>\t<artist>". A file songs.tsv doesn't name isn't offered.
 // settings.conf menu_music: off, shuffle (every song, a random one after each) or one song's file (it loops).
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <string>
@@ -39,6 +40,13 @@ namespace banana
 		return out;
 	}
 
+	// the music's gain under the menu's sounds for menu_music_volume (10..100, in %; 50 as before the setting)
+	inline float menuMusicGain(const std::string& v)
+	{
+		int p = atoi(v.c_str());
+		if (p <= 0) p = 50;
+		return std::min(100, std::max(10, p)) / 100.0f;
+	}
 	// the files the Sound plays for menu_music's value (none: off)
 	inline std::vector<std::string> menuMusicFiles(const std::string& value, const std::string& dir = menuMusicDir())
 	{
