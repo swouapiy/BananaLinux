@@ -5,7 +5,7 @@
 // DATs). Written
 // where the menu's library looks (library.cpp): <system folder>/media/box/<rom name>.jpg (the cover),
 // media/label/<rom name>.jpg (the title screen, the cartridge label's art), media/marquee/<rom name>.png (the game's
-// logo, from Named_Logos, for the layout themes' "marquee"; not for DS games, which have their own icon), and the genre and year as a game entry in
+// logo, from Named_Logos, else LaunchBox's, for the layout themes' "marquee"; not for DS games, which have their own icon), and the genre and year as a game entry in
 // the folder's gamelist.xml (added to one that is there; entries already in it are left alone).
 //   banana-scrape [--force]     --force fetches again what is already there
 // Progress in /run/banana/scrape.status, one line: "running <done> <total> <system name>|<game>", then
@@ -25,7 +25,8 @@
 // and year for the games libretro's DATs have none for. A game it doesn't know isn't asked about again
 // (banana/cache/igdb-miss.txt) unless --force.
 // For the PC test (tests/scrape-test.sh): BANANA_DATA (/data/banana), BANANA_RUN (/run/banana) and the servers'
-// addresses BANANA_SCRAPE_LIBRETRO, _LIBRETRO_GH, _LIBRETRO_GH_API, _META, _IGDB, _IGDB_IMG and _TWITCH.
+// addresses BANANA_SCRAPE_LIBRETRO, _LIBRETRO_GH, _LIBRETRO_GH_API, _META, _IGDB, _IGDB_IMG, _TWITCH and _LAUNCHBOX
+// (BANANA_LAUNCHBOX: the list of LaunchBox's logos).
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
@@ -72,6 +73,7 @@ namespace
 	const std::string IGDB_URL = envOr("BANANA_SCRAPE_IGDB", "https://api.igdb.com/v4");
 	const std::string IGDB_IMG = envOr("BANANA_SCRAPE_IGDB_IMG", "https://images.igdb.com/igdb/image/upload");
 	const std::string TWITCH_URL = envOr("BANANA_SCRAPE_TWITCH", "https://id.twitch.tv/oauth2/token");
+	const std::string LAUNCHBOX_IMG = envOr("BANANA_SCRAPE_LAUNCHBOX", "https://images.launchbox-app.com");
 	// ---- libcurl, dlopen()ed as banana-ui does it ------------------------------------------------------------------
 	struct Curl
 	{
@@ -431,11 +433,28 @@ namespace
 		}
 		return out;
 	}
-	// the logos libretro's thumbnails have none of (PSP, arcade): LaunchBox's games database's, by the list of its
-	// names and logo files the image carries (tools/launchbox-logos.py makes it), one logo fetched a game
+	// the logos libretro's thumbnails lack (all of PSP's and arcade's; for the other systems, a game in two to one in
+	// five: libretro has 2,685 NES logos for 12,292 covers): LaunchBox's games database's, by the list of its names and
+	// logo files the image carries (tools/launchbox-logos.py makes it), one logo fetched a game
 	const std::map<std::string, std::vector<std::string>> LAUNCHBOX = {
 		{ "psp", { "Sony PSP", "Sony PSP Minis" } }, { "arcade", { "Arcade" } }, { "cps1", { "Arcade" } },
-		{ "cps2", { "Arcade" } }, { "cps3", { "Arcade" } }, { "neogeo", { "SNK Neo Geo MVS", "SNK Neo Geo AES", "Arcade" } } };
+		{ "cps2", { "Arcade" } }, { "cps3", { "Arcade" } }, { "neogeo", { "SNK Neo Geo MVS", "SNK Neo Geo AES", "Arcade" } },
+		{ "gba", { "Nintendo Game Boy Advance" } }, { "gbc", { "Nintendo Game Boy Color", "Nintendo Game Boy" } },
+		{ "gb", { "Nintendo Game Boy", "Nintendo Game Boy Color" } }, { "nes", { "Nintendo Entertainment System" } },
+		{ "fds", { "Nintendo Famicom Disk System", "Nintendo Entertainment System" } },
+		{ "snes", { "Super Nintendo Entertainment System" } }, { "n64", { "Nintendo 64" } }, { "3ds", { "Nintendo 3DS" } },
+		{ "virtualboy", { "Nintendo Virtual Boy" } }, { "pokemini", { "Nintendo Pokemon Mini" } },
+		{ "megadrive", { "Sega Genesis" } }, { "mastersystem", { "Sega Master System" } }, { "gamegear", { "Sega Game Gear" } },
+		{ "sg-1000", { "Sega SG-1000" } }, { "megacd", { "Sega CD" } }, { "sega32x", { "Sega 32X" } },
+		{ "saturn", { "Sega Saturn" } }, { "dreamcast", { "Sega Dreamcast" } }, { "psx", { "Sony Playstation" } },
+		{ "ngp", { "SNK Neo Geo Pocket", "SNK Neo Geo Pocket Color" } }, { "ngpc", { "SNK Neo Geo Pocket Color", "SNK Neo Geo Pocket" } },
+		{ "wonderswan", { "WonderSwan", "WonderSwan Color" } }, { "wonderswancolor", { "WonderSwan Color", "WonderSwan" } },
+		{ "pcengine", { "NEC TurboGrafx-16" } }, { "pcenginecd", { "NEC TurboGrafx-CD" } }, { "atarilynx", { "Atari Lynx" } },
+		{ "atari2600", { "Atari 2600" } }, { "atari5200", { "Atari 5200" } }, { "atari7800", { "Atari 7800" } },
+		{ "atari800", { "Atari 800", "Atari XEGS" } }, { "colecovision", { "ColecoVision" } },
+		{ "intellivision", { "Mattel Intellivision" } }, { "vectrex", { "GCE Vectrex" } }, { "odyssey2", { "Magnavox Odyssey 2" } },
+		{ "c64", { "Commodore 64" } }, { "zxspectrum", { "Sinclair ZX Spectrum" } }, { "amstradcpc", { "Amstrad CPC", "Amstrad GX4000" } },
+		{ "dos", { "MS-DOS" } }, { "arduboy", { "Arduboy" } } };
 	struct Logos { std::map<std::string, std::string> byNorm, byWords; };	// norm() / words() of a name -> its file
 	Logos launchboxLogos(const std::string& sysId)
 	{
@@ -443,26 +462,29 @@ namespace
 		auto p = LAUNCHBOX.find(sysId);
 		if (p == LAUNCHBOX.end()) return x;
 		std::ifstream f(getenv("BANANA_LAUNCHBOX") ? getenv("BANANA_LAUNCHBOX") : "/usr/share/banana/launchbox-logos.tsv");
-		// (the platforms in their order: a Neo Geo game's own logo before the arcade's)
+		// (the platforms in their order: a Neo Geo game's own logo before the arcade's; only this system's rows kept, the
+		// list has every system's, 79,000 lines)
 		std::map<std::string, std::vector<std::pair<std::string, std::string>>> rows;
 		for (std::string ln; std::getline(f, ln);)
 		{
 			size_t a = ln.find('\t'), b = a == std::string::npos ? a : ln.find('\t', a + 1);
 			if (b == std::string::npos) continue;
-			rows[ln.substr(0, a)].push_back({ ln.substr(a + 1, b - a - 1), ln.substr(b + 1) });
+			std::string plat = ln.substr(0, a);
+			if (std::find(p->second.begin(), p->second.end(), plat) == p->second.end()) continue;
+			rows[plat].push_back({ ln.substr(a + 1, b - a - 1), ln.substr(b + 1) });
 		}
 		for (auto& plat : p->second)
 			for (auto& [name, file] : rows[plat]) { x.byNorm.emplace(norm(name), file); x.byWords.emplace(words(name), file); }
 		return x;
 	}
-	// a game's logo there: the same name, the same words in another order, else one name the start of the other (at
-	// least 8 letters, the closest in length); its URL, or ""
-	std::string launchboxLogo(const Logos& x, const std::string& name)
+	// a game's logo there: the same name, the same words in another order, else (prefix) one name the start of the
+	// other (at least 8 letters, the closest in length); its URL, or ""
+	std::string launchboxLogo(const Logos& x, const std::string& name, bool prefix = true)
 	{
 		std::string k = norm(name), file;
 		if (auto a = x.byNorm.find(k); a != x.byNorm.end()) file = a->second;
 		else if (auto w = x.byWords.find(words(name)); w != x.byWords.end()) file = w->second;
-		else if (k.size() >= 8)
+		else if (prefix && k.size() >= 8)
 		{
 			size_t bestD = 1000;
 			for (auto it = x.byNorm.lower_bound(k.substr(0, 8)); it != x.byNorm.end() && it->first.compare(0, 8, k, 0, 8) == 0; ++it)
@@ -474,7 +496,7 @@ namespace
 				if (d < bestD) { bestD = d; file = it->second; }
 			}
 		}
-		return file.empty() ? "" : "https://images.launchbox-app.com/" + esc(file);
+		return file.empty() ? "" : LAUNCHBOX_IMG + "/" + esc(file);
 	}
 	// a name as the collection's files write it (libretro's thumbnails put _ for &*/:`<>?\\|)
 	std::string thumbName(std::string s)
@@ -864,7 +886,7 @@ int main(int argc, char** argv)
 		}
 		std::string logo = std::string(argv[2]) == "nds" ? std::string() : get(base + "Named_Logos/" + esc(name) + ".png");
 		if (logo.empty() && std::string(argv[2]) != "nds") logo = get(ghBase + "Named_Logos/" + esc(name) + ".png");
-		if (logo.empty())	// (PSP, arcade: LaunchBox's)
+		if (logo.empty())	// (none in libretro's: LaunchBox's)
 			if (std::string u = launchboxLogo(launchboxLogos(argv[2]), name); !u.empty()) logo = get(u);
 		if (!logo.empty())
 		{
@@ -900,7 +922,7 @@ int main(int argc, char** argv)
 		for (std::string ln; std::getline(f, ln);) { size_t t = ln.find('\t'); if (t != std::string::npos) matches[ln.substr(0, t)] = ln.substr(t + 1); }
 	}
 
-	struct Job { System sys; std::string dir, rel, stem, matchName, box, title, logo, name, year; std::set<std::string> want; bool igAsked = false; IgdbGame ig; };	// (name, year: an arcade set's)
+	struct Job { System sys; std::string dir, rel, stem, matchName, box, title, logo, logo2, name, year; std::set<std::string> want; bool igAsked = false; IgdbGame ig; };	// (name, year: an arcade set's)
 	std::vector<Job> jobs;
 	// the games' details, per system: norm name -> value (the field's own metadat folder; a system it has none for: none)
 	static const std::vector<std::pair<const char*, const char*>> DETAILS = { { "genre", "genre" }, { "releaseyear", "releaseyear" },
@@ -946,7 +968,8 @@ int main(int argc, char** argv)
 		std::string base = li.picBase, logoBase = li.logoBase.empty() ? li.picBase : li.logoBase;
 		std::vector<std::string> boxes = li.boxes, titles = li.titles, logos = li.logos;
 		if (!li.ok) indexFailed = true;
-		Logos lb = logos.empty() ? launchboxLogos(sys.id) : Logos();	// (PSP, arcade: none there)
+		// (LaunchBox's for every game libretro has no logo of; a DS game shows its own icon)
+		Logos lb = sys.id == "nds" ? Logos() : launchboxLogos(sys.id);
 		std::map<std::string, std::vector<std::string>> byBox, byTitle, byBoxW, byTitleW, byLogo, byLogoW;
 		for (auto& n : boxes) { byBox[norm(n)].push_back(n); byBoxW[words(n)].push_back(n); }
 		for (auto& n : titles) { byTitle[norm(n)].push_back(n); byTitleW[words(n)].push_back(n); }
@@ -985,8 +1008,9 @@ int main(int argc, char** argv)
 			{
 				j.box = base + "Named_Boxarts/" + esc(mi->second) + ".png";
 				j.title = base + "Named_Titles/" + esc(mi->second) + ".png";
-				if (!logos.empty()) j.logo = logoBase + "Named_Logos/" + esc(mi->second) + ".png";
-				else if (!lb.byNorm.empty()) j.logo = launchboxLogo(lb, mi->second);
+				// (the name picked is a cover's: libretro's logo when it has one by that name, else LaunchBox's)
+				if (byLogo.count(norm(mi->second))) j.logo = logoBase + "Named_Logos/" + esc(best(byLogo[norm(mi->second)], mi->second)) + ".png";
+				j.logo2 = launchboxLogo(lb, mi->second);
 				jobs.push_back(j);
 				continue;
 			}
@@ -997,13 +1021,13 @@ int main(int argc, char** argv)
 			// the same name; the same words in another order; then, as a last try, one name the start of the other
 			// ("Aero the Acro-Bat" and "Aero the Acro-Bat - Rascal Rival Revenge", "Rayman 3 - Hoodlum Havoc" and
 			// "Rayman 3"), at least 8 letters, the closest in length
-			auto find = [&](std::map<std::string, std::vector<std::string>>& by, std::map<std::string, std::vector<std::string>>& byW) -> const std::vector<std::string>*
+			auto find = [&](std::map<std::string, std::vector<std::string>>& by, std::map<std::string, std::vector<std::string>>& byW, bool prefix = true) -> const std::vector<std::string>*
 			{
 				auto a = by.find(k);
 				if (a != by.end()) return &a->second;
 				auto w = byW.find(kw);
 				if (w != byW.end()) return &w->second;
-				if (k.size() < 8) return nullptr;
+				if (!prefix || k.size() < 8) return nullptr;
 				const std::vector<std::string>* bestV = nullptr;
 				size_t bestD = 1000;
 				for (auto it = by.lower_bound(k.substr(0, 8)); it != by.end() && it->first.compare(0, 8, k, 0, 8) == 0; ++it)
@@ -1018,8 +1042,13 @@ int main(int argc, char** argv)
 			};
 			if (auto v = find(byBox, byBoxW)) j.box = base + "Named_Boxarts/" + esc(best(*v, key)) + ".png";
 			if (auto v = find(byTitle, byTitleW)) j.title = base + "Named_Titles/" + esc(best(*v, key)) + ".png";
-			if (auto v = find(byLogo, byLogoW)) j.logo = logoBase + "Named_Logos/" + esc(best(*v, key)) + ".png";
-			else if (!lb.byNorm.empty()) j.logo = launchboxLogo(lb, key);
+			// the logo: the same name in libretro's, else in LaunchBox's, and only then a name that starts the same (libretro's
+			// has a game's logo in two to one in five, so its closest start was often another game's: Super Mario Bros.
+			// given Super Mario Bros. 3's logo). The other collection's is the second try, when the first's file is missing
+			if (auto v = find(byLogo, byLogoW, false)) { j.logo = logoBase + "Named_Logos/" + esc(best(*v, key)) + ".png"; j.logo2 = launchboxLogo(lb, key); }
+			else if (std::string u = launchboxLogo(lb, key, false); !u.empty()) j.logo = u;
+			else if (auto v = find(byLogo, byLogoW)) { j.logo = logoBase + "Named_Logos/" + esc(best(*v, key)) + ".png"; j.logo2 = launchboxLogo(lb, key); }
+			else j.logo = launchboxLogo(lb, key);
 			jobs.push_back(j);
 		}
 		total += count;
@@ -1095,11 +1124,13 @@ int main(int argc, char** argv)
 				if (!d.empty()) savePicture(d, labelPath, 320);
 			}
 			std::string logoPath = j.dir + "/media/marquee/" + j.stem + ".png";
+			if (j.logo.empty()) std::swap(j.logo, j.logo2);
 			if (!j.logo.empty() && (force || access(logoPath.c_str(), F_OK) != 0))
 			{
 				mkdir((j.dir + "/media").c_str(), 0755);
 				mkdir((j.dir + "/media/marquee").c_str(), 0755);
 				std::string d = get(j.logo);
+				if (d.empty() && !j.logo2.empty()) d = get(j.logo2);	// (the first collection's file missing: the other's)
 				if (!d.empty()) savePicture(d, logoPath, 320, true);
 			}
 			if (got) found++;
