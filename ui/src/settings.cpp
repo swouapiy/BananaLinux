@@ -2719,6 +2719,14 @@ namespace banana
 	bool Settings::touchMove(float x, float y)
 	{
 		if (page == SWITCHER && mOpen && downOnRow) return swTouchMove(x / s, y / s);
+		if (page == KEYBOARD && kbHitRow >= 0 && downOnRow)
+		{
+			// (a slide to another key lights that one; off the keys, the one it left stays lit)
+			int r, c;
+			if (!keyAt(x / s, y / s, r, c) || (r == kbHitRow && c == kbHitCol)) return false;
+			kbHitRow = r; kbHitCol = c;
+			return true;
+		}
 		if (caretDrag && downOnRow)
 		{
 			size_t at = caretAt(24, kbRoom(), x / s - 38);
@@ -2790,6 +2798,14 @@ namespace banana
 			// the keyboard's text: the cursor under the finger at once, and following it as it slides (touchMove)
 			caretDrag = page == KEYBOARD && !pw.empty() && cy >= 12 && cy <= 68;
 			if (caretDrag) pwAt = caretAt(24, kbRoom(), cx - 38);
+			// a key: lit while the finger is on it, and a short buzz of the motor, as a phone's keyboard does
+			kbHitRow = kbHitCol = -1;
+			if (!caretDrag && page == KEYBOARD && !(cy >= 418 && cy <= 466) && keyAt(cx, cy, kbHitRow, kbHitCol))
+			{
+				kbTouchMode = true;
+				haptic::tick();
+				return MOVED;
+			}
 			// on the scrollbar (the right edge beside the rows, a list longer than fits): the list jumps to that place
 			int gb = groupStart(groupOf(sel)), ge = groupEnd(groupOf(sel));
 			if (listDraggable() && ge - gb > ROWS && cx >= BAR_HIT && cy >= LIST_Y && cy <= LIST_Y + ROWS * 64)
@@ -4617,12 +4633,13 @@ namespace banana
 		if (row < 4)
 		{
 			typeAtCaret(std::string(1, keyChar(urlKeys(), layer, row, col)));
+			if (layer == 1 && !capsLock) layer = 0;	// (Shift once: that character's capital, then small letters again)
 			message.clear();
 			return MOVED;
 		}
 		switch (fkeyAt(col))
 		{
-		case 0: layer = layer == 1 ? 0 : 1; break;
+		case 0: shiftTap(); break;
 		case 1: layer = layer == 2 ? 0 : 2; break;
 		case 2: typeAtCaret(" "); break;
 		case 3: deleteBack(); break;
@@ -4734,6 +4751,13 @@ namespace banana
 	Settings::Result Settings::pressKeyboard(Key k)
 	{
 		int d = k == Key::LEFT || k == Key::UP ? -1 : 1;
+		// a button after taps: the selection shows again, where the last tap was (the first move or A only shows it: A
+		// typed a key that wasn't lit; B, X, Y, L, R and START do what they do)
+		if (kbTouchMode)
+		{
+			kbTouchMode = false;
+			if (k == Key::LEFT || k == Key::RIGHT || k == Key::UP || k == Key::DOWN || k == Key::A) return MOVED;
+		}
 		switch (k)
 		{
 		case Key::LEFT: case Key::RIGHT:
@@ -4750,7 +4774,7 @@ namespace banana
 			if (pw.empty()) { page = entryBack; message.clear(); return MOVED; }
 			deleteBack();
 			return MOVED;
-		case Key::X: layer = layer == 1 ? 0 : 1; return MOVED;
+		case Key::X: shiftTap(); return MOVED;
 		case Key::L: case Key::R:
 			// L2 and R2 (which come as L and R): the symbols; L and R: the text cursor
 			if (pressCode == BTN_TL2 || pressCode == BTN_TR2) { layer = layer == 2 ? 0 : 2; return MOVED; }
@@ -4798,7 +4822,15 @@ namespace banana
 	Settings::Result Settings::touchKeyboard(float cx, float cy)
 	{
 		(void)cx; (void)cy;
-		if (downY >= 418 && downY <= 466) return pressKeyboard(chipAt(keyboardChips(), downX));
+		if (downY >= 418 && downY <= 466)
+		{
+			// (a chip tapped leaves the selection as it was: shown after buttons, hidden after taps)
+			const bool touchMode = kbTouchMode;
+			kbTouchMode = false;
+			Result r = pressKeyboard(chipAt(keyboardChips(), downX));
+			kbTouchMode = touchMode;
+			return r;
+		}
 		// a tap on the text: the cursor there (a slide along it moved it already: it stays where the finger left it)
 		if (caretDrag) { caretDrag = false; return MOVED; }
 		if (downY >= 12 && downY <= 68)
@@ -4807,13 +4839,30 @@ namespace banana
 			pwAt = caretAt(24, kbRoom(), downX - 38);
 			return MOVED;
 		}
-		int row = (int)std::floor((downY - KY) / KROW);
-		if (row < 0 || row > 4 || downY - KY - row * KROW > KH) return NONE;
-		int col = (int)std::floor((downX - KX) / KPITCH);
-		if (col < 0 || col > 9) return NONE;
-		krow = row;
+		// the key lit under the finger when it let go (where it went down, or slid to): typed, and lit no more
+		int row = kbHitRow, col = kbHitCol;
+		kbHitRow = kbHitCol = -1;
+		if (row < 0) return MOVED;
+		krow = row;	// (the buttons go on from the key last tapped)
 		kcol = row == 4 ? FKEYS[fkeyAt(col)].c0 : row < 2 && urlKeys() ? col / 2 * 2 : col;
 		return keyboardKey(row, col);
+	}
+
+	bool Settings::keyAt(float x, float y, int& row, int& col) const
+	{
+		int r = (int)std::floor((y - KY) / KROW);
+		if (r < 0 || r > 4 || y - KY - r * KROW > KH) return false;
+		int c = (int)std::floor((x - KX) / KPITCH);
+		if (c < 0 || c > 9) return false;
+		row = r; col = c;
+		return true;
+	}
+
+	void Settings::shiftTap()
+	{
+		if (layer != 1) { layer = 1; capsLock = false; shiftAt = now; }		// the next character only
+		else if (!capsLock && now - shiftAt < 400) capsLock = true;	// a second tap soon after: locked
+		else { layer = 0; capsLock = false; }						// let go
 	}
 
 	// ---- Wi-Fi: drawing --------------------------------------------------------------------------------------------
@@ -5244,7 +5293,7 @@ namespace banana
 					// (an address's pieces: one key over two columns)
 					if (c % 2) continue;
 					float x = KX + c * KPITCH, y = KY + r * KROW, kw = 2 * KPITCH - 6;
-					bool on = r == krow && c / 2 == kcol / 2;
+					bool on = kbTouchMode ? r == kbHitRow && c / 2 == kbHitCol / 2 : r == krow && c / 2 == kcol / 2;
 					box(on ? "pick" : "slot", on, x, y, kw, KH);
 					std::string k = URLKEYS[r][c / 2];
 					rawText = true;
@@ -5254,23 +5303,26 @@ namespace banana
 					continue;
 				}
 				float x = KX + c * KPITCH, y = KY + r * KROW;
-				bool on = r == krow && c == kcol;
+				bool on = kbTouchMode ? r == kbHitRow && c == kbHitCol : r == krow && c == kcol;
 				box(on ? "pick" : "slot", on, x, y, KPITCH - 6, KH);
 				std::string k(1, keyChar(urlKeys(), layer, r, c));
 				float tw = text(k, true, 28, 0, 0, p.ink, false, 0, true);
 				text(k, true, 28, x + std::round((KPITCH - 6 - tw) / 2), y + 13, on ? p.onPick : p.ink);
 			}
-		int fsel = krow == 4 ? fkeyAt(kcol) : -1;
+		int fsel = kbTouchMode ? (kbHitRow == 4 ? fkeyAt(kbHitCol) : -1) : krow == 4 ? fkeyAt(kcol) : -1;
 		for (int i = 0; i < 5; i++)
 		{
 			float x = KX + FKEYS[i].c0 * KPITCH, y = KY + 4 * KROW, kw = FKEYS[i].span * KPITCH - 6;
 			bool on = i == fsel;
 			box(on ? "pick" : "slot", on, x, y, kw, KH);
-			std::string k = i == 1 && layer == 2 ? "abc" : i == 0 && layer == 1 ? "SHIFT" : FKEYS[i].name;
+			// (Shift: lit for the next character, in capitals with a bar under it when locked, as Android's)
+			std::string k = i == 1 && layer == 2 ? "abc" : i == 0 && capsLock ? "SHIFT" : FKEYS[i].name;
 			if (i == 4) k = entry == ENTRY_WIFI ? "Join" : "Done";
 			bool lit = (i == 0 && layer == 1) || (i == 1 && layer == 2);
 			float tw = text(k, true, 21, 0, 0, p.ink, false, 0, true);
 			text(k, true, 21, x + std::round((kw - tw) / 2), y + 17, on ? p.onPick : lit ? p.accent : p.ink);
+			if (i == 0 && capsLock)
+				be->fill(std::round(X(x + (kw - tw) / 2)), std::round(X(y + 44)), std::round(X(tw)), std::round(X(3)), on ? p.onPick : p.accent);
 		}
 		drawChips(keyboardChips());
 		be->endScreen();
@@ -8516,6 +8568,7 @@ namespace banana
 		pw = start;
 		pwAt = std::string::npos;
 		layer = 0; krow = 1; kcol = 0;
+		capsLock = false; kbHitRow = kbHitCol = -1; kbTouchMode = false;
 		message.clear();
 		page = KEYBOARD;
 	}

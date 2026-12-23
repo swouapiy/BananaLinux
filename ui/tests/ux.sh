@@ -898,3 +898,21 @@ ux_head "$OUT/$size-ux-emu-bds-bot.png" "$OUT/$size-ux-emu-bds-head.png"
 sed -i '/^nds_emulator = /d' "$UXFX/data/settings.conf"
 
 
+
+# as a phone's keyboard: a key lights while the finger is on it (a slide lights the next one, the one let go on is
+# typed) and no key stays lit after; each key touched buzzes the motor once; Shift once is the next character's
+# capital, twice in a row locks it, once more lets it go; after taps, the first d-pad press only shows the selection
+ux_run kbphone "home nds; press start; row Nintendo DS ds_name; press a; kbstate; touchdown 1 45 175; kbstate; touchmove 1 105 175; kbstate; touchup 1 105 175; kbstate; \
+    press x; kbstate; touch 1 45 175; touch 1 45 175; kbstate; press x; press x; kbstate; touch 1 45 175; touch 1 105 175; kbstate; press x; touch 1 45 175; kbstate; \
+    press right; kbstate; press right; press a; kbstate"
+ux_check kbphone 'keyboard: "|" buzz=0'
+ux_check kbphone 'keyboard: "|" lit=1,0 touch buzz=1'
+ux_check kbphone 'keyboard: "|" lit=1,1 touch buzz=1'
+ux_check kbphone 'keyboard: "w|" touch buzz=1'
+ux_check kbphone 'keyboard: "w|" shift buzz=1'
+ux_check kbphone 'keyboard: "wQq|" touch buzz=3'
+ux_check kbphone 'keyboard: "wQq|" caps buzz=3'
+ux_check kbphone 'keyboard: "wQqQW|" caps touch buzz=5'
+ux_check kbphone 'keyboard: "wQqQWq|" touch buzz=6'
+ux_check kbphone 'keyboard: "wQqQWq|" buzz=6'
+ux_check kbphone 'keyboard: "wQqQWqw|" buzz=6'

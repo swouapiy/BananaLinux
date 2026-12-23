@@ -16,6 +16,7 @@
 #include "../rnds/RndsUI.h"
 #include "input.h"
 #include "wifi.h"
+#include "haptic.h"
 #include "bluetooth.h"
 #include "colors.h"
 #include "speaker_eq.h"
@@ -692,6 +693,16 @@ namespace banana
 		std::string pw;
 		int kcol = 0, krow = 1, layer = 0;	// the keyboard's selection (column 0..9, row 0..4), lower / upper / symbols
 		bool caretDrag = false;	// the finger went down on the text: the cursor follows it until it lets go
+		// as an Android phone's keyboard: a key lights while the finger is on it (a slide to another key lights that one,
+		// and the key under the finger when it lets go is typed), no key stays lit after a tap, and the selection only
+		// shows again when a button moves it (kbTouchMode: the last thing was a tap)
+		int kbHitRow = -1, kbHitCol = -1;
+		bool kbTouchMode = false;
+		bool keyAt(float x, float y, int& row, int& col) const;	// the key at a point of the bottom panel (menu px)
+		// Shift: one tap capitals the next character only, two taps in a row lock it (Caps Lock), a tap then lets it go
+		bool capsLock = false;
+		double shiftAt = -1e9;
+		void shiftTap();
 		size_t pwAt = std::string::npos;	// the text cursor in pw, a byte offset on a character's start (npos: at the end)
 		size_t caret() const { return std::min(pwAt, pw.size()); }
 		void typeAtCaret(const std::string& s);	// s typed at the cursor (as much of it as entryMax leaves room for)
@@ -784,7 +795,13 @@ namespace banana
 		Result pressBeta();
 	public:
 		std::string updateState() const;	// the page as text (the headless test's "upstate")
-		std::string keyboardState() const { return "\"" + pw.substr(0, caret()) + "|" + pw.substr(caret()) + "\""; }	// (tests: kbstate)
+		// (tests: kbstate; then the Shift's state, the key lit under a finger, the motor's buzzes)
+		std::string keyboardState() const
+		{
+			return "\"" + pw.substr(0, caret()) + "|" + pw.substr(caret()) + "\"" + (capsLock ? " caps" : layer == 1 ? " shift" : "") +
+				(kbHitRow >= 0 ? " lit=" + std::to_string(kbHitRow) + "," + std::to_string(kbHitCol) : "") + (kbTouchMode ? " touch" : "") +
+				" buzz=" + std::to_string(haptic::motor().played);
+		}
 		std::string menuState() const { return "tile " + std::to_string(gsel) + " row " + std::to_string(sel) + " top " + std::to_string(top) + (inGroups ? " tiles" : " list"); }	// (tests: menustate)
 		void typeText(const std::string& t) { if (page == KEYBOARD) { size_t c = caret(); pw.insert(c, t); pwAt = c + t.size(); } }	// (the headless test: text typed at once, at the cursor)
 	private:
