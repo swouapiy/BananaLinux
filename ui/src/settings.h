@@ -592,7 +592,7 @@ namespace banana
 		void setDsName(const std::string& name);
 		std::string sharePassword();
 		// the RetroAchievements account typed in the setup, checked with the server at once (on a thread: libcurl)
-		struct RaCheck { std::mutex mu; bool done = false; int kind = 0; std::string l2; };	// kind: 1 ok, 2 refused, 3 no network
+		struct RaCheck { std::mutex mu; bool done = false; int kind = 0; std::string l2, user, token; };	// kind: 1 ok, 2 refused, 3 no network; token: the site's, on a login
 		std::shared_ptr<RaCheck> raCheck;
 		void startRaCheck(const std::string& user, const std::string& pass, const std::string& token = "");
 		std::string toast1, toast2;

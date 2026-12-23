@@ -54,9 +54,9 @@ rm -f "$SFX/run/scrape.status"
 # slide starts from what the card has (Wi-Fi tested at once, the RA login checked at once, the art counted) and A
 # straight through keeps all of it
 cp "$SFX/data/wifi.conf" "$SFX/wifi.keep"
+cp "$SFX/ds/bananads/bananads.conf" "$SFX/ds/bananads/bananads.conf.keep"
 printf 'done\n' > "$SFX/data/setup-done"
 printf 'ra_user=good\nra_password=right\n' > "$SFX/data/accounts.conf"
-st_md5=$(cat "$SFX/data/wifi.conf" "$SFX/data/accounts.conf" "$SFX/ds/bananads/bananads.conf" | md5sum)
 st_tz=$(grep '^timezone = ' "$SFX/data/settings.conf")
 st_run update "home nds; setupneeded; setup; setupstate; shot st-up-lang; press a; sleep 50; sleep 50; setupstate; shot st-up-wifi; press a; setupstate; press a; setupstate; shot st-up-name; \
     press a; sleep 300; sleep 300; sleep 300; sleep 300; sleep 300; setupstate; shot st-up-ra; press a; setupstate; shot st-up-art; press a; shot st-up-done; press a; setupneeded"
@@ -68,7 +68,9 @@ st_check update "setupstate: slide=retroachievements pick=0 choices=Next|Log in 
 st_check update "setupstate: slide=boxart pick=0 choices=Next|Fetch art for new games"
 st_check update "setup finished: the welcome"
 tail -n 1 "$OUT/$size-st-update.log" | grep -q "setupneeded: 0" || { echo "FAIL $size: the setup would run again after the update's"; fail=1; }
-[ "$(cat "$SFX/data/wifi.conf" "$SFX/data/accounts.conf" "$SFX/ds/bananads/bananads.conf" | md5sum)" = "$st_md5" ] || { echo "FAIL $size: A through the update's setup changed the card's Wi-Fi, account or DS name"; fail=1; }
+# (the login checked keeps the site's token, ra_retroarch_token, which the old card never had: a line added, not a change)
+[ "$(cat "$SFX/data/wifi.conf"; grep -v '^ra_retroarch_token=' "$SFX/data/accounts.conf"; cat "$SFX/ds/bananads/bananads.conf")" = "$(cat "$SFX/wifi.keep"; printf 'ra_user=good\nra_password=right\n'; cat "$SFX/ds/bananads/bananads.conf.keep")" ] || { echo "FAIL $size: A through the update's setup changed the card's Wi-Fi, account or DS name"; fail=1; }
+grep -q '^ra_retroarch_token=x$' "$SFX/data/accounts.conf" || { echo "FAIL $size: the update's setup didn't keep the login's token: $(cut -d= -f1 "$SFX/data/accounts.conf" | tr '\n' ' ')"; fail=1; }
 [ "$(grep '^timezone = ' "$SFX/data/settings.conf")" = "$st_tz" ] || { echo "FAIL $size: A through the update's setup changed the time zone"; fail=1; }
 [ "$(cat "$SFX/data/setup-done")" = "setup 2" ] || { echo "FAIL $size: setup-done: $(cat "$SFX/data/setup-done")"; fail=1; }
 

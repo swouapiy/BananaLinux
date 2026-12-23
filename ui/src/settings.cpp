@@ -4286,6 +4286,11 @@ namespace banana
 					toast(kind == 1 ? "RetroAchievements" : "RetroAchievements login failed", raCheck->l2,
 						kind == 1 ? 0x6ad07a : 0xff7a4a, kind == 1 ? 1 : 2, kind == 1 ? 5000 : 7000);
 				else toastUntil = 0;
+				// the site's token for the account, as RetroArch's: the game panel's achievements and banana-raproxy's queue
+				// of offline unlocks sign in with ra_retroarch_token, which a login typed here never had (only RetroArch
+				// itself wrote it, so with BananaFront running the games the panel got "Invalid user/token combination")
+				if (kind == 1 && !raCheck->token.empty() && raCheck->user == account("ra_user") && raCheck->token != account("ra_retroarch_token"))
+					setConfValue(data + "/accounts.conf", "ra_retroarch_token", raCheck->token, "=");
 				message = kind == 1 || page == SETUP ? "" : raCheck->l2;
 				raKind = kind; raLine = raCheck->l2;	// (the setup's RetroAchievements slide shows it)
 				if (wizard && page == SETUP) wpick = 0;
@@ -8594,6 +8599,9 @@ namespace banana
 			return CHANGED;
 		case ENTRY_RA_USER:
 			if (pw.empty()) { message = "The account's name, as on retroachievements.org."; return MOVED; }
+			// another account: the tokens kept for the one before go (sent with this name, the site refuses them)
+			if (pw != account("ra_user"))
+				for (const char* k : { "ra_retroarch_token", "ra_ppsspp_token" }) if (!account(k).empty()) setConfValue(data + "/accounts.conf", k, "", "=");
 			setConfValue(data + "/accounts.conf", "ra_user", pw, "=");
 			startEntry(ENTRY_RA_PASS, "RetroAchievements password for", pw, entryBack);
 			return CHANGED;
@@ -8850,6 +8858,7 @@ namespace banana
 	{
 		if (const char* e = getenv("BANANA_RA_CHECK"); e && !strcmp(e, "0")) return;	// (the headless test: no server)
 		auto c = std::make_shared<RaCheck>();
+		c->user = user;
 		raCheck = c;
 		if (!wizard) toast("RetroAchievements", "Checking the account " + user + "...", 0x6ab0ff, 0, 30000);	// (the setup: on its slide)
 		std::thread([c, user, pass, token]
@@ -8886,6 +8895,7 @@ namespace banana
 						if (jsonField(body, "Success") == "true")
 						{
 							kind = 1;
+							c->token = jsonField(body, "Token");	// (kept for the account: the game panel and the offline queue log in with it)
 							std::string name = jsonField(body, "User"), score = jsonField(body, "Score");
 							l2 = "Logged in as " + (name.empty() ? user : name) + (score.empty() || score == "0" ? "" : " \xc2\xb7 " + score + " points");
 						}
