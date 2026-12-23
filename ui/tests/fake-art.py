@@ -14,6 +14,7 @@
 #   POST /igdb/games                         with Client-ID good-id and "Bearer tok-1": Yellow Planet (a cover, a
 #                                            genre, a year) for a search naming it, [] for any other; else 401
 #   /img/t_cover_big_2x/yp-cover.jpg         a blue PNG (stb reads it whatever its name)
+#   /launchbox/yp.png, /launchbox/yp2.png    LaunchBox's logos: a red PNG, a green one
 # Each request is a line in <port-file>.log: method, path, and an IGDB query's body.
 import http.server, os, struct, sys, urllib.parse, zlib
 
@@ -84,6 +85,10 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(200, GREEN, 'image/png') if ok else self.send(404, b'')
         if path == '/img/t_cover_big_2x/yp-cover.jpg':
             return self.send(200, BLUE, 'image/jpeg')
+        if path == '/launchbox/yp.png':
+            return self.send(200, RED, 'image/png')
+        if path == '/launchbox/yp2.png':
+            return self.send(200, GREEN, 'image/png')
         self.send(404, b'')
 
     def do_POST(self):

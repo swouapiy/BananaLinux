@@ -147,5 +147,16 @@ rm -rf "$M" "$OUT/data/cache"
 BANANA_SCRAPE_LIBRETRO_GH="$U/gh_raw" BANANA_SCRAPE_LIBRETRO_GH_API="$U/gh_api" run --force
 [ "$(colour "$MQ")" = b ] || bad "7: with the site up, no logo from the repository: $(colour "$MQ")"
 
+# LaunchBox's logos for the games libretro has none of: Yellow Planet 2 has no logo in libretro's (only Yellow Planet's,
+# which a name that starts the same took before), so LaunchBox's under its own name; Yellow Planet keeps libretro's
+# though LaunchBox has one too; a game in neither has none
+printf 'Nintendo Game Boy Advance\tYellow Planet\typ.png\nNintendo Game Boy Advance\tYellow Planet 2\typ2.png\nSony PSP\tUnknown Thing\typ.png\n' > "$OUT/launchbox.tsv"
+: > "$OUT/roms/gba/Yellow Planet 2 (USA).gba"
+rm -rf "$M" "$OUT/data/cache"
+BANANA_LAUNCHBOX="$OUT/launchbox.tsv" BANANA_SCRAPE_LAUNCHBOX="$U/launchbox" ghrun --force
+[ "$(colour "$MQ")" = b ] || bad "8: Yellow Planet's logo isn't libretro's: $(colour "$MQ")"
+[ "$(colour "$M/marquee/Yellow Planet 2 (USA).png")" = g ] || bad "8: Yellow Planet 2's logo isn't LaunchBox's: $(colour "$M/marquee/Yellow Planet 2 (USA).png")"
+[ -e "$M/marquee/Unknown Thing (USA).png" ] && bad "8: a logo for a game in neither list (another system's LaunchBox line)"
+
 [ $fail = 0 ] && echo "scrape-test: all passed" >&2
 exit $fail
