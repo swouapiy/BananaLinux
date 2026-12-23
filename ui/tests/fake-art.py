@@ -71,7 +71,15 @@ class H(http.server.BaseHTTPRequestHandler):
                                   b'{"path":"Named_Titles","type":"tree","sha":"title-tree"},'
                                   b'{"path":"Named_Logos","type":"tree","sha":"logo-tree"}]}', 'application/json')
         if path == '/gh_api/Nintendo_-_Game_Boy_Advance/git/trees/logo-tree':
-            return self.send(200, b'{"tree":[{"path":"Yellow Planet (USA).png","type":"blob"}]}', 'application/json')
+            return self.send(200, b'{"tree":[{"path":"Yellow Planet (USA).png","type":"blob"},{"path":"Red Moon (USA).png","type":"blob"},'
+                                  b'{"path":"Blue Sun (USA).png","type":"blob"}]}', 'application/json')
+        # (logos kept as links, which GitHub's raw files serve as the target's name: one to a picture, one to nothing)
+        if path == '/gh_raw/Nintendo_-_Game_Boy_Advance/master/Named_Logos/Red Moon (USA).png':
+            return self.send(200, b'Red Moon (Europe).png', 'text/plain')
+        if path == '/gh_raw/Nintendo_-_Game_Boy_Advance/master/Named_Logos/Red Moon (Europe).png':
+            return self.send(200, GREEN, 'image/png')
+        if path == '/gh_raw/Nintendo_-_Game_Boy_Advance/master/Named_Logos/Blue Sun (USA).png':
+            return self.send(200, b'Blue Sun (Japan).png', 'text/plain')
         if path == '/gh_raw/Nintendo_-_Game_Boy_Advance/master/Named_Logos/Yellow Planet (USA).png':
             return self.send(200, BLUE, 'image/png')
         if path == '/gh_api/Nintendo_-_Game_Boy_Advance/git/trees/box-tree':

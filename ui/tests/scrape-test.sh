@@ -137,7 +137,7 @@ GH_API="$U/gh_api_limited" ghrun --force
 [ "$(colour "$M/box/$YP")" = r ] || bad "7: the cover not fetched beside the refused logos"
 ghrun --force
 [ "$(colour "$MQ")" = b ] || bad "7: the next scrape didn't get the logo: $(colour "$MQ")"
-[ "$(cat "$LI" 2>/dev/null)" = "Yellow Planet (USA)" ] || bad "7: the logos' list not kept once read"
+grep -qx "Yellow Planet (USA)" "$LI" 2>/dev/null || bad "7: the logos' list not kept once read"
 # the whole API refusing (a message for the root too): nothing kept as "no logos" either
 rm -rf "$M" "$OUT/data/cache"
 GH_API="$U/gh_api_limit_all" ghrun --force
@@ -157,6 +157,14 @@ BANANA_LAUNCHBOX="$OUT/launchbox.tsv" BANANA_SCRAPE_LAUNCHBOX="$U/launchbox" ghr
 [ "$(colour "$MQ")" = b ] || bad "8: Yellow Planet's logo isn't libretro's: $(colour "$MQ")"
 [ "$(colour "$M/marquee/Yellow Planet 2 (USA).png")" = g ] || bad "8: Yellow Planet 2's logo isn't LaunchBox's: $(colour "$M/marquee/Yellow Planet 2 (USA).png")"
 [ -e "$M/marquee/Unknown Thing (USA).png" ] && bad "8: a logo for a game in neither list (another system's LaunchBox line)"
+# libretro's logos kept as links (GitHub serves the target's name): followed to the picture; a link to nothing is no
+# picture, and LaunchBox's is fetched instead
+printf 'Nintendo Game Boy Advance\tBlue Sun\typ.png\n' >> "$OUT/launchbox.tsv"
+: > "$OUT/roms/gba/Red Moon (USA).gba"; : > "$OUT/roms/gba/Blue Sun (USA).gba"
+rm -rf "$M" "$OUT/data/cache"
+BANANA_LAUNCHBOX="$OUT/launchbox.tsv" BANANA_SCRAPE_LAUNCHBOX="$U/launchbox" ghrun --force
+[ "$(colour "$M/marquee/Red Moon (USA).png")" = g ] || bad "8: a linked logo not followed: $(colour "$M/marquee/Red Moon (USA).png")"
+[ "$(colour "$M/marquee/Blue Sun (USA).png")" = r ] || bad "8: a link to nothing didn't fall back to LaunchBox's: $(colour "$M/marquee/Blue Sun (USA).png")"
 
 [ $fail = 0 ] && echo "scrape-test: all passed" >&2
 exit $fail
