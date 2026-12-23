@@ -897,4 +897,7 @@ ux_head "$OUT/$size-ux-emu-bds-bot.png" "$OUT/$size-ux-emu-bds-head.png"
 [ "$(ux_diff "$OUT/$size-ux-emu-bds-head.png" "$OUT/$size-ux-sd-page-head.png")" = 0 ] && { echo "FAIL $size: Emulator configurations > BananaDS opened SuperDrastic's page"; fail=1; }
 sed -i '/^nds_emulator = /d' "$UXFX/data/settings.conf"
 
-
+# Look & sound > Sound > Music volume: how loud the menu music is (50% at first, as before the setting); Right saves 60
+ux_run musicvol "home nds; press start; row Sound menu_music_volume; press right" BANANA_MUSIC_DIR="$HERE/../system/rootfs/usr/share/banana/music"
+grep -q '^menu_music_volume = 60$' "$UXFX/data/settings.conf" || { echo "FAIL $size: Music volume: Right from 50% didn't save 60: $(grep menu_music_volume "$UXFX/data/settings.conf")"; fail=1; }
+sed -i '/^menu_music_volume = /d' "$UXFX/data/settings.conf"

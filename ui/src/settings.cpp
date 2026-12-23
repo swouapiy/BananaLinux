@@ -695,6 +695,9 @@ namespace banana
 				{
 					add(SO, "music", "Menu music", "Soft music in the menu. It stops while you play.", menu, "menu_music", names, values);
 					hint(h);
+					// how loud the music is under the menu's sounds (50%: as it always was)
+					add(SO, "music", "Music volume", "How loud the menu music is, beside the menu's sounds. The volume keys still set everything.", menu, "menu_music_volume",
+						{ "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" }, { "10", "20", "30", "40", "50", "60", "70", "80", "90", "100" });
 				}
 			}
 			add(SO, "music", "Speaker EQ", "Evens out the speakers. Headphones stay as they are.", "", "speaker_eq_page", {}, {}, Item::PAGE);
@@ -1506,7 +1509,7 @@ namespace banana
 			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Infinite scroll", "Collections" } },
 			{ "Theme options", { "Accent colour", "Text on accent", "Game pictures", "Motion", "Reset theme options" } },
 			{ "Screens", { "Top brightness", "Bottom brightness", "Screen colours" } },
-			{ "Sound", { "Volume", "Menu sounds", "Menu music", "Speaker EQ" } },
+			{ "Sound", { "Volume", "Menu sounds", "Menu music", "Music volume", "Speaker EQ" } },
 			{ "Network", { "Wi-Fi", "Bluetooth", "File sharing", "Home server" } },
 			{ "Wi-Fi", { "Wi-Fi", "Networks" } },
 			// (the idle chain in the order it happens, then the lid, the lights, the battery; Waking up last, rarely changed)
