@@ -1,0 +1,143 @@
+From: swouapiy <swouapiy@users.noreply.github.com>
+Subject: [PATCH] BananaFront: the in-game menu in BananaOS's theme, whichever it is
+
+The menu writes its look at a game's start (/run/banana/game-theme.conf, Settings::writeGameTheme): the theme's colours, its fonts, and whether its backgrounds are dotted. The colours become variables; the Paused menu reads the file with its fonts; with no file it looks as before. (BananaDS's menu has the same patch.)
+---
+diff --git a/src/menu.c b/src/menu.c
+index 28ade5a..fa00d3a 100644
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -59,31 +59,68 @@ static long long now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC
+ 
+ /* ---------- colours: ROCKNIXDS Pixel's dark theme through BananaOS's palette (BananaLinux tools/banana-palette.sh:
+  * blue-greys turned warm charcoal, the blue accents banana yellow); the teal card stays, as banana-ui's ---------- */
+-#define C_BG      0x191820
+-#define C_DOT     0x25232b
+-#define C_PANEL   0x211f26
+-#define C_BORDER  0x4a443f
+-#define C_LIGHT   0xf1ede2
+-#define C_GREY    0xa39d8e
+-#define C_BLUE    0xf0b429      /* the selected tile's plate: banana yellow (dark text on it, C_ONSEL) */
+-#define C_CYAN    0xffe68a      /* the accent text: light banana */
+-#define C_DARK    0x17161c
+-#define C_ONSEL   0x17161c      /* text and icons on the yellow plate */
+-#define C_ONSELSUB 0x3a2e14
+-#define C_RED     0xa3283a
+-#define C_REDL    0xff8a96
+-#define C_REDDIM  0x6b2a33
+-#define C_TEAL    0x1f4645
+-#define C_TEALDOT 0x27524f
+-#define C_TEALTXT 0xa9c3c2
+-#define C_TEALLN  0x4c6a69
+-#define C_LINE    0x3a3540
+-#define C_PILLBG  0x2e2b33      /* a secondary pill's inside */
+-#define C_BODY    0xd5cfc2      /* body text in dialogs */
+-#define C_DIM     0x6b6559      /* an empty slot's number and date */
+-#define C_EMPTY0  0x1a191f      /* an empty slot's hatching */
+-#define C_EMPTY1  0x24222a
+-#define C_NOPIC   0x38333b
++static uint32_t C_BG = 0x191820;
++static uint32_t C_DOT = 0x25232b;
++static uint32_t C_PANEL = 0x211f26;
++static uint32_t C_BORDER = 0x4a443f;
++static uint32_t C_LIGHT = 0xf1ede2;
++static uint32_t C_GREY = 0xa39d8e;
++static uint32_t C_BLUE = 0xf0b429; /* the selected tile's plate: banana yellow (dark text on it, C_ONSEL) */
++static uint32_t C_CYAN = 0xffe68a; /* the accent text: light banana */
++static uint32_t C_DARK = 0x17161c;
++static uint32_t C_ONSEL = 0x17161c; /* text and icons on the yellow plate */
++static uint32_t C_ONSELSUB = 0x3a2e14;
++static uint32_t C_RED = 0xa3283a;
++static uint32_t C_REDL = 0xff8a96;
++static uint32_t C_REDDIM = 0x6b2a33;
++static uint32_t C_TEAL = 0x1f4645;
++static uint32_t C_TEALDOT = 0x27524f;
++static uint32_t C_TEALTXT = 0xa9c3c2;
++static uint32_t C_TEALLN = 0x4c6a69;
++static uint32_t C_LINE = 0x3a3540;
++static uint32_t C_PILLBG = 0x2e2b33; /* a secondary pill's inside */
++static uint32_t C_BODY = 0xd5cfc2; /* body text in dialogs */
++static uint32_t C_DIM = 0x6b6559; /* an empty slot's number and date */
++static uint32_t C_EMPTY0 = 0x1a191f; /* an empty slot's hatching */
++static uint32_t C_EMPTY1 = 0x24222a;
++static uint32_t C_NOPIC = 0x38333b;
++static uint32_t C_BAROFFSEL = 0xc9921f;   /* a bar's empty segments on the selected row */
++/* BananaOS's own theme, whichever it is: the menu writes its look at a game's start (BananaLinux Settings::writeGameTheme,
++ * /run/banana/game-theme.conf, BANANA_GAME_THEME in tests): "key=RRGGBB" for the colours above, its fonts, and
++ * whether its backgrounds are dotted. A key it doesn't name keeps the colour it had */
++static int T_DOTS = 1;
++static char T_FONT_MED[256], T_FONT_REG[256];
++static void theme_file(void) {
++    static int done;
++    if (done) return;
++    done = 1;
++    const char *path = getenv("BANANA_GAME_THEME");
++    if (!path || !*path) path = "/run/banana/game-theme.conf";
++    FILE *f = fopen(path, "r");
++    if (!f) return;
++    static const struct { const char *k; uint32_t *v; } K[] = {
++        { "bg", &C_BG }, { "dot", &C_DOT }, { "panel", &C_PANEL }, { "border", &C_BORDER }, { "ink", &C_LIGHT },
++        { "muted", &C_GREY }, { "pick", &C_BLUE }, { "accent", &C_CYAN }, { "dark", &C_DARK }, { "line", &C_LINE },
++        { "onpick", &C_ONSEL }, { "onpicksub", &C_ONSELSUB }, { "pill", &C_PILLBG }, { "body", &C_BODY }, { "dim", &C_DIM },
++        { "empty0", &C_EMPTY0 }, { "empty1", &C_EMPTY1 }, { "nopic", &C_NOPIC }, { "baroffsel", &C_BAROFFSEL },
++        { "card", &C_TEAL }, { "carddot", &C_TEALDOT }, { "cardtext", &C_TEALTXT }, { "cardline", &C_TEALLN },
++        { "red", &C_RED }, { "redl", &C_REDL }, { "reddim", &C_REDDIM },
++    };
++    char ln[400];
++    while (fgets(ln, sizeof ln, f)) {
++        char *eq = strchr(ln, '=');
++        if (ln[0] == '#' || !eq) continue;
++        *eq = 0;
++        char *v = eq + 1;
++        v[strcspn(v, "\r\n")] = 0;
++        if (!strcmp(ln, "font_medium")) snprintf(T_FONT_MED, sizeof T_FONT_MED, "%s", v);
++        else if (!strcmp(ln, "font_regular")) snprintf(T_FONT_REG, sizeof T_FONT_REG, "%s", v);
++        else if (!strcmp(ln, "dots")) T_DOTS = atoi(v) != 0;
++        else for (size_t i = 0; i < sizeof K / sizeof K[0]; i++)
++            if (!strcmp(ln, K[i].k) && strlen(v) == 6) { *K[i].v = (uint32_t)strtoul(v, NULL, 16); break; }
++    }
++    fclose(f);
++}
+ 
+ /* ---------- drawing: XRGB8888 canvases in ordinary memory, copied to the panel's buffer when done ---------- */
+ typedef struct { uint32_t *px; int w, h; float s; } canvas;   /* s: panel width / 640 (layouts are made at 640x480) */
+@@ -111,6 +148,7 @@ static void fill(canvas *c, int x0, int y0, int x1, int y1, uint32_t rgb, float
+ /* the theme's dotted background: a dot every `step` px (6 at 640 wide) */
+ static void dots(canvas *c, int x0, int y0, int x1, int y1, uint32_t bg, uint32_t dot) {
+     fill(c, x0, y0, x1, y1, bg, 1.0f);
++    if (!T_DOTS) return;   /* (a theme without the dots) */
+     int step = S(6), d = S(1) < 1 ? 1 : S(1);
+     for (int y = y0 + step / 2; y + d <= y1; y += step) for (int x = x0 + step / 2; x + d <= x1; x += step) fill(c, x, y, x + d, y + d, dot, 1.0f);
+ }
+@@ -576,10 +614,11 @@ static void make_rows(void) {
+ }
+ 
+ static int fonts_ready(void) {   /* the menu's and the pop-ups' fonts, loaded once */
+-    const char *const med[] = { getenv("BANANAFRONT_MENU_FONT"), "/usr/share/banana/rnds/fonts/PixelifySans-Medium.ttf",
++    theme_file();
++    const char *const med[] = { T_FONT_MED[0] ? T_FONT_MED : NULL, getenv("BANANAFRONT_MENU_FONT"), "/usr/share/banana/rnds/fonts/PixelifySans-Medium.ttf",
+         "/storage/.config/emulationstation/themes/rocknixds-pixel-dark/rnds/fonts/PixelifySans-Medium.ttf",
+         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf" };
+-    const char *const reg[] = { getenv("BANANAFRONT_MENU_FONT_REG"), "/usr/share/banana/rnds/fonts/PixelifySans-Regular.ttf",
++    const char *const reg[] = { T_FONT_REG[0] ? T_FONT_REG : NULL, getenv("BANANAFRONT_MENU_FONT_REG"), "/usr/share/banana/rnds/fonts/PixelifySans-Regular.ttf",
+         "/storage/.config/emulationstation/themes/rocknixds-pixel-dark/rnds/fonts/PixelifySans-Regular.ttf",
+         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf" };
+     static int lang_done;
+@@ -590,7 +629,7 @@ static int fonts_ready(void) {   /* the menu's and the pop-ups' fonts, loaded on
+             mlog("[menu] language %s, translated by %s\n", lang_name(), lang_by());
+         }
+     }
+-    return font_load(&F_MED, med, 5) && font_load(&F_REG, reg, 5);
++    return font_load(&F_MED, med, 6) && font_load(&F_REG, reg, 6);
+ }
+ static int setup(void) {
+     if (inited) return inited > 0;
+@@ -852,7 +891,7 @@ static void draw_header(canvas *c, const char *h, const char *sub, int sub_page)
+     if (sub && *sub) { mq_pick = 1; text(c, &F_REG, sub, c->w - S(20), S(19), S(16), C_GREY, S(300), 2); mq_pick = 0; }
+ }
+ static void bar(canvas *c, int x, int y, int v, int sel) {      /* 10 segments, the theme's progress look */
+-    for (int k = 0; k < 10; k++) fill(c, x + k * S(15), y, x + k * S(15) + S(11), y + S(20), k < (v + 5) / 10 ? (sel ? C_ONSEL : C_CYAN) : (sel ? 0xc9921f : C_LINE), 1.0f);
++    for (int k = 0; k < 10; k++) fill(c, x + k * S(15), y, x + k * S(15) + S(11), y + S(20), k < (v + 5) / 10 ? (sel ? C_ONSEL : C_CYAN) : (sel ? C_BAROFFSEL : C_LINE), 1.0f);
+ }
+ /* a Volume / Brightness row (Quick settings, and Brightness under the main page's tiles): its icon, its name, the bar
+  * and the percent; *bar_r: where a tap sets the level */
