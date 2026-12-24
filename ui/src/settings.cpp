@@ -1287,7 +1287,7 @@ namespace banana
 			// (what runs the games first, as in Other systems)
 			{ "Nintendo DS", { "Emulator", "Buttons", "Quick resume", "DS language", "DS name", "Emulator configurations" } },
 			{ "Emulator configurations", { "SuperDrastic", "BananaDS" } },
-			{ "Other systems", { "Frontend", "Screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward speed", "Fast-forward sound", "RetroAchievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
+			{ "Other systems", { "Frontend", "Screen", "Second screen", "Picture & sound", "Quick resume", "Fast-forward speed", "Fast-forward sound", "Fast-forward button", "RetroAchievements", "Per system configurations", "Open RetroArch", "Reset RetroArch" } },
 			// (the menu's own look first, then the screens and the sound)
 			{ "Look & sound", { "Theme", "Theme options", "Home row", "Scrape artworks", "Screens", "Sound", "Clock", "Date", "Battery", "Boot animation" } },
 			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Endless row" } },

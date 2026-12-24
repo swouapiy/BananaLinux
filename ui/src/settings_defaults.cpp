@@ -55,6 +55,7 @@ namespace banana
 		// Other systems > Per system configurations > a system: L2, R2, L3 and R3 in its RetroArch games (run-retroarch, bananad)
 		const char* const RA_BTN[] = { "game", "ff", "save", "load", "menu", "pause", "screenshot", "companion", "none", nullptr };
 		const char* const RA_BTN_BACK[] = { "companion", "none", nullptr };
+		const char* const FF_BUTTON[] = { "hold", "toggle", nullptr };
 		const char* const NDS_BTN[] = { "a", "b", "x", "y", "l", "r", "start", "select", "swap", "save", "load", "ff", "blow", "menu", "none", nullptr };
 		const char* const ASK[] = { "ask", "always", "never", nullptr };
 
@@ -106,6 +107,8 @@ namespace banana
 			{ "ra_screen", "", ENUM, TOP_BOTTOM, 0, 0, true, true },
 			{ "ra_audio_latency", "64", ENUM, LATENCY, 0, 0, true },
 			{ "ra_vsync", "on", ENUM, ON_OFF, 0, 0, true },
+			// (in the template with fast-forward's button: without it here, a start would add its line again)
+			{ "ff_button", "hold", ENUM, FF_BUTTON, 0, 0 },
 			// (only as <key>.<system>, a system's own: these are their values; the template has R2's fast-forward)
 			{ "ra_btn_l2", "game", ENUM, RA_BTN, 0, 0, true, true },
 			{ "ra_btn_r2", "game", ENUM, RA_BTN, 0, 0, true, true },
