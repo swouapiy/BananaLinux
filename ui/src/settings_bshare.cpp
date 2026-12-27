@@ -762,11 +762,14 @@ namespace banana
 				std::string what = c.empty() ? (sender > 0 ? "waiting" : "") : c[0];
 				t.title = what == "pin" ? who + " asks for a PIN" : what == "badpin" ? "Wrong PIN for " + who :
 					what == "waiting" ? "Waiting for " + who : what == "sending" ? "Sending to " + who : what == "done" ? "Sent to " + who :
-					what == "declined" ? who + " said no" : what == "busy" ? who + " is busy" : what == "stopped" ? "Stopped" : what == "partly" ? "Partly sent" : what.empty() ? "" : "It didn't work";
+					what == "declined" ? who + " said no" : what == "busy" ? who + " is busy" : what == "stopped" ? "Stopped" : what == "partly" ? "Partly sent" : what == "none" ? "Nothing was sent" : what.empty() ? "" : "It didn't work";
 				t.accent = c.size() >= 6 ? c[2] + " of " + c[3] + " files" : "";
 				t.help = what == "pin" || what == "badpin" ? "The PIN is in LocalSend there (Settings, Require PIN). Send again to type it." :
 					what == "waiting" ? "It asks there first." : what == "sending" ? "You can leave: it carries on." :
-					what == "done" ? "All the files arrived." : what == "declined" ? "Nothing was sent." : what == "error" ? "The device couldn't be reached. Is LocalSend open, on the same Wi-Fi?" : "";
+					what == "done" ? "All the files arrived, each checked." : what == "declined" ? "Nothing was sent." :
+					what == "partly" ? "Some files didn't arrive, even after three tries. Send again for the rest." :
+					what == "failed" ? "None of the files arrived, even after three tries." : what == "none" ? "The device took none of the files." :
+					what == "error" ? "The device couldn't be reached. Is LocalSend open, on the same Wi-Fi?" : "";
 				if (c.size() >= 6 && atoll(c[5].c_str()) > 0)
 				{
 					t.a = (double)atoll(c[4].c_str()) / (double)atoll(c[5].c_str());
