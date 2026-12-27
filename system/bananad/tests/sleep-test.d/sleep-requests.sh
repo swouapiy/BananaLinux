@@ -48,3 +48,25 @@ start
 if sr_asleep_in 3; then ok "asleep within 3 s"; wake; else bad "no sleep: the SIGHUP that came outside the poll waits for the next event"; fi
 rm -f /dev/input/js0 /run/banana/sleep-now
 stop
+
+echo "sleep-requests 4. a Bshare transfer (awake.d): the lid shut goes dark but awake until it's over; a stale one doesn't hold"
+# (Bshare's send or receive keeps its pid in /run/banana/awake.d and writes it again while files move; one not written
+# for 2 minutes is a transfer that hung, and must not keep the handheld awake all night)
+: > /data/banana/logs/sleep.log
+rm -f /run/banana/game.pid /run/banana/transfer.pid
+mkdir -p /run/banana/awake.d
+start
+setsid sleep 600 & AWJ=$!; sleep 0.1; echo $AWJ > /run/banana/awake.d/bshare-send
+echo 1 > /run/test/lid; ev $EV_SW $SW_LID 1; sleep 1
+grep -q 'lid closed during a download' /data/banana/logs/sleep.log && ok "the lid shut during a Bshare transfer: dark and awake" || bad "not held for the transfer"
+rm -f /run/banana/awake.d/bshare-send     # (the transfer over: Bshare takes its file away)
+if sr_asleep_in 9; then ok "asleep once it's over"; echo 0 > /run/test/lid; wake; else bad "still awake after the transfer (lid shut)"; echo 0 > /run/test/lid; fi
+stop
+: > /data/banana/logs/sleep.log
+start
+echo $AWJ > /run/banana/awake.d/bshare-send; command touch -d "@$(( $(date +%s) - 180 ))" /run/banana/awake.d/bshare-send    # (command: the test's own touch() is the touchscreen)
+echo 1 > /run/test/lid; ev $EV_SW $SW_LID 1
+if sr_asleep_in 6; then ok "a file 3 minutes old (a hung transfer): asleep all the same"; echo 0 > /run/test/lid; wake; else bad "a stale awake.d file kept it awake"; echo 0 > /run/test/lid; fi
+kill $AWJ; wait $AWJ 2>/dev/null || true
+rm -rf /run/banana/awake.d
+stop

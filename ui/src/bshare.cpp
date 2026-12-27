@@ -159,6 +159,31 @@ namespace
 		fprintf(stderr, "bshare: %s\n", what.c_str());
 	}
 
+	// Awake while files move (bananad's /run/banana/awake.d): the idle sleep waits, and a lid shut goes dark but stays
+	// awake until the transfer is over, as Files' downloads. Written again while data moves (at most every 20 s):
+	// bananad lets go of a file not written for 2 minutes, so a transfer stalled for good can't keep it awake all night
+	struct Awake
+	{
+		std::string path;
+		double at = 0;
+		void on(const std::string& name)
+		{
+			std::string d = run + "/awake.d";
+			mkdir(d.c_str(), 0755);
+			path = d + "/" + name;
+			touch(true);
+		}
+		void touch(bool now_ = false)
+		{
+			if (path.empty() || (!now_ && now() - at < 20)) return;
+			at = now();
+			writeFile(path, std::to_string((long long)getpid()) + "\n");
+		}
+		void off() { if (!path.empty()) unlink(path.c_str()); path.clear(); }
+		~Awake() { off(); }
+	};
+	Awake receiveAwake, sendAwake;
+
 	// Recent (Bshare's Recent page, settings_bshare.cpp): the last 15 transfers, sent and received, in
 	// banana/bshare/history. A transfer is a T line, then an F line for each of its files:
 	//   T <unix time> <sent|received> <device> <its fingerprint> <result> <files arrived> <files> <bytes> <folder> <from>
@@ -555,6 +580,7 @@ namespace
 		if (!session) return;
 		Session& s = *session;
 		rememberReceived(s, what);
+		receiveAwake.off();
 		// (logged first: a reader that sees the state's end finds the log line too)
 		logLine(std::string("received ") + std::to_string(s.done) + " of " + std::to_string(s.files.size()) + " files (" +
 			std::to_string(s.got) + " bytes) from " + s.from + " (" + s.ip + "): " + what);
@@ -705,13 +731,14 @@ namespace
 			got += (long long)n;
 			r.buf.clear();
 		}
-		char c[65536];
+		// (256 KB a read, on the heap: a file's body comes in fewer, larger pieces, each one lock and one write fewer)
+		std::vector<char> c(256 << 10);
 		while (got < want)
 		{
-			ssize_t n = recv(r.fd, c, (size_t)std::min<long long>((long long)sizeof c, want - got), 0);
+			ssize_t n = recv(r.fd, c.data(), (size_t)std::min<long long>((long long)c.size(), want - got), 0);
 			if (n < 0 && errno == EINTR) continue;
 			if (n <= 0) return -1;
-			if (!sink(c, (size_t)n)) return -1;
+			if (!sink(c.data(), (size_t)n)) return -1;
 			got += n;
 		}
 		return got;
@@ -874,6 +901,7 @@ namespace
 				return;
 			}
 		}
+		receiveAwake.on("bshare-receive");	// (accepted: awake until the session ends)
 		std::string out = "{\"sessionId\":\"" + s->id + "\",\"files\":{";
 		bool first = true;
 		for (auto& f : s->files) { out += std::string(first ? "" : ",") + "\"" + esc(f.first) + "\":\"" + f.second.token + "\""; first = false; }
@@ -963,6 +991,9 @@ namespace
 			if (f != session->files.end()) f->second.busy = false;
 		};
 		FILE* out = fopen(tmp.c_str(), "wb");
+		// (written to the card in 1 MB pieces, not stdio's 4 KB: an SD card takes large writes far faster)
+		std::vector<char> obuf(1 << 20);
+		if (out) setvbuf(out, obuf.data(), _IOFBF, obuf.size());
 		if (!out) { notBusy(); answer(r.fd, 500, "{\"message\":\"Can't write on the card\"}"); return; }
 		// (one hold for each file: LocalSend sends several at once, and one name for all let the first file done give
 		// power saving back under the others)
@@ -987,6 +1018,7 @@ namespace
 			if (!session || session->id != sid) return false;	// (cancelled meanwhile)
 			session->got += (long long)len;
 			session->last = now();
+			receiveAwake.touch();
 			if (now() - stateAt > 0.5) { stateAt = now(); receiveState(*session, "receiving"); }
 			return true;
 		}, size);
@@ -1054,6 +1086,8 @@ namespace
 	void serveOne(int fd, std::string ip, Me m)
 	{
 		timeval tv = { 30, 0 };	// (a device gone quiet mid-file: the connection given up after half a minute)
+		int rb = 2 << 20;	// (a large receive window: Wi-Fi's round trips are long next to a wire's)
+		setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rb, sizeof rb);
 		setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
 		Req r;
 		r.fd = fd; r.ip = ip;
@@ -1259,6 +1293,7 @@ namespace
 	{
 		if (sendStop) return 1;
 		sending.done = sending.base + (long long)ulnow;
+		sendAwake.touch();
 		if (now() - sending.at > 0.5) { sending.at = now(); sendState("sending"); }
 		return 0;
 	}
@@ -1353,6 +1388,8 @@ namespace
 		}
 		if (files.empty()) { sendState("error"); return 1; }
 		WifiHold fast("bshare-send");	// (#535: the Wi-Fi at full speed until the last file is sent)
+		sendAwake.on("bshare-send");	// (and awake: off when send() returns, Awake's destructor at the latest)
+		struct OffAtEnd { ~OffAtEnd() { sendAwake.off(); } } offAtEnd;
 		sending.n = (int)files.size();
 		for (auto& f : files) sending.total += f.size;
 		std::string root = to.protocol + "://" + to.ip + ":" + std::to_string(to.port) + "/api/localsend/v2/";
@@ -1445,6 +1482,8 @@ namespace
 				curl_easy_setopt(u, CURLOPT_XFERINFOFUNCTION, progress);
 				curl_easy_setopt(u, CURLOPT_LOW_SPEED_LIMIT, 1L);	// (stalled half a minute: given up, then tried again)
 				curl_easy_setopt(u, CURLOPT_LOW_SPEED_TIME, 30L);
+				curl_easy_setopt(u, CURLOPT_UPLOAD_BUFFERSIZE, 1L << 20);	// (1 MB a piece, not 64 KB: fewer round trips)
+				curl_easy_setopt(u, CURLOPT_TCP_NODELAY, 1L);
 				CURLcode urc = curl_easy_perform(u);
 				long ucode = 0;
 				curl_easy_getinfo(u, CURLINFO_RESPONSE_CODE, &ucode);

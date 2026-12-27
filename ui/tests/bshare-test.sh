@@ -404,6 +404,16 @@ for _ in range(20):
     time.sleep(0.1)
 check("it isn't the file that was sent" in open(T + "/data/banana/logs/bshare.log").read(), "logged")
 
+print("bshare 4f. awake while a transfer is accepted and under way (awake.d/bshare-receive), not after")
+setting("auto")
+data = os.urandom(3000)
+s, b = post("prepare-upload", files(("w1", "awake.txt", data)))
+j = json.loads(b)
+aw = T + "/run/awake.d/bshare-receive"
+check(os.path.exists(aw) and open(aw).read().strip() == open(T + "/run/bshare.pid").read().strip(), "accepted: awake, with serve's pid")
+post("upload?sessionId=%s&fileId=w1&token=%s" % (j["sessionId"], j["files"]["w1"]), raw=data)
+check(not os.path.exists(aw), "done: awake no more")
+
 print("bshare (receiving): %d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
 EOF
@@ -495,7 +505,11 @@ rm -f "$T/pin"
 [ -s "$T/data/banana/bshare/cert.pem" ] && [ -s "$T/data/banana/bshare/key.pem" ] && ok "its certificate made, kept on the card (LocalSend asks for it)" || bad "no certificate: $(ls "$T/data/banana" 2>&1)"
 echo "bshare 6c. checked and tried again: a failed upload sent again, a file that arrived different isn't \"Sent\", nothing taken isn't either"
 rm -f "$T/out/shot.png"; echo 1 > "$T/flaky"
-"$B" send mac-fp "$T/send/shot.png" 2>>"$T/send.log" && ok "a failed upload: sent again, exit 0" || bad "flaky: exit $? ($(tail -n2 "$T/data/banana/logs/bshare.log"))"
+"$B" send mac-fp "$T/send/shot.png" 2>>"$T/send.log" & SEND=$!
+sleep 1    # (in the 2 s before its retry)
+[ "$(cat "$T/run/awake.d/bshare-send" 2>/dev/null)" = "$SEND" ] && ok "awake while it sends (awake.d/bshare-send: its pid)" || bad "awake.d: $(ls "$T/run/awake.d" 2>&1)"
+wait $SEND && ok "a failed upload: sent again, exit 0" || bad "flaky: exit $? ($(tail -n2 "$T/data/banana/logs/bshare.log"))"
+[ ! -e "$T/run/awake.d/bshare-send" ] && ok "awake no more once it's done" || bad "awake.d/bshare-send left"
 cmp -s "$T/send/shot.png" "$T/out/shot.png" && grep -q "^done	My Mac	1	1	" "$T/run/bshare-send" && ok "arrived on the second try: done" || bad "flaky: $(cat "$T/run/bshare-send")"
 grep -q "shot.png to My Mac: answered 500, trying again" "$T/data/banana/logs/bshare.log" && ok "the retry logged" || bad "no retry in the log"
 echo 5 > "$T/flaky"
