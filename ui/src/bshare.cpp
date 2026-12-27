@@ -166,6 +166,34 @@ namespace
 	// its SHA-256. Made once (an EC P-256 key, self-signed, ten years), kept in banana/bshare on the card.
 	std::string certPath, keyPath;
 
+	// A file's SHA-256 as it moves (LocalSend's own "sha256" for a file: lowercase hex), sent or received a piece at
+	// a time: what arrived is checked against what left, not only its size
+	struct Sha256
+	{
+		EVP_MD_CTX* c = EVP_MD_CTX_new();
+		Sha256() { reset(); }
+		~Sha256() { EVP_MD_CTX_free(c); }
+		Sha256(const Sha256&) = delete;
+		Sha256& operator=(const Sha256&) = delete;
+		void reset() { EVP_DigestInit_ex(c, EVP_sha256(), nullptr); }
+		void add(const void* p, size_t n) { EVP_DigestUpdate(c, p, n); }
+		std::string hex()
+		{
+			unsigned char md[EVP_MAX_MD_SIZE];
+			unsigned int ml = 0;
+			EVP_DigestFinal_ex(c, md, &ml);
+			std::string h;
+			char b[3];
+			for (unsigned i = 0; i < ml; i++) { snprintf(b, sizeof b, "%02x", md[i]); h += b; }
+			return h;
+		}
+	};
+	std::string lowerHex(std::string s)
+	{
+		for (char& ch : s) ch = (char)tolower((unsigned char)ch);
+		return s.size() == 64 && s.find_first_not_of("0123456789abcdef") == std::string::npos ? s : "";
+	}
+
 	std::string derFingerprint(X509* x)
 	{
 		unsigned char* der = nullptr;
@@ -419,7 +447,7 @@ namespace
 	}
 
 	// ---- receiving -------------------------------------------------------------------------------------------------
-	struct RFile { std::string name, token, dest; long long size = -1; bool done = false, busy = false, failed = false; };
+	struct RFile { std::string name, token, dest, sha256; long long size = -1; bool done = false, busy = false, failed = false; };
 	struct Session
 	{
 		std::string id, ip, from;
@@ -674,6 +702,8 @@ namespace
 			if (!(sz >= 0 && sz <= (double)(1LL << 50))) { answer(r.fd, 400, "{\"message\":\"Invalid file size\"}"); return; }
 			rf.size = (long long)sz;
 			rf.token = randomHex(24);
+			// (LocalSend's optional "sha256": the file checked against it when it comes, and refused if it differs)
+			rf.sha256 = lowerHex(f.second->str("sha256"));
 			std::string ext = lowerExt(rf.name);
 			auto g = rf.name.find('/') == std::string::npos ? games.find(ext) : games.end();
 			if (g != games.end()) { rf.dest = data + "/roms/" + g->second + "/" + rf.name; s->games = true; }
@@ -823,7 +853,7 @@ namespace
 	void upload(Req& r)
 	{
 		std::string sid = r.param("sessionId"), fid = r.param("fileId"), token = r.param("token");
-		std::string tmp, dest, from, tag;
+		std::string tmp, dest, from, tag, want;
 		long long size;
 		{
 			std::lock_guard<std::mutex> l(sessMu);
@@ -834,7 +864,7 @@ namespace
 			// both were counted)
 			if (f->second.busy) { answer(r.fd, 409, "{\"message\":\"Blocked by another upload\"}"); return; }
 			f->second.busy = true;
-			dest = f->second.dest; size = f->second.size; from = session->from;
+			dest = f->second.dest; size = f->second.size; from = session->from; want = f->second.sha256;
 			tag = session->id.substr(0, 12) + "-" + std::to_string(std::distance(session->files.begin(), f));
 			session->last = now();
 		}
@@ -857,9 +887,11 @@ namespace
 		for (char& c : holdName) if (!isalnum((unsigned char)c) && c != '-' && c != '.' && c != '_') c = '-';
 		WifiHold fast(holdName);
 		long long written = 0;
+		Sha256 sum;
 		long long n = readBody(r, [&](const char* p, size_t len)
 		{
 			if (fwrite(p, 1, len, out) != len) return false;
+			sum.add(p, len);
 			// (the room is looked at again every 8 MB: something else writing on the card meanwhile, a download, a
 			// game's saves, isn't in the sum made at the start, and the card was filled to its last byte)
 			if ((written += (long long)len) >= (8LL << 20))
@@ -875,7 +907,13 @@ namespace
 			if (now() - stateAt > 0.5) { stateAt = now(); receiveState(*session, "receiving"); }
 			return true;
 		}, size);
-		bool ok = fclose(out) == 0 && n >= 0 && n == size;
+		// on the card before it is answered: a 200 told the sender "Sent" while the file was still only in memory, and a
+		// handheld turned off (or out of battery) right after lost it, or kept it cut short
+		bool flushed = fflush(out) == 0 && fsync(fileno(out)) == 0;
+		bool ok = fclose(out) == 0 && flushed && n >= 0 && n == size;
+		std::string got = ok ? sum.hex() : "";
+		bool differs = ok && !want.empty() && got != want;
+		if (differs) ok = false;
 		testHold(ok ? "finish" : "cleanup");
 		// (the file stays busy until its .part is gone: freed first, a retry opened the same .part meanwhile, this
 		// unlinked it under the retry, and the retry's rename found nothing yet answered 200)
@@ -892,7 +930,8 @@ namespace
 			}
 			answer(r.fd, 500, why);
 		};
-		if (!ok || !session || session->id != sid) { failed("{\"message\":\"The file didn't arrive whole\"}"); return; }
+		if (differs) logLine("refused " + dest.substr(slash + 1) + " from " + from + ": it isn't the file that was sent (SHA-256)");
+		if (!ok || !session || session->id != sid) { failed(differs ? "{\"message\":\"The file differs from the one sent (SHA-256)\"}" : "{\"message\":\"The file didn't arrive whole\"}"); return; }
 		std::string final = freeName(dest);
 		// (a .part gone meanwhile, or a card gone read-only: the file isn't there, so it isn't done)
 		if (rename(tmp.c_str(), final.c_str()) != 0)
@@ -900,6 +939,11 @@ namespace
 			logLine("couldn't keep " + final + ": " + strerror(errno));
 			failed("{\"message\":\"Can't write on the card\"}");
 			return;
+		}
+		// (the folder's entry for it on the card too: the rename is the file's name, and lost with the folder unsynced)
+		{
+			int d = open(final.substr(0, final.rfind('/')).c_str(), O_RDONLY | O_DIRECTORY);
+			if (d >= 0) { fsync(d); close(d); }
 		}
 		auto f = session->files.find(fid);
 		// (a retry that arrived whole isn't a failed file any more: counted as both, a session ended as "partly"
@@ -910,7 +954,9 @@ namespace
 		// the menu's poll, found "receiving" for a session that had ended)
 		if (session->done + session->failed >= (int)session->files.size()) endSession(session->failed ? "partly" : "done");
 		else receiveState(*session, "receiving");
-		answer(r.fd, 200);
+		// (the file's SHA-256 as it arrived: another Bshare compares it with what it sent; LocalSend's apps read nothing
+		// from a 200, so they're none the worse)
+		answer(r.fd, 200, "{\"sha256\":\"" + got + "\"}");
 	}
 
 	void cancel(Req& r)
@@ -1257,38 +1303,70 @@ namespace
 			const JVal* tok = j ? j->get("files") : nullptr;
 			for (auto& f : files) if (tok) f.token = tok->str(f.id);
 		}
-		int sent = 0;
+		// Each file until it is confirmed: a 200, and (from another Bshare) the SHA-256 of what arrived the same as what
+		// left. A failed one is sent again, up to three tries (a Wi-Fi drop, a stall); one that can't be read here, or
+		// that the other side didn't want, is a file not sent, never a "Sent"
+		int sent = 0, unread = 0, skipped = 0;
 		for (size_t i = 0; i < files.size() && !sendStop; i++)
 		{
 			SFile& f = files[i];
 			sending.i = (int)i + 1;
-			if (f.token.empty()) { sending.base += f.size; continue; }	// (the other side already has it)
-			FILE* in = fopen(f.path.c_str(), "rb");
-			if (!in) continue;
-			std::string r2;
-			char* sid = curl_easy_escape(nullptr, session.c_str(), 0);
-			std::string url = root + "upload?sessionId=" + sid + "&fileId=" + f.id + "&token=" + f.token;
-			curl_free(sid);
-			CURL* u = curlFor(url, r2);
-			curl_slist* uh = curl_slist_append(nullptr, "Content-Type: application/octet-stream");
-			curl_easy_setopt(u, CURLOPT_HTTPHEADER, uh);
-			curl_easy_setopt(u, CURLOPT_POST, 1L);
-			curl_easy_setopt(u, CURLOPT_READDATA, in);
-			curl_easy_setopt(u, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)f.size);
-			curl_easy_setopt(u, CURLOPT_NOPROGRESS, 0L);
-			curl_easy_setopt(u, CURLOPT_XFERINFOFUNCTION, progress);
-			curl_easy_setopt(u, CURLOPT_LOW_SPEED_LIMIT, 1L);	// (stalled half a minute: given up)
-			curl_easy_setopt(u, CURLOPT_LOW_SPEED_TIME, 30L);
-			CURLcode urc = curl_easy_perform(u);
-			long ucode = 0;
-			curl_easy_getinfo(u, CURLINFO_RESPONSE_CODE, &ucode);
-			curl_easy_cleanup(u);
-			curl_slist_free_all(uh);
-			fclose(in);
+			if (f.token.empty()) { skipped++; sending.base += f.size; logLine("send: " + f.rel + " to " + sending.alias + ": not wanted there"); continue; }
+			bool ok = false;
+			std::string why;
+			for (int attempt = 1; attempt <= 3 && !ok && !sendStop; attempt++)
+			{
+				if (attempt > 1) { sending.done = sending.base; sendState("sending"); sleep(attempt == 2 ? 2 : 5); if (sendStop) break; }
+				FILE* in = fopen(f.path.c_str(), "rb");
+				if (!in) { why = std::string("can't read it here (") + strerror(errno) + ")"; break; }
+				struct Reading { FILE* in; Sha256 sum; long long n = 0; } rd{ in, {}, 0 };
+				std::string r2;
+				char* sid = curl_easy_escape(nullptr, session.c_str(), 0);
+				std::string url = root + "upload?sessionId=" + sid + "&fileId=" + f.id + "&token=" + f.token;
+				curl_free(sid);
+				CURL* u = curlFor(url, r2);
+				curl_slist* uh = curl_slist_append(nullptr, "Content-Type: application/octet-stream");
+				curl_easy_setopt(u, CURLOPT_HTTPHEADER, uh);
+				curl_easy_setopt(u, CURLOPT_POST, 1L);
+				curl_easy_setopt(u, CURLOPT_READFUNCTION, (curl_read_callback)[](char* b, size_t sz, size_t n, void* p) -> size_t
+				{
+					Reading* x = (Reading*)p;
+					size_t got = fread(b, 1, sz * n, x->in);
+					x->sum.add(b, got);
+					x->n += (long long)got;
+					return got;
+				});
+				curl_easy_setopt(u, CURLOPT_READDATA, &rd);
+				curl_easy_setopt(u, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)f.size);
+				curl_easy_setopt(u, CURLOPT_NOPROGRESS, 0L);
+				curl_easy_setopt(u, CURLOPT_XFERINFOFUNCTION, progress);
+				curl_easy_setopt(u, CURLOPT_LOW_SPEED_LIMIT, 1L);	// (stalled half a minute: given up, then tried again)
+				curl_easy_setopt(u, CURLOPT_LOW_SPEED_TIME, 30L);
+				CURLcode urc = curl_easy_perform(u);
+				long ucode = 0;
+				curl_easy_getinfo(u, CURLINFO_RESPONSE_CODE, &ucode);
+				curl_easy_cleanup(u);
+				curl_slist_free_all(uh);
+				bool readAll = !ferror(in) && rd.n == f.size;
+				fclose(in);
+				if (urc != CURLE_OK) why = curl_easy_strerror(urc);
+				else if (ucode != 200) why = "answered " + std::to_string(ucode);
+				else if (!readAll) why = "it changed here while it was sent";
+				else
+				{
+					JPtr j = parseJson(r2);
+					std::string theirs = j ? lowerHex(j->str("sha256")) : "";
+					if (!theirs.empty() && theirs != rd.sum.hex()) why = "it arrived different (SHA-256)";
+					else ok = true;
+				}
+				// (refused for good: a token or session no longer valid, or the card there is full; not worth a retry)
+				if (!ok && urc == CURLE_OK && (ucode == 403 || ucode == 404)) break;
+				if (!ok && !sendStop) logLine("send: " + f.rel + " to " + sending.alias + ": " + why + (attempt < 3 ? ", trying again" : ""));
+			}
 			sending.base += f.size;
 			sending.done = sending.base;
-			if (urc == CURLE_OK && ucode == 200) sent++;
-			else if (!sendStop) logLine("send: " + f.rel + " to " + sending.alias + ": " + (urc != CURLE_OK ? curl_easy_strerror(urc) : std::to_string(ucode)));
+			if (ok) sent++;
+			else if (!sendStop && why.compare(0, 13, "can't read it") == 0) { unread++; logLine("send: " + f.rel + ": " + why); }
 			sendState("sending");
 		}
 		if (sendStop && !session.empty())
@@ -1301,9 +1379,13 @@ namespace
 			curl_easy_cleanup(x);
 		}
 		sending.i = sent;
-		const char* what = sendStop ? "stopped" : sent == (int)files.size() || code == 204 ? "done" : "partly";
+		// "done" only with every file confirmed. A 204 (the other side wanted none of them) was shown as "Sent to ...,
+		// all the files arrived" with nothing sent: it is "none" now, as is a send whose files all failed ("failed")
+		const char* what = sendStop ? "stopped" : sent == (int)files.size() ? "done" : code == 204 || (sent == 0 && skipped == (int)files.size()) ? "none" :
+			sent == 0 ? "failed" : "partly";
 		sendState(what);
-		logLine("sent " + std::to_string(sent) + " of " + std::to_string(files.size()) + " files to " + sending.alias + " (" + to.ip + "): " + what);
+		logLine("sent " + std::to_string(sent) + " of " + std::to_string(files.size()) + " files to " + sending.alias + " (" + to.ip + "): " + what +
+			(unread ? ", " + std::to_string(unread) + " not readable here" : "") + (skipped ? ", " + std::to_string(skipped) + " not wanted there" : ""));
 		return sent == (int)files.size() ? 0 : 1;
 	}
 }

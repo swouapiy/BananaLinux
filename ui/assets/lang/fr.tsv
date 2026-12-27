@@ -2484,6 +2484,11 @@ settings		The PIN is in LocalSend there (Settings, Require PIN). Send again to t
 settings		It asks there first.	L'appareil demande d'abord.
 settings		You can leave: it carries on.	Vous pouvez partir : cela continue.
 settings		All the files arrived.	Tous les fichiers sont arrivés.
+settings		Nothing was sent	Rien n'a été envoyé
+settings		All the files arrived, each checked.	Tous les fichiers sont arrivés, chacun vérifié.
+settings		Some files didn't arrive, even after three tries. Send again for the rest.	Certains fichiers ne sont pas arrivés, même après trois essais. Renvoyez pour le reste.
+settings		None of the files arrived, even after three tries.	Aucun fichier n'est arrivé, même après trois essais.
+settings		The device took none of the files.	L'appareil n'a pris aucun des fichiers.
 settings		The device couldn't be reached. Is LocalSend open, on the same Wi-Fi?	L'appareil n'a pas pu être joint. LocalSend est-il ouvert, sur le même Wi-Fi ?
 settings		Whether devices can send to {name} while Bshare is closed.	Si les appareils peuvent envoyer à {name} quand Bshare est fermé.
 settings		A notification asks; Bshare's Receive page answers.	Une notification demande ; la page Recevoir de Bshare répond.

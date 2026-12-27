@@ -382,6 +382,28 @@ try:
     with urllib.request.urlopen(base + "info", timeout=5) as r: alive = r.status == 200
 except Exception: alive = False
 check(threads <= 40 and alive, "100 connections that send nothing: %d threads (at most 32 served), and the receiver answers once they close" % threads)
+print("bshare 4e. checked: the answer names what arrived (SHA-256); a file that isn't the one announced is refused")
+import hashlib
+setting("auto")
+good, other = os.urandom(5000), os.urandom(5000)
+def withsum(fid, name, data, announced):
+    f = files((fid, name, data)); f["files"][fid]["sha256"] = hashlib.sha256(announced).hexdigest().upper(); return f
+s, b = post("prepare-upload", withsum("k1", "checked.txt", good, good))
+j = json.loads(b)
+s2, b2 = post("upload?sessionId=%s&fileId=k1&token=%s" % (j["sessionId"], j["files"]["k1"]), raw=good)
+check(s2 == 200 and json.loads(b2).get("sha256") == hashlib.sha256(good).hexdigest(), "200, with the SHA-256 of what arrived (%s)" % b2[:40])
+check(open(T + "/data/banana/received/checked.txt", "rb").read() == good, "kept")
+s, b = post("prepare-upload", withsum("k2", "swapped.txt", other, good))
+j = json.loads(b)
+s2, b2 = post("upload?sessionId=%s&fileId=k2&token=%s" % (j["sessionId"], j["files"]["k2"]), raw=other)
+check(s2 == 500 and "SHA-256" in b2, "a file that differs from its announced SHA-256: 500 (%d %s)" % (s2, b2[:50]))
+check(not os.path.exists(T + "/data/banana/received/swapped.txt") and not glob.glob(T + "/data/banana/received/.swapped.txt.*"), "not kept, no .part left")
+post("cancel?sessionId=" + j["sessionId"])
+for _ in range(20):
+    if "it isn't the file that was sent" in open(T + "/data/banana/logs/bshare.log").read(): break
+    time.sleep(0.1)
+check("it isn't the file that was sent" in open(T + "/data/banana/logs/bshare.log").read(), "logged")
+
 print("bshare (receiving): %d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
 EOF
@@ -406,6 +428,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 want = open(T + "/pin").read().strip()
                 q = dict(p.split("=") for p in self.path.split("?")[1].split("&")) if "?" in self.path else {}
                 if q.get("pin") != want: return self.reply(401, json.dumps({"message": "PIN required" if "pin" not in q else "Invalid PIN"}).encode())
+            if os.path.exists(T + "/nocontent"): return self.reply(204)
             state["files"] = {k: v["fileName"] for k, v in j["files"].items()}
             open(T + "/out/info.json", "w").write(json.dumps(j["info"]))
             return self.reply(200, json.dumps({"sessionId": "S1", "files": {k: "tok-" + k for k in j["files"]}}).encode())
@@ -414,8 +437,16 @@ class H(http.server.BaseHTTPRequestHandler):
             if q.get("token") != "tok-" + q.get("fileId", ""): return self.reply(403)
             name = state["files"][q["fileId"]]
             os.makedirs(os.path.dirname(T + "/out/" + name), exist_ok=True)
+            # (flaky: its first N uploads answered 500, as a Wi-Fi drop; badsum: another Bshare saying something else
+            # arrived)
+            if os.path.exists(T + "/flaky"):
+                left = int(open(T + "/flaky").read() or 0)
+                if left > 0:
+                    open(T + "/flaky", "w").write(str(left - 1)); return self.reply(500)
             open(T + "/out/" + name, "wb").write(data)
-            return self.reply(200)
+            if os.path.exists(T + "/badsum"): return self.reply(200, json.dumps({"sha256": "0" * 64}).encode())
+            import hashlib
+            return self.reply(200, json.dumps({"sha256": hashlib.sha256(data).hexdigest()}).encode())
         self.reply(404)
 http.server.HTTPServer(("127.0.0.1", 53393), H).serve_forever()
 EOF
@@ -462,6 +493,22 @@ cmp -s "$T/data/banana/bshare/pins" "$T/pins.before" && [ ! -e "$T/data/banana/b
     ok "the PINs file kept whole, no .new left" || bad "pins: $(wc -c < "$T/data/banana/bshare/pins") bytes, $(wc -c < "$T/pins.before") before"
 rm -f "$T/pin"
 [ -s "$T/data/banana/bshare/cert.pem" ] && [ -s "$T/data/banana/bshare/key.pem" ] && ok "its certificate made, kept on the card (LocalSend asks for it)" || bad "no certificate: $(ls "$T/data/banana" 2>&1)"
+echo "bshare 6c. checked and tried again: a failed upload sent again, a file that arrived different isn't \"Sent\", nothing taken isn't either"
+rm -f "$T/out/shot.png"; echo 1 > "$T/flaky"
+"$B" send mac-fp "$T/send/shot.png" 2>>"$T/send.log" && ok "a failed upload: sent again, exit 0" || bad "flaky: exit $? ($(tail -n2 "$T/data/banana/logs/bshare.log"))"
+cmp -s "$T/send/shot.png" "$T/out/shot.png" && grep -q "^done	My Mac	1	1	" "$T/run/bshare-send" && ok "arrived on the second try: done" || bad "flaky: $(cat "$T/run/bshare-send")"
+grep -q "shot.png to My Mac: answered 500, trying again" "$T/data/banana/logs/bshare.log" && ok "the retry logged" || bad "no retry in the log"
+echo 5 > "$T/flaky"
+"$B" send mac-fp "$T/send/shot.png" "$T/send/Saves" 2>>"$T/send.log" && bad "three failed tries but exit 0" || ok "three failed tries: exit 1"
+grep -q "^partly	My Mac	2	3	" "$T/run/bshare-send" && ok "bshare-send: partly, 2 of 3 (not done)" || bad "after three tries: $(cat "$T/run/bshare-send")"
+rm -f "$T/flaky"; touch "$T/badsum"
+"$B" send mac-fp "$T/send/shot.png" 2>>"$T/send.log" && bad "arrived different but exit 0" || ok "arrived different: exit 1"
+grep -q "^failed	My Mac	0	1	" "$T/run/bshare-send" && ok "bshare-send: failed, never done" || bad "badsum: $(cat "$T/run/bshare-send")"
+grep -q "it arrived different (SHA-256)" "$T/data/banana/logs/bshare.log" && ok "logged" || bad "badsum not logged"
+rm -f "$T/badsum"; touch "$T/nocontent"
+"$B" send mac-fp "$T/send/shot.png" 2>>"$T/send.log" && bad "nothing taken but exit 0" || ok "nothing taken (204): exit 1"
+grep -q "^none	My Mac	0	1	" "$T/run/bshare-send" && ok "bshare-send: none, not done" || bad "204: $(cat "$T/run/bshare-send")"
+rm -f "$T/nocontent"
 touch "$T/decline"
 "$B" send mac-fp "$T/send/shot.png" 2>>"$T/send.log" && bad "declined but exit 0" || ok "declined: exit 1"
 grep -q "^declined	My Mac" "$T/run/bshare-send" && ok "bshare-send: declined" || bad "bshare-send: $(cat "$T/run/bshare-send")"
@@ -472,6 +519,13 @@ grep -q '^hold bshare-send$' "$T/wifi-busy.log" && grep -q '^release bshare-send
     ok "#535: and while files were sent" || bad "#535: sending: $(grep send "$T/wifi-busy.log" | head -3)"
 [ "$(grep -c '^hold ' "$T/wifi-busy.log")" = "$(grep -c '^release ' "$T/wifi-busy.log")" ] &&
     ok "#535: every hold given back" || bad "#535: $(grep -c '^hold ' "$T/wifi-busy.log") holds, $(grep -c '^release ' "$T/wifi-busy.log") releases"
+echo "bshare 6d. Bshare to Bshare: sent, checked by its SHA-256, done"
+echo "bshare_receive = auto" > "$T/data/banana/settings.conf"
+printf 'self-fp\t127.0.0.1\t53391\thttp\tOther DS\tRG DS Plus\tmobile\t%s\n' "$(date +%s)" >> "$T/run/bshare-peers"
+head -c 300000 /dev/urandom > "$T/send/Peel Notes.txt"
+"$B" send self-fp "$T/send/Peel Notes.txt" 2>>"$T/send.log" && ok "sent to another Bshare: exit 0" || bad "to Bshare: exit $? ($(tail -n2 "$T/data/banana/logs/bshare.log"))"
+cmp -s "$T/send/Peel Notes.txt" "$T/data/banana/received/Peel Notes.txt" && grep -q "^done	Other DS	1	1	" "$T/run/bshare-send" &&
+    ok "arrived whole, done" || bad "to Bshare: $(cat "$T/run/bshare-send")"
 kill $SP; wait $SP 2>/dev/null
 [ ! -f "$T/run/bshare.pid" ] && ok "serve stopped: its pid file gone" || bad "pid file left"
 grep -q " off$" "$T/data/banana/logs/bshare.log" && ok "logged off" || bad "no off in the log"
