@@ -11,7 +11,7 @@ trap 'kill $SP $FP 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$T/run" "$T/data/banana" "$T/data/roms" "$T/hold"
 cp ../system/rootfs/etc/banana/systems.conf "$T/data/banana/systems.conf"
 echo "bshare_receive = auto" > "$T/data/banana/settings.conf"
-export BSHARE_RUN=$T/run BSHARE_DATA=$T/data BSHARE_PORT=53391 BSHARE_TEST_HOLD=$T/hold
+export BSHARE_RUN=$T/run BSHARE_DATA=$T/data BSHARE_PORT=53391 BSHARE_TEST_HOLD=$T/hold BSHARE_RETRY_WAIT=2
 # (#535) the Wi-Fi's power saving held off around each file, received or sent: a stand-in for wifi-busy that writes
 # what it was asked
 printf '#!/bin/sh\necho "$1 $2" >> "%s/wifi-busy.log"\n' "$T" > "$T/wifi-busy"; chmod +x "$T/wifi-busy"
@@ -414,6 +414,53 @@ check(os.path.exists(aw) and open(aw).read().strip() == open(T + "/run/bshare.pi
 post("upload?sessionId=%s&fileId=w1&token=%s" % (j["sessionId"], j["files"]["w1"]), raw=data)
 check(not os.path.exists(aw), "done: awake no more")
 
+print("bshare 4g. cut off mid-way: the part kept, bshare-resume says how much, the rest sent from there; a wrong offset refused")
+setting("auto")
+big = os.urandom(400000)
+f = files(("r1", "resume.txt", big)); f["files"]["r1"]["sha256"] = hashlib.sha256(big).hexdigest()
+s, b = post("prepare-upload", f)
+j = json.loads(b); sid, tok = j["sessionId"], j["files"]["r1"]
+half = 150000
+sk = socket.create_connection(("127.0.0.1", 53391))
+sk.sendall(("POST /api/localsend/v2/upload?sessionId=%s&fileId=r1&token=%s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n" % (sid, tok, len(big))).encode() + big[:half])
+time.sleep(0.5); sk.close()
+for _ in range(30):
+    with urllib.request.urlopen(base + "bshare-resume?sessionId=%s&fileId=r1&token=%s" % (sid, tok), timeout=5) as r: have = json.loads(r.read())["have"]
+    if have: break
+    time.sleep(0.1)
+check(have == half, "bshare-resume: %d bytes kept (sent %d)" % (have, half))
+check(open(T + "/run/bshare-receive").read().startswith("receiving"), "the session still open for the retry (%s)" % open(T + "/run/bshare-receive").read().strip()[:30])
+s2, b2 = post("upload?sessionId=%s&fileId=r1&token=%s&offset=%d" % (sid, tok, half + 1), raw=big[half + 1:])
+check(s2 == 409, "an offset that isn't where it stopped: 409 (%d)" % s2)
+with urllib.request.urlopen(base + "bshare-resume?sessionId=%s&fileId=r1&token=%s" % (sid, tok), timeout=5) as r: have = json.loads(r.read())["have"]
+check(have == 0, "and the part dropped: have 0")
+sk = socket.create_connection(("127.0.0.1", 53391))
+sk.sendall(("POST /api/localsend/v2/upload?sessionId=%s&fileId=r1&token=%s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n" % (sid, tok, len(big))).encode() + big[:half])
+time.sleep(0.5); sk.close()
+for _ in range(30):
+    with urllib.request.urlopen(base + "bshare-resume?sessionId=%s&fileId=r1&token=%s" % (sid, tok), timeout=5) as r: have = json.loads(r.read())["have"]
+    if have: break
+    time.sleep(0.1)
+s2, b2 = post("upload?sessionId=%s&fileId=r1&token=%s&offset=%d" % (sid, tok, have), raw=big[have:])
+check(s2 == 200 and json.loads(b2)["sha256"] == hashlib.sha256(big).hexdigest(), "the rest from %d: 200, the whole file's SHA-256" % have)
+check(open(T + "/data/banana/received/resume.txt", "rb").read() == big, "the file whole")
+check(not glob.glob(T + "/data/banana/received/.resume.txt.*"), "no .part left")
+check(open(T + "/run/bshare-receive").read().startswith("done"), "done")
+
+print("bshare 4h. a failed last file: the session waits for the sender's retry, then ends partly")
+f = files(("p1", "lost.txt", b"x" * 1000))
+s, b = post("prepare-upload", f)
+j = json.loads(b); sid, tok = j["sessionId"], j["files"]["p1"]
+sk = socket.create_connection(("127.0.0.1", 53391))
+sk.sendall(("POST /api/localsend/v2/upload?sessionId=%s&fileId=p1&token=%s HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n" % (sid, tok)).encode() + b"x" * 10)
+time.sleep(0.3); sk.close(); time.sleep(0.5)
+check(open(T + "/run/bshare-receive").read().startswith("receiving"), "right after the failure: still open")
+for _ in range(60):
+    if open(T + "/run/bshare-receive").read().startswith("partly"): break
+    time.sleep(0.1)
+check(open(T + "/run/bshare-receive").read().startswith("partly"), "no retry: partly a moment later (%s)" % open(T + "/run/bshare-receive").read().strip()[:20])
+check(not glob.glob(T + "/data/banana/received/.lost.txt.*"), "its part taken away")
+
 print("bshare (receiving): %d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
 EOF
@@ -423,12 +470,17 @@ R1=$?
 mkdir -p "$T/out" "$T/send/Saves"
 head -c 50000 /dev/urandom > "$T/send/shot.png"; echo save > "$T/send/Saves/a.sav"; echo save2 > "$T/send/Saves/b.sav"
 python3 -I - "$T" <<'EOF' & FP=$!
-import http.server, json, sys, os
+import http.server, json, sys, os, threading, time
 T = sys.argv[1]; state = {"files": {}}
+inflight = [0, 0]; lk = threading.Lock()   # (uploads under way now, the most at once: Bshare sends several together)
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def reply(self, code, body=b""):
         self.send_response(code); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        if self.path.startswith("/api/localsend/v2/bshare-resume"):
+            return self.reply(200, json.dumps({"have": state.get("kept", 0)}).encode())
+        self.reply(404)
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0); data = self.rfile.read(n)
         if self.path.startswith("/api/localsend/v2/prepare-upload"):
@@ -442,13 +494,26 @@ class H(http.server.BaseHTTPRequestHandler):
             state["files"] = {k: v["fileName"] for k, v in j["files"].items()}
             open(T + "/out/info.json", "w").write(json.dumps(j["info"]))
             return self.reply(200, json.dumps({"sessionId": "S1", "files": {k: "tok-" + k for k in j["files"]}}).encode())
+        if self.path.startswith("/api/localsend/v2/bshare-resume"):   # (as another Bshare: how much it kept)
+            return self.reply(200, json.dumps({"have": state.get("kept", 0)}).encode())
         if self.path.startswith("/api/localsend/v2/upload"):
             q = dict(p.split("=") for p in self.path.split("?")[1].split("&"))
+            # (resume: the first try's first half kept, then the connection cut; the retry must send the rest from there)
+            if os.path.exists(T + "/cutonce") and "offset" not in q:
+                os.remove(T + "/cutonce"); state["kept"] = len(data) // 2; state["head"] = data[:len(data) // 2]
+                self.close_connection = True; self.connection.shutdown(2); return
+            if "offset" in q:
+                open(T + "/out/offset", "w").write(q["offset"]); data = state.pop("head", b"") + data; state["kept"] = 0
             if q.get("token") != "tok-" + q.get("fileId", ""): return self.reply(403)
             name = state["files"][q["fileId"]]
             os.makedirs(os.path.dirname(T + "/out/" + name), exist_ok=True)
             # (flaky: its first N uploads answered 500, as a Wi-Fi drop; badsum: another Bshare saying something else
             # arrived)
+            with lk:
+                inflight[0] += 1; inflight[1] = max(inflight[1], inflight[0])
+                open(T + "/out/maxpar", "w").write(str(inflight[1]))
+            time.sleep(0.2)
+            with lk: inflight[0] -= 1
             if os.path.exists(T + "/flaky"):
                 left = int(open(T + "/flaky").read() or 0)
                 if left > 0:
@@ -458,7 +523,7 @@ class H(http.server.BaseHTTPRequestHandler):
             import hashlib
             return self.reply(200, json.dumps({"sha256": hashlib.sha256(data).hexdigest()}).encode())
         self.reply(404)
-http.server.HTTPServer(("127.0.0.1", 53393), H).serve_forever()
+http.server.ThreadingHTTPServer(("127.0.0.1", 53393), H).serve_forever()
 EOF
 sleep 0.5
 printf 'mac-fp\t127.0.0.1\t53393\thttp\tMy Mac\tMacBook\tdesktop\t%s\n' "$(date +%s)" > "$T/run/bshare-peers.test"
@@ -497,7 +562,8 @@ for i in $(seq 300); do printf 'other-fp-%03d\t%04d\n' "$i" "$i"; done > "$T/dat
 cp "$T/data/banana/bshare/pins" "$T/pins.before"
 echo 5151 > "$T/pin"
 rm -f "$T/out/shot.png"
-(trap '' XFSZ; ulimit -f 4; "$B" send --pin 5151 mac-fp "$T/send/shot.png") 2>>"$T/send.log"
+# (its Wi-Fi hold not logged: the log is past the limit by now, and its line was cut short, a hold counted as none)
+(trap '' XFSZ; ulimit -f 4; BANANA_WIFI_BUSY=/bin/true "$B" send --pin 5151 mac-fp "$T/send/shot.png") 2>>"$T/send.log"
 cmp -s "$T/send/shot.png" "$T/out/shot.png" && ok "sent all the same" || bad "shot.png not sent with a full card"
 cmp -s "$T/data/banana/bshare/pins" "$T/pins.before" && [ ! -e "$T/data/banana/bshare/pins.new" ] &&
     ok "the PINs file kept whole, no .new left" || bad "pins: $(wc -c < "$T/data/banana/bshare/pins") bytes, $(wc -c < "$T/pins.before") before"
@@ -513,13 +579,19 @@ wait $SEND && ok "a failed upload: sent again, exit 0" || bad "flaky: exit $? ($
 cmp -s "$T/send/shot.png" "$T/out/shot.png" && grep -q "^done	My Mac	1	1	" "$T/run/bshare-send" && ok "arrived on the second try: done" || bad "flaky: $(cat "$T/run/bshare-send")"
 grep -q "shot.png to My Mac: answered 500, trying again" "$T/data/banana/logs/bshare.log" && ok "the retry logged" || bad "no retry in the log"
 echo 5 > "$T/flaky"
-"$B" send mac-fp "$T/send/shot.png" "$T/send/Saves" 2>>"$T/send.log" && bad "three failed tries but exit 0" || ok "three failed tries: exit 1"
+# (one file at a time here: five failures shared among three files sent at once could leave none failed three times)
+BSHARE_PARALLEL=1 "$B" send mac-fp "$T/send/shot.png" "$T/send/Saves" 2>>"$T/send.log" && bad "three failed tries but exit 0" || ok "three failed tries: exit 1"
 grep -q "^partly	My Mac	2	3	" "$T/run/bshare-send" && ok "bshare-send: partly, 2 of 3 (not done)" || bad "after three tries: $(cat "$T/run/bshare-send")"
 rm -f "$T/flaky"; touch "$T/badsum"
 "$B" send mac-fp "$T/send/shot.png" 2>>"$T/send.log" && bad "arrived different but exit 0" || ok "arrived different: exit 1"
 grep -q "^failed	My Mac	0	1	" "$T/run/bshare-send" && ok "bshare-send: failed, never done" || bad "badsum: $(cat "$T/run/bshare-send")"
 grep -q "it arrived different (SHA-256)" "$T/data/banana/logs/bshare.log" && ok "logged" || bad "badsum not logged"
-rm -f "$T/badsum"; touch "$T/nocontent"
+rm -f "$T/badsum"; rm -f "$T/out/shot.png"; touch "$T/cutonce"
+"$B" send mac-fp "$T/send/shot.png" 2>>"$T/send.log" && ok "cut off mid-way: exit 0" || bad "cutonce: exit $? ($(tail -n2 "$T/data/banana/logs/bshare.log"))"
+[ "$(cat "$T/out/offset" 2>/dev/null)" = 25000 ] && cmp -s "$T/send/shot.png" "$T/out/shot.png" &&
+    ok "the retry went on from 25000 bytes, the file whole" || bad "resume: offset $(cat "$T/out/offset" 2>&1), $(cmp "$T/send/shot.png" "$T/out/shot.png" 2>&1)"
+grep -q "shot.png to My Mac: going on from 25000 bytes" "$T/data/banana/logs/bshare.log" && ok "logged" || bad "resume not logged"
+touch "$T/nocontent"
 "$B" send mac-fp "$T/send/shot.png" 2>>"$T/send.log" && bad "nothing taken but exit 0" || ok "nothing taken (204): exit 1"
 grep -q "^none	My Mac	0	1	" "$T/run/bshare-send" && ok "bshare-send: none, not done" || bad "204: $(cat "$T/run/bshare-send")"
 rm -f "$T/nocontent"
@@ -553,6 +625,15 @@ grep -q "^T	[0-9]*	sent	My Mac	mac-fp	partly	2	3	" "$H" && grep -q "^F	failed	$T
     ok "a partly send: the file that didn't arrive marked failed" || bad "partly: $(grep partly "$H")"
 grep -q "^T	[0-9]*	sent	My Mac	mac-fp	declined	0	1	" "$H" || grep -q "^T	[0-9]*	sent	My Mac	mac-fp	none	0	1	" "$H" &&
     ok "a send nothing came of: kept as such" || bad "none/declined: $(grep -c '	none	\|	declined	' "$H")"
+echo "bshare 6f. several files at once: to the made-up app and to another Bshare, all of them arrived"
+mkdir -p "$T/send/Many"; for i in 1 2 3 4 5 6; do head -c $((20000 + i * 1000)) /dev/urandom > "$T/send/Many/art$i.png"; done
+rm -f "$T/out/maxpar" "$T/decline"
+"$B" send mac-fp "$T/send/Many" 2>>"$T/send.log" && grep -q "^done	My Mac	6	6	" "$T/run/bshare-send" && ok "6 files to the made-up app: done" || bad "many: $(cat "$T/run/bshare-send")"
+[ "$(cat "$T/out/maxpar" 2>/dev/null)" -ge 2 ] && ok "$(cat "$T/out/maxpar") of them at once" || bad "one at a time ($(cat "$T/out/maxpar" 2>&1))"
+for i in 1 2 3 4 5 6; do cmp -s "$T/send/Many/art$i.png" "$T/out/Many/art$i.png" || bad "art$i.png not whole"; done
+"$B" send self-fp "$T/send/Many" 2>>"$T/send.log" && grep -q "^done	Other DS	6	6	" "$T/run/bshare-send" && ok "6 files to another Bshare at once: done" || bad "many to Bshare: $(cat "$T/run/bshare-send")"
+n=0; for i in 1 2 3 4 5 6; do cmp -s "$T/send/Many/art$i.png" "$T/data/banana/received/Many/art$i.png" && n=$((n + 1)); done
+[ $n = 6 ] && ok "all 6 whole there" || bad "$n of 6 whole at the other Bshare"
 kill $SP; wait $SP 2>/dev/null
 [ ! -f "$T/run/bshare.pid" ] && ok "serve stopped: its pid file gone" || bad "pid file left"
 grep -q " off$" "$T/data/banana/logs/bshare.log" && ok "logged off" || bad "no off in the log"

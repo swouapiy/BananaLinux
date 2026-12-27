@@ -264,6 +264,8 @@ namespace
 		Sha256& operator=(const Sha256&) = delete;
 		void reset() { EVP_DigestInit_ex(c, EVP_sha256(), nullptr); }
 		void add(const void* p, size_t n) { EVP_DigestUpdate(c, p, n); }
+		// (a copy of the sum so far: a file cut off mid-way goes on from it, its first part not read again)
+		std::shared_ptr<Sha256> clone() const { auto x = std::make_shared<Sha256>(); EVP_MD_CTX_copy_ex(x->c, c); return x; }
 		std::string hex()
 		{
 			unsigned char md[EVP_MAX_MD_SIZE];
@@ -534,7 +536,11 @@ namespace
 	}
 
 	// ---- receiving -------------------------------------------------------------------------------------------------
-	struct RFile { std::string name, token, dest, sha256, saved; long long size = -1; bool done = false, busy = false, failed = false; };
+	// (part, partial, partSum: a file cut off mid-way, kept to go on from - another Bshare asks bshare-resume, then
+	// sends the rest with &offset=)
+	struct RFile { std::string name, token, dest, sha256, saved, part; long long partial = 0; std::shared_ptr<Sha256> partSum; long long size = -1; bool done = false, busy = false, failed = false; };
+	// a failed file's retries (another Bshare tries three times, 2 s then 5 s apart) before its session ends "partly"
+	double RETRY_WAIT = 20;
 	struct Session
 	{
 		std::string id, ip, from, fp;	// (fp: the sender's fingerprint, for Recent)
@@ -581,6 +587,7 @@ namespace
 		Session& s = *session;
 		rememberReceived(s, what);
 		receiveAwake.off();
+		for (auto& f : s.files) if (!f.second.done && !f.second.part.empty()) unlink(f.second.part.c_str());	// (cut-off files' parts: nothing goes on from them now)
 		// (logged first: a reader that sees the state's end finds the log line too)
 		logLine(std::string("received ") + std::to_string(s.done) + " of " + std::to_string(s.files.size()) + " files (" +
 			std::to_string(s.got) + " bytes) from " + s.from + " (" + s.ip + "): " + what);
@@ -966,6 +973,9 @@ namespace
 		std::string sid = r.param("sessionId"), fid = r.param("fileId"), token = r.param("token");
 		std::string tmp, dest, from, tag, want;
 		long long size;
+		// (&offset=: the rest of a file cut off mid-way, from where its kept part ends; another Bshare's retry)
+		long long offset = atoll(r.param("offset").c_str());
+		std::shared_ptr<Sha256> resumeSum;
 		{
 			std::lock_guard<std::mutex> l(sessMu);
 			if (!session || session->id != sid) { answer(r.fd, 403, "{\"message\":\"Invalid session\"}"); return; }
@@ -974,6 +984,21 @@ namespace
 			// (one upload of a file at a time: a second one of the same file wrote into the same .part meanwhile, and
 			// both were counted)
 			if (f->second.busy) { answer(r.fd, 409, "{\"message\":\"Blocked by another upload\"}"); return; }
+			if (offset != 0)
+			{
+				struct stat pst;
+				bool can = offset > 0 && offset == f->second.partial && f->second.partSum && offset < f->second.size &&
+					stat(f->second.part.c_str(), &pst) == 0 && pst.st_size == offset;
+				if (!can)
+				{
+					// (not where it stopped: the part dropped, and the sender starts again from the beginning)
+					if (!f->second.part.empty()) unlink(f->second.part.c_str());
+					f->second.partial = 0; f->second.partSum.reset();
+					answer(r.fd, 409, "{\"message\":\"Can't go on from there: send it whole\"}");
+					return;
+				}
+				resumeSum = f->second.partSum->clone();
+			}
 			f->second.busy = true;
 			dest = f->second.dest; size = f->second.size; from = session->from; want = f->second.sha256;
 			tag = session->id.substr(0, 12) + "-" + std::to_string(std::distance(session->files.begin(), f));
@@ -983,6 +1008,10 @@ namespace
 		mkdirs(dest.substr(0, slash));
 		dropOtherParts(dest.substr(0, slash + 1), dest.substr(slash + 1), tag.substr(0, 12));
 		tmp = partName(dest.substr(0, slash + 1), dest.substr(slash + 1), tag);
+		{
+			std::lock_guard<std::mutex> l(sessMu);
+			if (session && session->id == sid) { auto f = session->files.find(fid); if (f != session->files.end()) f->second.part = tmp; }
+		}
 		auto notBusy = [&]()
 		{
 			std::lock_guard<std::mutex> l(sessMu);
@@ -990,7 +1019,7 @@ namespace
 			auto f = session->files.find(fid);
 			if (f != session->files.end()) f->second.busy = false;
 		};
-		FILE* out = fopen(tmp.c_str(), "wb");
+		FILE* out = fopen(tmp.c_str(), offset > 0 ? "ab" : "wb");
 		// (written to the card in 1 MB pieces, not stdio's 4 KB: an SD card takes large writes far faster)
 		std::vector<char> obuf(1 << 20);
 		if (out) setvbuf(out, obuf.data(), _IOFBF, obuf.size());
@@ -1000,12 +1029,14 @@ namespace
 		std::string holdName = "bshare-" + tag;
 		for (char& c : holdName) if (!isalnum((unsigned char)c) && c != '-' && c != '.' && c != '_') c = '-';
 		WifiHold fast(holdName);
-		long long written = 0;
+		long long written = 0, bytesIn = 0;
 		Sha256 sum;
+		if (resumeSum) EVP_MD_CTX_copy_ex(sum.c, resumeSum->c);	// (the sum of the part already here)
 		long long n = readBody(r, [&](const char* p, size_t len)
 		{
 			if (fwrite(p, 1, len, out) != len) return false;
 			sum.add(p, len);
+			bytesIn += (long long)len;
 			// (the room is looked at again every 8 MB: something else writing on the card meanwhile, a download, a
 			// game's saves, isn't in the sum made at the start, and the card was filled to its last byte)
 			if ((written += (long long)len) >= (8LL << 20))
@@ -1021,11 +1052,15 @@ namespace
 			receiveAwake.touch();
 			if (now() - stateAt > 0.5) { stateAt = now(); receiveState(*session, "receiving"); }
 			return true;
-		}, size);
+		}, size - offset);
 		// on the card before it is answered: a 200 told the sender "Sent" while the file was still only in memory, and a
 		// handheld turned off (or out of battery) right after lost it, or kept it cut short
 		bool flushed = fflush(out) == 0 && fsync(fileno(out)) == 0;
-		bool ok = fclose(out) == 0 && flushed && n >= 0 && n == size;
+		bool closed = fclose(out) == 0;
+		bool ok = closed && flushed && n >= 0 && n == size - offset;
+		// (cut off mid-way, the part written whole: kept to go on from, with the sum so far)
+		bool resumable = !ok && closed && flushed && bytesIn > 0 && offset + bytesIn < size;
+		std::shared_ptr<Sha256> keepSum = resumable ? sum.clone() : nullptr;
 		std::string got = ok ? sum.hex() : "";
 		bool differs = ok && !want.empty() && got != want;
 		if (differs) ok = false;
@@ -1035,13 +1070,23 @@ namespace
 		std::lock_guard<std::mutex> l(sessMu);
 		auto failed = [&](const char* why)
 		{
-			unlink(tmp.c_str());
+			bool keep = resumable && session && session->id == sid;
+			if (!keep) unlink(tmp.c_str());
 			if (session && session->id == sid)
 			{
-				session->got -= std::max(0LL, n);
+				if (!keep) session->got -= offset + bytesIn;
 				auto f = session->files.find(fid);
 				// (counted once: a file that fails twice is one file that didn't arrive)
-				if (f != session->files.end()) { f->second.busy = false; if (!f->second.failed) { f->second.failed = true; session->failed++; } }
+				if (f != session->files.end())
+				{
+					f->second.busy = false;
+					f->second.partial = keep ? offset + bytesIn : 0;
+					f->second.partSum = keep ? keepSum : nullptr;
+					if (!f->second.failed) { f->second.failed = true; session->failed++; }
+				}
+				// (a failed file gets its sender's retries before the session ends: serve() ends it "partly" once
+				// it has been quiet for RETRY_WAIT; ended here at once, the retry found no session and was refused)
+				session->last = now();
 			}
 			answer(r.fd, 500, why);
 		};
@@ -1067,13 +1112,30 @@ namespace
 		session->done++;
 		// (the state is written before the answer: a sender that reads it as soon as its last file is answered, and
 		// the menu's poll, found "receiving" for a session that had ended)
-		if (session->done + session->failed >= (int)session->files.size()) endSession(session->failed ? "partly" : "done");
-		else receiveState(*session, "receiving");
+		if (session->done >= (int)session->files.size()) endSession("done");
+		else receiveState(*session, "receiving");	// (every file tried but some failed: the retries' wait, serve()'s)
 		// (the file's SHA-256 as it arrived: another Bshare compares it with what it sent; LocalSend's apps read nothing
 		// from a 200, so they're none the worse)
 		// (and where it went, on this card: another Bshare's Recent shows it)
 		std::string where = final.compare(0, data.size() + 1, data + "/") == 0 ? final.substr(data.size() + 1) : final;
 		answer(r.fd, 200, "{\"sha256\":\"" + got + "\",\"path\":\"" + esc(where) + "\"}");
+	}
+
+	// bshare-resume (Bshare's own, not LocalSend's): how much of a file cut off mid-way is kept here, so another Bshare's
+	// retry sends only the rest ({"have": 0} when nothing is)
+	void resume(Req& r)
+	{
+		std::lock_guard<std::mutex> l(sessMu);
+		long long have = 0;
+		if (session && session->id == r.param("sessionId") && r.ip == session->ip)
+		{
+			auto f = session->files.find(r.param("fileId"));
+			struct stat st;
+			if (f != session->files.end() && f->second.token == r.param("token") && !f->second.done && !f->second.busy && f->second.partSum &&
+				stat(f->second.part.c_str(), &st) == 0 && st.st_size == f->second.partial) have = f->second.partial;
+			session->last = now();
+		}
+		answer(r.fd, 200, "{\"have\":" + std::to_string(have) + "}");
 	}
 
 	void cancel(Req& r)
@@ -1104,6 +1166,7 @@ namespace
 			else if (p == "/api/localsend/v2/prepare-upload" && r.method == "POST") prepareUpload(r, m);
 			else if (p == "/api/localsend/v2/upload" && r.method == "POST") upload(r);
 			else if (p == "/api/localsend/v2/cancel" && r.method == "POST") cancel(r);
+			else if (p == "/api/localsend/v2/bshare-resume") resume(r);
 			else answer(fd, 404, "{\"message\":\"Not found\"}");
 		}
 		close(fd);
@@ -1193,11 +1256,25 @@ namespace
 					}
 					joinedOn = addr;
 				}
+			}
+			bool waiting = false;
+			{
 				std::lock_guard<std::mutex> l(sessMu);
 				if (session && now() - session->last > 60) endSession("stopped");	// (the device went away mid-way)
+				// every file tried, some failed, and no retry for RETRY_WAIT: the sender has given up
+				else if (session && session->done + session->failed >= (int)session->files.size() && session->failed > 0)
+				{
+					bool busy = false;
+					for (auto& f : session->files) busy = busy || f.second.busy;
+					if (!busy && now() - session->last > RETRY_WAIT) endSession("partly");
+					else waiting = true;
+				}
 			}
 			pollfd pf[2] = { { tcp, POLLIN, 0 }, { udp, POLLIN, 0 } };
-			if (poll(pf, 2, 10000) <= 0) continue;
+			bool open_ = false;
+			{ std::lock_guard<std::mutex> l(sessMu); open_ = session != nullptr; }
+			// (a session open: looked at every second, so a failed one's wait for retries ends on time)
+			if (poll(pf, 2, waiting || open_ ? 1000 : 10000) <= 0) continue;
 			if (pf[0].revents & POLLIN)
 			{
 				sockaddr_in from = {};
@@ -1289,12 +1366,27 @@ namespace
 			std::to_string(sending.n) + "\t" + std::to_string(sending.done) + "\t" + std::to_string(sending.total) + "\n");
 	}
 
-	int progress(void*, curl_off_t, curl_off_t, curl_off_t, curl_off_t ulnow)
+	// Up to PARALLEL files at once (a folder of small ones, box art, isn't one round trip after another); each a slot,
+	// what it has sent so far counted in the progress with the files done
+	int PARALLEL = 3;
+	struct Slot { long long from = 0, sent = 0; };
+	std::vector<Slot> slots;
+	std::mutex sendMu;	// (sending, slots, the state file and the holds: the slots' threads share them)
+	void sendProgress()	// (sendMu held)
 	{
-		if (sendStop) return 1;
-		sending.done = sending.base + (long long)ulnow;
+		long long n = sending.base;
+		for (auto& x : slots) n += x.sent;
+		sending.done = n;
 		sendAwake.touch();
 		if (now() - sending.at > 0.5) { sending.at = now(); sendState("sending"); }
+	}
+	int progress(void* p, curl_off_t, curl_off_t, curl_off_t, curl_off_t ulnow)
+	{
+		if (sendStop) return 1;
+		std::lock_guard<std::mutex> l(sendMu);
+		Slot* x = (Slot*)p;
+		x->sent = x->from + (long long)ulnow;
+		sendProgress();
 		return 0;
 	}
 
@@ -1447,22 +1539,72 @@ namespace
 		// left. A failed one is sent again, up to three tries (a Wi-Fi drop, a stall); one that can't be read here, or
 		// that the other side didn't want, is a file not sent, never a "Sent"
 		int sent = 0, unread = 0, skipped = 0;
-		for (size_t i = 0; i < files.size() && !sendStop; i++)
+		std::atomic<size_t> next{ 0 };
+		int nw = std::max(1, std::min(PARALLEL, (int)files.size()));
+		slots.assign((size_t)nw, Slot{});
+		sending.i = 0;
+		auto work = [&](int w)
 		{
+		Slot& slot = slots[(size_t)w];
+		for (;;)
+		{
+			size_t i = next++;
+			if (i >= files.size() || sendStop) return;
 			SFile& f = files[i];
-			sending.i = (int)i + 1;
-			if (f.token.empty()) { skipped++; f.state = "skipped"; sending.base += f.size; logLine("send: " + f.rel + " to " + sending.alias + ": not wanted there"); continue; }
+			if (f.token.empty())
+			{
+				std::lock_guard<std::mutex> l(sendMu);
+				skipped++; f.state = "skipped"; sending.base += f.size; sending.i++;
+				logLine("send: " + f.rel + " to " + sending.alias + ": not wanted there");
+				continue;
+			}
 			bool ok = false;
 			std::string why;
 			for (int attempt = 1; attempt <= 3 && !ok && !sendStop; attempt++)
 			{
-				if (attempt > 1) { sending.done = sending.base; sendState("sending"); sleep(attempt == 2 ? 2 : 5); if (sendStop) break; }
+				if (attempt > 1)
+				{
+					{ std::lock_guard<std::mutex> l(sendMu); slot = Slot{}; sendProgress(); }
+					sleep(attempt == 2 ? 2 : 5);
+					if (sendStop) break;
+				}
 				FILE* in = fopen(f.path.c_str(), "rb");
 				if (!in) { why = std::string("can't read it here (") + strerror(errno) + ")"; break; }
 				struct Reading { FILE* in; Sha256 sum; long long n = 0; } rd{ in, {}, 0 };
+				// a retry: how much of it the other side kept (another Bshare's bshare-resume; LocalSend's apps answer
+				// 404, and it goes whole). Its sum taken here over that part, then only the rest is sent
+				long long offset = 0;
+				if (attempt > 1)
+				{
+					std::string rr;
+					char* sid0 = curl_easy_escape(nullptr, session.c_str(), 0);
+					CURL* q = curlFor(root + "bshare-resume?sessionId=" + sid0 + "&fileId=" + f.id + "&token=" + f.token, rr);
+					curl_free(sid0);
+					curl_easy_setopt(q, CURLOPT_TIMEOUT, 10L);
+					long qc = 0;
+					if (curl_easy_perform(q) == CURLE_OK) curl_easy_getinfo(q, CURLINFO_RESPONSE_CODE, &qc);
+					curl_easy_cleanup(q);
+					JPtr qj = qc == 200 ? parseJson(rr) : nullptr;
+					long long have = qj ? (long long)qj->num("have", 0) : 0;
+					if (have > 0 && have < f.size)
+					{
+						std::vector<char> b(1 << 20);
+						long long left = have;
+						while (left > 0)
+						{
+							size_t k = fread(b.data(), 1, (size_t)std::min<long long>(left, (long long)b.size()), in);
+							if (k == 0) break;
+							rd.sum.add(b.data(), k);
+							left -= (long long)k;
+						}
+						if (left == 0) { offset = have; logLine("send: " + f.rel + " to " + sending.alias + ": going on from " + std::to_string(have) + " bytes"); }
+						else { rd.sum.reset(); rewind(in); }
+					}
+				}
+				{ std::lock_guard<std::mutex> l(sendMu); slot.from = slot.sent = offset; }
 				std::string r2;
 				char* sid = curl_easy_escape(nullptr, session.c_str(), 0);
-				std::string url = root + "upload?sessionId=" + sid + "&fileId=" + f.id + "&token=" + f.token;
+				std::string url = root + "upload?sessionId=" + sid + "&fileId=" + f.id + "&token=" + f.token + (offset ? "&offset=" + std::to_string(offset) : "");
 				curl_free(sid);
 				CURL* u = curlFor(url, r2);
 				curl_slist* uh = curl_slist_append(nullptr, "Content-Type: application/octet-stream");
@@ -1477,9 +1619,10 @@ namespace
 					return got;
 				});
 				curl_easy_setopt(u, CURLOPT_READDATA, &rd);
-				curl_easy_setopt(u, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)f.size);
+				curl_easy_setopt(u, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)(f.size - offset));
 				curl_easy_setopt(u, CURLOPT_NOPROGRESS, 0L);
 				curl_easy_setopt(u, CURLOPT_XFERINFOFUNCTION, progress);
+				curl_easy_setopt(u, CURLOPT_XFERINFODATA, &slot);
 				curl_easy_setopt(u, CURLOPT_LOW_SPEED_LIMIT, 1L);	// (stalled half a minute: given up, then tried again)
 				curl_easy_setopt(u, CURLOPT_LOW_SPEED_TIME, 30L);
 				curl_easy_setopt(u, CURLOPT_UPLOAD_BUFFERSIZE, 1L << 20);	// (1 MB a piece, not 64 KB: fewer round trips)
@@ -1489,7 +1632,7 @@ namespace
 				curl_easy_getinfo(u, CURLINFO_RESPONSE_CODE, &ucode);
 				curl_easy_cleanup(u);
 				curl_slist_free_all(uh);
-				bool readAll = !ferror(in) && rd.n == f.size;
+				bool readAll = !ferror(in) && rd.n == f.size - offset;
 				fclose(in);
 				if (urc != CURLE_OK) why = curl_easy_strerror(urc);
 				else if (ucode != 200) why = "answered " + std::to_string(ucode);
@@ -1505,12 +1648,22 @@ namespace
 				if (!ok && urc == CURLE_OK && (ucode == 403 || ucode == 404)) break;
 				if (!ok && !sendStop) logLine("send: " + f.rel + " to " + sending.alias + ": " + why + (attempt < 3 ? ", trying again" : ""));
 			}
+			std::lock_guard<std::mutex> l(sendMu);
+			slot = Slot{};
 			sending.base += f.size;
-			sending.done = sending.base;
+			sending.i++;
 			if (ok) { sent++; f.state = "ok"; }
 			else if (!sendStop && why.compare(0, 13, "can't read it") == 0) { unread++; f.state = "unread"; logLine("send: " + f.rel + ": " + why); }
 			else if (!sendStop) f.state = "failed";
-			sendState("sending");
+			sending.at = 0;
+			sendProgress();
+		}
+		};
+		{
+			std::vector<std::thread> ws;
+			for (int w = 1; w < nw; w++) ws.emplace_back(work, w);
+			work(0);
+			for (auto& t : ws) t.join();
 		}
 		if (sendStop && !session.empty())
 		{
@@ -1539,6 +1692,8 @@ int main(int argc, char** argv)
 	if (const char* e = getenv("BSHARE_RUN")) run = e;		// (the test's folders and port)
 	if (const char* e = getenv("BSHARE_DATA")) data = e;
 	if (const char* e = getenv("BSHARE_PORT")) port = atoi(e);
+	if (const char* e = getenv("BSHARE_RETRY_WAIT")) RETRY_WAIT = atof(e);	// (the test's: seconds, not 20)
+	if (const char* e = getenv("BSHARE_PARALLEL")) PARALLEL = std::max(1, atoi(e));	// (the test's: one at a time where the order counts)
 	std::string cmd = argc > 1 ? argv[1] : "";
 	if (cmd == "serve") return serve();
 	if (cmd == "send" && argc > 5 && !strcmp(argv[2], "--pin")) return send(argv[4], std::vector<std::string>(argv + 5, argv + argc), argv[3]);
