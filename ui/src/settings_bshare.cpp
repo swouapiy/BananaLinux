@@ -422,8 +422,10 @@ namespace banana
 			while (std::getline(in, l))
 			{
 				auto c = fields(l);
-				if (c.size() >= 11 && c[0] == "T")
+				// (a receive's last field, where it came from, is empty: the split leaves it out)
+				if (c.size() >= 10 && c[0] == "T")
 				{
+					c.resize(11);
 					Hist h;
 					h.when = atoll(c[1].c_str()); h.sent = c[2] == "sent"; h.who = c[3]; h.fp = c[4]; h.result = c[5];
 					h.ok = atoi(c[6].c_str()); h.total = atoi(c[7].c_str()); h.bytes = atoll(c[8].c_str()); h.folder = c[9]; h.from = c[10];
@@ -571,7 +573,12 @@ namespace banana
 			case K_RECEIVE: enter(RECEIVE); sel[RECEIVE] = top[RECEIVE] = 0; return MOVED;
 			case K_SEND: enter(SEND); sel[SEND] = top[SEND] = 0; return MOVED;
 			case K_OPTIONS: enter(OPTIONS); return MOVED;
-			case K_RECENT: enter(RECENT); loadHistory(); sel[RECENT] = top[RECENT] = 0; return MOVED;
+			case K_RECENT:
+				enter(RECENT);
+				loadHistory();
+				fprintf(stderr, "banana-ui: bshare recent: %zu transfers\n", hist.size());
+				sel[RECENT] = top[RECENT] = 0;
+				return MOVED;
 			case K_HIST: histAt = row.index; sub = ONE; message.clear(); sel[ONE] = top[ONE] = 0; return MOVED;
 			case K_HFILE: return NONE;
 			case K_OPENDIR:

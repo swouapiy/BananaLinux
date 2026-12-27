@@ -1464,6 +1464,7 @@ PY
     run_bs "homeid bshare; press a; wait 1; press down; press down; shot bs-recent-row; press a; shot bs-recent; press a; shot bs-recent-one; \
         press down; shot bs-recent-again; press a; wait 1; shot bs-recent-sent"
     for i in $(seq 30); do grep -q "^send " "$BRUN/args" && break; sleep 0.1; done
+    grep -q "bshare recent: 2 transfers" "$blog" || { echo "FAIL $size: bshare: Recent didn't list both transfers (a receive's empty last field): $(grep 'bshare recent' "$blog")"; fail=1; }
     grep -q "^send mac-fp $FX/roms/gb/Pocket Peel.gb$" "$BRUN/args" || { echo "FAIL $size: bshare: Recent's Send again didn't send what didn't arrive: $(cat "$BRUN/args")"; fail=1; }
     rm -f "$FX/data/bshare/history"
     # File sharing's notice (main.cpp's EventNotice): a device on SMB (a connection on port 445 in /proc/net, here the
