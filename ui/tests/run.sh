@@ -1437,7 +1437,7 @@ PY
     # closed to Ask
     run_bs "homeid bshare; press a; wait 1; shot bs-home; press down; press a; shot bs-send; press a; shot bs-devices; press a; \
         press down; press a; press a; press down; press a; press a; press a; shot bs-files; press start; shot bs-send-ready; press start; wait 1; \
-        shot bs-status; press b; press b; press down; press a; press right; shot bs-options; press down; press a; shot bs-options-pin"
+        shot bs-status; press b; press b; press down; press down; press a; press right; shot bs-options; press down; press a; shot bs-options-pin"
     for i in $(seq 30); do grep -q "^send " "$BRUN/args" && break; sleep 0.1; done    # (the helper started on its own)
     grep -q "^send mac-fp $FX/roms/gb/Pocket Peel.gb$" "$BRUN/args" || { echo "FAIL $size: bshare: no send to My Mac: $(cat "$BRUN/args")"; fail=1; }
     grep -q '^bshare_receive = ask$' "$FX/data/settings.conf" || { echo "FAIL $size: bshare: Options' Receive when closed didn't turn to Ask"; fail=1; }
@@ -1456,6 +1456,16 @@ PY
     grep -q "^send mac-fp $FX/roms/gb/Pocket Peel.gb$" "$BRUN/args" && grep -q "^send --pin 4242 mac-fp $FX/roms/gb/Pocket Peel.gb$" "$BRUN/args" ||
         { echo "FAIL $size: bshare: the PIN wasn't asked for and sent: $(cat "$BRUN/args")"; fail=1; }
     sed -i '/^bshare_/d' "$FX/data/settings.conf"
+    # Recent (banana/bshare/history, the helper's): a send to My Mac that arrived in part; its page names the file that
+    # didn't arrive, and Send again sends that one (still on the card) to the same device
+    : > "$BRUN/args"; rm -f "$BRUN/bshare-send"; mkdir -p "$FX/data/bshare"
+    printf 'T\t1766700000\treceived\tPixel 8\tph-fp\tdone\t1\t1\t1200\t%s/roms/gb\t\nF\tok\t%s/roms/gb/Pocket Peel.gb\n' "$FX" "$FX" > "$FX/data/bshare/history"
+    printf 'T\t1766800000\tsent\tMy Mac\tmac-fp\tpartly\t1\t2\t500\tDownloads\t%s/roms/gb\nF\tok\tDownloads/a.sav\nF\tfailed\t%s/roms/gb/Pocket Peel.gb\n' "$FX" "$FX" >> "$FX/data/bshare/history"
+    run_bs "homeid bshare; press a; wait 1; press down; press down; shot bs-recent-row; press a; shot bs-recent; press a; shot bs-recent-one; \
+        press down; shot bs-recent-again; press a; wait 1; shot bs-recent-sent"
+    for i in $(seq 30); do grep -q "^send " "$BRUN/args" && break; sleep 0.1; done
+    grep -q "^send mac-fp $FX/roms/gb/Pocket Peel.gb$" "$BRUN/args" || { echo "FAIL $size: bshare: Recent's Send again didn't send what didn't arrive: $(cat "$BRUN/args")"; fail=1; }
+    rm -f "$FX/data/bshare/history"
     # File sharing's notice (main.cpp's EventNotice): a device on SMB (a connection on port 445 in /proc/net, here the
     # test's), then one on SFTP (sftp-session's line), each said once; one there as the menu starts isn't news
     slog=$OUT/$size-share.log; SRUN=$OUT/sharerun

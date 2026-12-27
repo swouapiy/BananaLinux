@@ -50,6 +50,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -156,6 +157,67 @@ namespace
 		fprintf(f, "%s %s\n", t, what.c_str());
 		fclose(f);
 		fprintf(stderr, "bshare: %s\n", what.c_str());
+	}
+
+	// Recent (Bshare's Recent page, settings_bshare.cpp): the last 15 transfers, sent and received, in
+	// banana/bshare/history. A transfer is a T line, then an F line for each of its files:
+	//   T <unix time> <sent|received> <device> <its fingerprint> <result> <files arrived> <files> <bytes> <folder> <from>
+	//   F <ok|failed|missing|skipped|unread> <path>
+	// result: done, partly, failed, none, stopped, declined, nospace, error, busy. folder: where they went (a received
+	// file's place on this card; a sent file's on the other device, when it is a Bshare that says, else empty). from:
+	// where sent files were on this card. Written whole under a lock: serve and a send can end at the same moment
+	struct HistFile { std::string state, path; };
+	const size_t HISTORY = 15;
+	std::string histField(std::string s)
+	{
+		for (char& c : s) if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+		return s;
+	}
+	// the folder all of them are in ("" when they share none but the root)
+	std::string commonFolder(const std::vector<std::string>& paths)
+	{
+		std::string c;
+		bool first = true;
+		for (auto& p : paths)
+		{
+			std::string d = p.find('/') == std::string::npos ? "" : p.substr(0, p.rfind('/'));
+			if (first) { c = d; first = false; continue; }
+			while (!c.empty() && !(d == c || (d.size() > c.size() && d.compare(0, c.size(), c) == 0 && d[c.size()] == '/')))
+				c = c.find('/') == std::string::npos ? "" : c.substr(0, c.rfind('/'));
+		}
+		return c;
+	}
+	void remember(const std::string& dir, const std::string& who, const std::string& fp, const std::string& result, int ok, int total,
+		long long bytes, const std::string& folder, const std::string& from, const std::vector<HistFile>& files)
+	{
+		std::string d = data + "/banana/bshare";
+		mkdir(d.c_str(), 0755);
+		int lk = open((d + "/history.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+		if (lk >= 0) flock(lk, LOCK_EX);
+		// the transfers kept, oldest first; the new one last
+		std::vector<std::string> blocks;
+		{
+			std::stringstream in(readFile(d + "/history"));
+			std::string l;
+			while (std::getline(in, l))
+			{
+				if (l.compare(0, 2, "T\t") == 0) blocks.push_back("");
+				if (!blocks.empty() && (l.compare(0, 2, "T\t") == 0 || l.compare(0, 2, "F\t") == 0)) blocks.back() += l + "\n";
+			}
+		}
+		std::string b = "T\t" + std::to_string((long long)time(nullptr)) + "\t" + dir + "\t" + histField(who) + "\t" + histField(fp) + "\t" + result + "\t" +
+			std::to_string(ok) + "\t" + std::to_string(total) + "\t" + std::to_string(bytes) + "\t" + histField(folder) + "\t" + histField(from) + "\n";
+		size_t n = 0;
+		for (auto& f : files)
+		{
+			if (++n > 500) break;	// (a folder of thousands: its first 500 named, the counts say the rest)
+			b += "F\t" + f.state + "\t" + histField(f.path) + "\n";
+		}
+		blocks.push_back(b);
+		std::string out;
+		for (size_t i = blocks.size() > HISTORY ? blocks.size() - HISTORY : 0; i < blocks.size(); i++) out += blocks[i];
+		writeFile(d + "/history", out);
+		if (lk >= 0) close(lk);	// (and its lock with it)
 	}
 
 	// ---- who this handheld is ------------------------------------------------------------------------------------
@@ -447,10 +509,10 @@ namespace
 	}
 
 	// ---- receiving -------------------------------------------------------------------------------------------------
-	struct RFile { std::string name, token, dest, sha256; long long size = -1; bool done = false, busy = false, failed = false; };
+	struct RFile { std::string name, token, dest, sha256, saved; long long size = -1; bool done = false, busy = false, failed = false; };
 	struct Session
 	{
-		std::string id, ip, from;
+		std::string id, ip, from, fp;	// (fp: the sender's fingerprint, for Recent)
 		std::map<std::string, RFile> files;
 		long long total = 0, got = 0;
 		int done = 0, failed = 0;
@@ -472,10 +534,27 @@ namespace
 
 	void testHold(const char* point);	// (below)
 
+	// a receive in Recent: each file where it went (or would have gone), the folder they share
+	void rememberReceived(const Session& s, const std::string& result)
+	{
+		std::vector<HistFile> fs;
+		std::vector<std::string> kept, all;
+		for (auto& f : s.files)
+		{
+			const RFile& x = f.second;
+			std::string p = x.done && !x.saved.empty() ? x.saved : x.dest;
+			fs.push_back({ x.done ? "ok" : x.failed ? "failed" : "missing", p });
+			(x.done ? kept : all).push_back(p);
+		}
+		if (kept.empty()) kept = all;
+		remember("received", s.from, s.fp, result, s.done, (int)s.files.size(), s.got, commonFolder(kept), "", fs);
+	}
+
 	void endSession(const char* what)	// (sessMu held)
 	{
 		if (!session) return;
 		Session& s = *session;
+		rememberReceived(s, what);
 		// (logged first: a reader that sees the state's end finds the log line too)
 		logLine(std::string("received ") + std::to_string(s.done) + " of " + std::to_string(s.files.size()) + " files (" +
 			std::to_string(s.got) + " bytes) from " + s.from + " (" + s.ip + "): " + what);
@@ -688,6 +767,7 @@ namespace
 		}
 		auto s = std::make_unique<Session>();
 		s->ip = r.ip; s->from = from; s->last = now();
+		s->fp = info ? info->str("fingerprint") : "";
 		s->id = randomHex(24);
 		std::map<std::string, std::string> games = gameFolders();
 		for (auto& f : files->obj)
@@ -718,6 +798,7 @@ namespace
 			answer(r.fd, 403, "{\"message\":\"Not enough space\"}");
 			logLine("refused " + from + ": " + std::to_string(s->total) + " bytes, the card has " + std::to_string(space) + " free");
 			writeFile(run + "/bshare-receive", "nospace\t" + from + "\t0\t" + std::to_string(s->files.size()) + "\t0\t" + std::to_string(s->total) + "\treceived\n");
+			rememberReceived(*s, "nospace");
 			return;
 		}
 		if (mode != "auto")
@@ -781,6 +862,7 @@ namespace
 				answer(r.fd, 403, "{\"message\":\"Not enough space\"}");
 				logLine("refused " + from + ": " + std::to_string(s->total) + " bytes, " + s->where + " has " + std::to_string(full) + " free");
 				writeFile(run + "/bshare-receive", "nospace\t" + from + "\t0\t" + std::to_string(s->files.size()) + "\t0\t" + std::to_string(s->total) + "\treceived\n");
+				rememberReceived(*s, "nospace");
 				return;
 			}
 			if (got != "accept")
@@ -788,6 +870,7 @@ namespace
 				answer(r.fd, 403, "{\"message\":\"Rejected\"}");
 				logLine("declined " + std::to_string(s->files.size()) + " files from " + from + " (" + r.ip + ")" + (got.empty() ? ": no answer in a minute" : ""));
 				writeFile(run + "/bshare-receive", "declined\t" + from + "\t0\t" + std::to_string(s->files.size()) + "\t0\t" + std::to_string(s->total) + "\treceived\n");
+				rememberReceived(*s, "declined");
 				return;
 			}
 		}
@@ -948,7 +1031,7 @@ namespace
 		auto f = session->files.find(fid);
 		// (a retry that arrived whole isn't a failed file any more: counted as both, a session ended as "partly"
 		// with its files all there, or before its last ones came)
-		if (f != session->files.end()) { f->second.done = true; if (f->second.failed) { f->second.failed = false; session->failed--; } }
+		if (f != session->files.end()) { f->second.done = true; f->second.saved = final; if (f->second.failed) { f->second.failed = false; session->failed--; } }
 		session->done++;
 		// (the state is written before the answer: a sender that reads it as soon as its last file is answered, and
 		// the menu's poll, found "receiving" for a session that had ended)
@@ -956,7 +1039,9 @@ namespace
 		else receiveState(*session, "receiving");
 		// (the file's SHA-256 as it arrived: another Bshare compares it with what it sent; LocalSend's apps read nothing
 		// from a 200, so they're none the worse)
-		answer(r.fd, 200, "{\"sha256\":\"" + got + "\"}");
+		// (and where it went, on this card: another Bshare's Recent shows it)
+		std::string where = final.compare(0, data.size() + 1, data + "/") == 0 ? final.substr(data.size() + 1) : final;
+		answer(r.fd, 200, "{\"sha256\":\"" + got + "\",\"path\":\"" + esc(where) + "\"}");
 	}
 
 	void cancel(Req& r)
@@ -1133,7 +1218,7 @@ namespace
 	}
 
 	// ---- sending ---------------------------------------------------------------------------------------------------
-	struct SFile { std::string path, rel, id, token; long long size = 0; };
+	struct SFile { std::string path, rel, id, token, state = "missing", theirs; long long size = 0; };	// (state, theirs: for Recent)
 
 	void collect(const std::string& path, const std::string& rel, std::vector<SFile>& out)
 	{
@@ -1219,6 +1304,23 @@ namespace
 		writeFile(pinsFile(), out);
 	}
 
+	// a send in Recent: each file and where it went there (when the other side is a Bshare that says), where they were here
+	void rememberSent(const std::string& who, const std::string& fp, const std::string& result, const std::vector<SFile>& files)
+	{
+		std::vector<HistFile> fs;
+		std::vector<std::string> theirs, here;
+		int ok = 0;
+		long long bytes = 0;
+		for (auto& f : files)
+		{
+			// (one that arrived: where it went there, when its Bshare said; any other: where it is here, so Recent's Send again finds it)
+			fs.push_back({ f.state, f.state == "ok" && !f.theirs.empty() ? f.theirs : f.path });
+			here.push_back(f.path);
+			if (f.state == "ok") { ok++; bytes += f.size; if (!f.theirs.empty()) theirs.push_back(f.theirs); }
+		}
+		remember("sent", who, fp, result, ok, (int)files.size(), bytes, theirs.empty() ? "" : commonFolder(theirs), commonFolder(here), fs);
+	}
+
 	// pin: the PIN the other side asked for (LocalSend's "Require PIN"), "" none: the one remembered for it, if any
 	int send(const std::string& fp, const std::vector<std::string>& paths, const std::string& typed)
 	{
@@ -1282,7 +1384,7 @@ namespace
 		curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
 		curl_easy_cleanup(c);
 		curl_slist_free_all(h);
-		if (sendStop) { sendState("stopped"); return 1; }
+		if (sendStop) { sendState("stopped"); rememberSent(sending.alias, fp, "stopped", files); return 1; }
 		if (rc != CURLE_OK || (code != 200 && code != 204))
 		{
 			// (401: a PIN, asked for or wrong: the menu asks the user for it and sends again; a remembered one that no
@@ -1290,6 +1392,7 @@ namespace
 			if (code == 401 && remembered) keepPin(fp, "");
 			const char* what = code == 401 ? (typed.empty() ? "pin" : "badpin") : code == 403 ? "declined" : code == 409 ? "busy" : "error";
 			sendState(what);
+			if (code != 401) rememberSent(sending.alias, fp, what, files);	// (a PIN asked for: the send comes again with it)
 			logLine("send " + std::to_string(files.size()) + " files to " + sending.alias + " (" + to.ip + "): " + what +
 				(rc != CURLE_OK ? std::string(" (") + curl_easy_strerror(rc) + ")" : " (" + std::to_string(code) + ")"));
 			return 1;
@@ -1311,7 +1414,7 @@ namespace
 		{
 			SFile& f = files[i];
 			sending.i = (int)i + 1;
-			if (f.token.empty()) { skipped++; sending.base += f.size; logLine("send: " + f.rel + " to " + sending.alias + ": not wanted there"); continue; }
+			if (f.token.empty()) { skipped++; f.state = "skipped"; sending.base += f.size; logLine("send: " + f.rel + " to " + sending.alias + ": not wanted there"); continue; }
 			bool ok = false;
 			std::string why;
 			for (int attempt = 1; attempt <= 3 && !ok && !sendStop; attempt++)
@@ -1357,7 +1460,7 @@ namespace
 					JPtr j = parseJson(r2);
 					std::string theirs = j ? lowerHex(j->str("sha256")) : "";
 					if (!theirs.empty() && theirs != rd.sum.hex()) why = "it arrived different (SHA-256)";
-					else ok = true;
+					else { ok = true; if (j) f.theirs = j->str("path"); }
 				}
 				// (refused for good: a token or session no longer valid, or the card there is full; not worth a retry)
 				if (!ok && urc == CURLE_OK && (ucode == 403 || ucode == 404)) break;
@@ -1365,8 +1468,9 @@ namespace
 			}
 			sending.base += f.size;
 			sending.done = sending.base;
-			if (ok) sent++;
-			else if (!sendStop && why.compare(0, 13, "can't read it") == 0) { unread++; logLine("send: " + f.rel + ": " + why); }
+			if (ok) { sent++; f.state = "ok"; }
+			else if (!sendStop && why.compare(0, 13, "can't read it") == 0) { unread++; f.state = "unread"; logLine("send: " + f.rel + ": " + why); }
+			else if (!sendStop) f.state = "failed";
 			sendState("sending");
 		}
 		if (sendStop && !session.empty())
@@ -1384,6 +1488,7 @@ namespace
 		const char* what = sendStop ? "stopped" : sent == (int)files.size() ? "done" : code == 204 || (sent == 0 && skipped == (int)files.size()) ? "none" :
 			sent == 0 ? "failed" : "partly";
 		sendState(what);
+		rememberSent(sending.alias, fp, what, files);
 		logLine("sent " + std::to_string(sent) + " of " + std::to_string(files.size()) + " files to " + sending.alias + " (" + to.ip + "): " + what +
 			(unread ? ", " + std::to_string(unread) + " not readable here" : "") + (skipped ? ", " + std::to_string(skipped) + " not wanted there" : ""));
 		return sent == (int)files.size() ? 0 : 1;

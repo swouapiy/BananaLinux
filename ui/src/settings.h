@@ -67,6 +67,7 @@ namespace banana
 		void close();
 		// the shelf's Files tile: the cards' folders and files, copied, moved, renamed and deleted (settings_files.cpp)
 		void openFiles();
+		void openFilesAt(const std::string& dir, const std::string& focus = "");	// (Bshare's Recent: a transfer's folder)
 		// the headless test's Files jobs on their own thread, as on the handheld (BANANA_FILES_ASYNC; else in sync mode
 		// they are done at once)
 		bool filesAsync = false;
