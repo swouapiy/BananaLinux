@@ -526,6 +526,19 @@ head -c 300000 /dev/urandom > "$T/send/Peel Notes.txt"
 "$B" send self-fp "$T/send/Peel Notes.txt" 2>>"$T/send.log" && ok "sent to another Bshare: exit 0" || bad "to Bshare: exit $? ($(tail -n2 "$T/data/banana/logs/bshare.log"))"
 cmp -s "$T/send/Peel Notes.txt" "$T/data/banana/received/Peel Notes.txt" && grep -q "^done	Other DS	1	1	" "$T/run/bshare-send" &&
     ok "arrived whole, done" || bad "to Bshare: $(cat "$T/run/bshare-send")"
+echo "bshare 6e. Recent: the last 15 transfers, each with its device, result, folder and files"
+H="$T/data/banana/bshare/history"
+[ "$(grep -c '^T	' "$H")" = 15 ] && ok "15 transfers kept, no more" || bad "history: $(grep -c '^T	' "$H") transfers"
+tail -n 4 "$H" | grep -q "^T	[0-9]*	sent	Other DS	self-fp	done	1	1	300000	banana/received	" &&
+    ok "the send: to Other DS, done, 1 of 1, into banana/received there (its Bshare said)" || bad "sent: $(grep "sent	Other DS" "$H")"
+grep -q "^T	[0-9]*	received	Swou	[^	]*	done	1	1	300000	$T/data/banana/received	$" "$H" &&
+    ok "the receive: from Swou, done, into banana/received here" || bad "received: $(grep "received	Swou" "$H")"
+grep -q "^F	ok	banana/received/Peel Notes.txt$" "$H" && grep -q "^F	ok	$T/data/banana/received/Peel Notes.txt$" "$H" &&
+    ok "its file named on both sides" || bad "files: $(grep '^F' "$H" | tail -3)"
+grep -q "^T	[0-9]*	sent	My Mac	mac-fp	partly	2	3	" "$H" && grep -q "^F	failed	$T/send/shot.png$" "$H" &&
+    ok "a partly send: the file that didn't arrive marked failed" || bad "partly: $(grep partly "$H")"
+grep -q "^T	[0-9]*	sent	My Mac	mac-fp	declined	0	1	" "$H" || grep -q "^T	[0-9]*	sent	My Mac	mac-fp	none	0	1	" "$H" &&
+    ok "a send nothing came of: kept as such" || bad "none/declined: $(grep -c '	none	\|	declined	' "$H")"
 kill $SP; wait $SP 2>/dev/null
 [ ! -f "$T/run/bshare.pid" ] && ok "serve stopped: its pid file gone" || bad "pid file left"
 grep -q " off$" "$T/data/banana/logs/bshare.log" && ok "logged off" || bad "no off in the log"

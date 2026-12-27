@@ -6,6 +6,8 @@
 //             banana/received)
 //   send      Device (one seen, LocalSend open), Files (the cards: A opens a folder or picks a file, Y picks a folder),
 //             Send (START too): then its progress, Stop
+//   recent    the last 15 transfers, sent and received (banana/bshare/history, the helper's): the device, the result,
+//             the folder; one of them: its files, Open folder (Files, there), Send again (what didn't arrive)
 //   options   Receive when closed (Off, Ask, Quick save), About Bshare
 // banana-bshare does the network (bshare.cpp): its "serve" runs while the app is open or Options lets it receive, its
 // "send" for each send. They talk through /run/banana's bshare-* files; this reads and draws them.
@@ -20,6 +22,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
@@ -203,12 +206,24 @@ namespace banana
 	{
 		// home: Receive, Send, Options. receive: Accept and Decline (a device asking), Location. send: Device, Files,
 		// Send. Under them: the folder for Location, the devices, the cards' files, a send's progress
-		enum Sub { HOME, RECEIVE, LOCATION, SEND, DEVICES, FILES, STATUS, OPTIONS, SUBS };
+		enum Sub { HOME, RECEIVE, LOCATION, SEND, DEVICES, FILES, STATUS, OPTIONS, RECENT, ONE, SUBS };
 		enum Kind { K_RECEIVE, K_SEND, K_OPTIONS, K_ACCEPT, K_DECLINE, K_LOCATION, K_DEVICE, K_FILES, K_GO, K_SENDING,
-			K_BACKGROUND, K_ABOUT, K_HERE, K_ITEM, K_PEER, K_STOP, K_REQPIN, K_MYPIN };
+			K_BACKGROUND, K_ABOUT, K_HERE, K_ITEM, K_PEER, K_STOP, K_REQPIN, K_MYPIN, K_RECENT, K_HIST, K_HFILE, K_OPENDIR, K_AGAIN };
 		struct Row { std::string label, value, icon; Kind kind; int index = -1; bool choice = false, mark = false, warn = false; };
 		struct Item { std::string name, path; bool dir = false; long long size = 0; };
 		struct Peer { std::string fp, alias, model, type; };
+		// a transfer in Recent (the helper's banana/bshare/history: a T line, then an F line for each file)
+		struct Hist
+		{
+			long long when = 0;
+			bool sent = false;
+			std::string who, fp, result, folder, from;
+			int ok = 0, total = 0;
+			long long bytes = 0;
+			std::vector<std::pair<std::string, std::string>> files;	// (state, path)
+		};
+		std::vector<Hist> hist;	// newest first
+		int histAt = 0;			// the one open (ONE)
 
 		Settings* ui = nullptr;
 		Sub sub = HOME;
@@ -398,6 +413,70 @@ namespace banana
 				p.type == "mobile" ? "Phone" : p.type == "web" ? "Browser" : "Device";
 		}
 
+		// ---- Recent ------------------------------------------------------------------------------------------------
+		void loadHistory()
+		{
+			hist.clear();
+			std::stringstream in(readAll(ui->data + "/bshare/history"));
+			std::string l;
+			while (std::getline(in, l))
+			{
+				auto c = fields(l);
+				// (a receive's last field, where it came from, is empty: the split leaves it out)
+				if (c.size() >= 10 && c[0] == "T")
+				{
+					c.resize(11);
+					Hist h;
+					h.when = atoll(c[1].c_str()); h.sent = c[2] == "sent"; h.who = c[3]; h.fp = c[4]; h.result = c[5];
+					h.ok = atoi(c[6].c_str()); h.total = atoi(c[7].c_str()); h.bytes = atoll(c[8].c_str()); h.folder = c[9]; h.from = c[10];
+					hist.push_back(h);
+				}
+				else if (c.size() >= 3 && c[0] == "F" && !hist.empty()) hist.back().files.push_back({ c[1], c[2] });
+			}
+			std::reverse(hist.begin(), hist.end());
+		}
+		// its result in a word or two, for its row
+		static std::string resultWord(const Hist& h)
+		{
+			const std::string& r = h.result;
+			if (r == "done") return h.sent ? "Sent" : "Received";
+			if (r == "partly") return std::to_string(h.ok) + " of " + std::to_string(h.total);
+			return r == "stopped" ? "Stopped" : r == "declined" ? "Declined" : r == "nospace" ? "No room" : r == "busy" ? "Busy" :
+				r == "none" ? "Nothing sent" : "Failed";
+		}
+		static std::string fileWord(const std::string& st)
+		{
+			return st == "ok" ? "Arrived" : st == "skipped" ? "Not wanted" : st == "unread" ? "Unreadable" : st == "missing" ? "Not sent" : "Failed";
+		}
+		static std::string whenText(long long t)
+		{
+			time_t tt = (time_t)t;
+			struct tm tm;
+			char b[32];
+			localtime_r(&tt, &tm);
+			strftime(b, sizeof b, "%Y-%m-%d %H:%M", &tm);
+			return b;
+		}
+		// the files of a send that didn't arrive and are still here (Send again)
+		std::vector<std::string> again(const Hist& h) const
+		{
+			std::vector<std::string> v;
+			if (!h.sent || h.fp.empty()) return v;
+			for (auto& f : h.files)
+			{
+				struct stat st;
+				if (f.first != "ok" && f.first != "skipped" && !f.second.empty() && f.second[0] == '/' && stat(f.second.c_str(), &st) == 0) v.push_back(f.second);
+			}
+			return v;
+		}
+		// the folder Open folder shows: a receive's on this card, a send's source; "" when it's gone
+		std::string folderOf(const Hist& h) const
+		{
+			std::string d = h.sent ? h.from : h.folder;
+			struct stat st;
+			return !d.empty() && d[0] == '/' && stat(d.c_str(), &st) == 0 && S_ISDIR(st.st_mode) ? d : "";
+		}
+
 		// ---- the rows ----------------------------------------------------------------------------------------------
 		std::vector<Row> rows() const
 		{
@@ -408,6 +487,7 @@ namespace banana
 			case HOME:
 				add("Receive", "", K_RECEIVE).icon = "bshare-receive";
 				add("Send", sending() ? "Sending" : "", K_SEND).icon = "bshare-send";
+				add("Recent", "", K_RECENT);
 				add("Options", "", K_OPTIONS);
 				break;
 			case RECEIVE:
@@ -451,6 +531,29 @@ namespace banana
 			case STATUS:
 				if (sender > 0) add("Stop", "", K_STOP);
 				break;
+			case RECENT:
+				for (size_t i = 0; i < hist.size(); i++)
+				{
+					Row& x = add(hist[i].who, resultWord(hist[i]), K_HIST);
+					x.index = (int)i;
+					x.icon = hist[i].sent ? "bshare-send" : "bshare-receive";
+					x.warn = hist[i].result != "done";
+				}
+				break;
+			case ONE:
+				if (histAt < (int)hist.size())
+				{
+					const Hist& h = hist[histAt];
+					if (!folderOf(h).empty()) add("Open folder", "", K_OPENDIR);
+					if (!again(h).empty()) add("Send again", std::to_string(again(h).size()) + (again(h).size() == 1 ? " file" : " files"), K_AGAIN).icon = "bshare-send";
+					for (size_t i = 0; i < h.files.size(); i++)
+					{
+						Row& x = add(baseName(h.files[i].second), fileWord(h.files[i].first), K_HFILE);
+						x.index = (int)i;
+						x.warn = h.files[i].first != "ok";
+					}
+				}
+				break;
 			case OPTIONS:
 				add("Receive when closed", backgroundName(background()), K_BACKGROUND).choice = true;
 				add("Require PIN", pinRequired() ? "On" : "Off", K_REQPIN).choice = true;
@@ -470,6 +573,34 @@ namespace banana
 			case K_RECEIVE: enter(RECEIVE); sel[RECEIVE] = top[RECEIVE] = 0; return MOVED;
 			case K_SEND: enter(SEND); sel[SEND] = top[SEND] = 0; return MOVED;
 			case K_OPTIONS: enter(OPTIONS); return MOVED;
+			case K_RECENT:
+				enter(RECENT);
+				loadHistory();
+				fprintf(stderr, "banana-ui: bshare recent: %zu transfers\n", hist.size());
+				sel[RECENT] = top[RECENT] = 0;
+				return MOVED;
+			case K_HIST: histAt = row.index; sub = ONE; message.clear(); sel[ONE] = top[ONE] = 0; return MOVED;
+			case K_HFILE: return NONE;
+			case K_OPENDIR:
+			{
+				const Hist& h = hist[histAt];
+				std::string d = folderOf(h), first;
+				for (auto& f : h.files)
+					if (f.second.size() > d.size() + 1 && f.second.compare(0, d.size() + 1, d + "/") == 0) { first = f.second.substr(d.size() + 1); break; }
+				if (first.find('/') != std::string::npos) first = first.substr(0, first.find('/'));
+				ui->openFilesAt(d, first);
+				return MOVED;
+			}
+			case K_AGAIN:
+			{
+				const Hist& h = hist[histAt];
+				deviceFp = h.fp;
+				deviceName = h.who;
+				if (!deviceThere()) { message = h.who + " isn't seen right now. Open LocalSend there (or Bshare), on the same Wi-Fi."; return MOVED; }
+				auto v = again(h);
+				marked = std::set<std::string>(v.begin(), v.end());
+				return send();
+			}
 			case K_ACCEPT: answer(true); return CHANGED;
 			case K_DECLINE: answer(false); return CHANGED;
 			case K_LOCATION: sub = LOCATION; message.clear(); list(""); return MOVED;
@@ -597,6 +728,7 @@ namespace banana
 				up();
 				return MOVED;
 			case DEVICES: case STATUS: sub = SEND; message.clear(); return MOVED;
+			case ONE: sub = RECENT; message.clear(); return MOVED;
 			default: enter(HOME); return MOVED;
 			}
 		}
@@ -695,6 +827,7 @@ namespace banana
 				if (!cur) break;
 				if (cur->kind == K_RECEIVE) { t.help = "Get files from a phone or computer with LocalSend."; t.hint = "Seen as " + name() + " while this page is open."; }
 				if (cur->kind == K_SEND) t.help = "Send files or folders to a phone or computer with LocalSend open.";
+				if (cur->kind == K_RECENT) t.help = "The last 15 files sent and received: where they went, and whether they arrived.";
 				if (cur->kind == K_OPTIONS) t.help = "Receiving while Bshare is closed, and about Bshare.";
 				break;
 			case RECEIVE:
@@ -777,6 +910,35 @@ namespace banana
 				}
 				break;
 			}
+			case RECENT: case ONE:
+			{
+				t.label = "Recent";
+				const Hist* h = sub == RECENT ? (cur ? &hist[cur->index] : nullptr) : histAt < (int)hist.size() ? &hist[histAt] : nullptr;
+				if (!h) { t.title = "Nothing yet"; t.help = "Files sent and received show here."; break; }
+				if (sub == ONE && cur && cur->kind == K_HFILE)
+				{
+					const auto& f = h->files[cur->index];
+					t.title = baseName(f.second);
+					t.accent = fileWord(f.first);
+					t.help = f.second[0] == '/' ? shown(parentPath(f.second)) : h->who + ": " + (f.second.find('/') == std::string::npos ? "" : f.second.substr(0, f.second.rfind('/')));
+					break;
+				}
+				t.title = h->sent ? "To " + h->who : "From " + h->who;
+				t.accent = resultWord(*h) + "  ·  " + files(h->total) + (h->bytes > 0 ? ", " + bytes(h->bytes) : "");
+				std::string where = h->sent ? (h->folder.empty() ? "" : "Into " + h->folder + " on " + h->who + ". ") + (h->from.empty() ? "" : "From " + shown(h->from) + ".") :
+					h->folder.empty() ? "" : "Into " + shown(h->folder) + ".";
+				const std::string& r = h->result;
+				std::string missing = files(h->total - h->ok);
+				std::string why = r == "done" ? "Every file arrived, each checked." : r == "partly" ? missing + " didn't arrive." :
+					r == "declined" ? (h->sent ? "Declined: nothing was sent." : "Declined: nothing was saved.") : r == "nospace" ? "Not enough room on the card." :
+					r == "stopped" ? "Stopped before the end." : r == "none" ? "The device took none of the files." : r == "busy" ? "The device was busy with another transfer." :
+					"None of the files arrived.";
+				t.help = where.empty() ? why : where + " " + why;
+				t.hint = whenText(h->when);
+				if (sub == ONE && cur && cur->kind == K_OPENDIR) t.hint = "Opens " + shown(folderOf(*h)) + " in Files.";
+				if (sub == ONE && cur && cur->kind == K_AGAIN) t.hint = "Sends what didn't arrive to " + h->who + " again.";
+				break;
+			}
 			case OPTIONS:
 				t.label = "Options";
 				if (cur && cur->kind == K_BACKGROUND)
@@ -815,6 +977,8 @@ namespace banana
 			case FILES: return dir.empty() ? "Files" : shown(dir);
 			case STATUS: return "Sending";
 			case OPTIONS: return "Options";
+			case RECENT: return "Recent";
+			case ONE: return histAt < (int)hist.size() ? hist[histAt].who : "Recent";
 			default: return "";
 			}
 		}
@@ -823,6 +987,7 @@ namespace banana
 		{
 			if (sub == DEVICES) return "Looking... Open LocalSend on the other device.";
 			if (sub == FILES || sub == LOCATION) return "An empty folder.";
+			if (sub == RECENT) return "No transfers yet.";
 			return "";
 		}
 
@@ -849,6 +1014,8 @@ namespace banana
 				a = !cur ? "" : items[cur->index].dir ? "Open" : marked.count(items[cur->index].path) ? "Unpick" : "Pick";
 				break;
 			case STATUS: a = cur ? "Stop" : ""; break;
+			case RECENT: a = cur ? "Open" : ""; break;
+			case ONE: a = !cur ? "" : cur->kind == K_OPENDIR ? "Open" : cur->kind == K_AGAIN ? "Send" : ""; break;
 			default: break;
 			}
 			if (!a.empty()) cs.push_back({ Key::A, "A", a, true });

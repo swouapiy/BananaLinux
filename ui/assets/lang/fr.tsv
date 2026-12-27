@@ -2489,6 +2489,38 @@ settings		All the files arrived, each checked.	Tous les fichiers sont arrivés, 
 settings		Some files didn't arrive, even after three tries. Send again for the rest.	Certains fichiers ne sont pas arrivés, même après trois essais. Renvoyez pour le reste.
 settings		None of the files arrived, even after three tries.	Aucun fichier n'est arrivé, même après trois essais.
 settings		The device took none of the files.	L'appareil n'a pris aucun des fichiers.
+settings		Sent	Envoyé
+settings		Received	Reçu
+settings		Declined	Refusé
+settings		No room	Pas de place
+settings		Busy	Occupé
+settings		Nothing sent	Rien envoyé
+settings		Arrived	Arrivé
+settings		Not wanted	Non voulu
+settings		Unreadable	Illisible
+settings		Not sent	Non envoyé
+settings		Recent	Récents
+settings		Open folder	Ouvrir le dossier
+settings		Send again	Renvoyer
+settings		{who} isn't seen right now. Open LocalSend there (or Bshare), on the same Wi-Fi.	{who} n'est pas visible pour l'instant. Ouvrez LocalSend sur cet appareil (ou Bshare), sur le même Wi-Fi.
+settings		The last 15 files sent and received: where they went, and whether they arrived.	Les 15 derniers envois et réceptions : où sont allés les fichiers, et s'ils sont arrivés.
+settings		Nothing yet	Rien pour l'instant
+settings		Files sent and received show here.	Les fichiers envoyés et reçus s'affichent ici.
+settings		To {who}	Vers {who}
+settings		From {who}	De {who}
+settings		Into {folder} on {who}.	Dans {folder} sur {who}.
+settings		From {shown}.	Depuis {shown}.
+settings		Into {shown}.	Dans {shown}.
+settings		Every file arrived, each checked.	Tous les fichiers sont arrivés, chacun vérifié.
+settings		{missing} didn't arrive.	Non arrivés : {missing}.
+settings		Declined: nothing was sent.	Refusé : rien n'a été envoyé.
+settings		Not enough room on the card.	Pas assez de place sur la carte.
+settings		Stopped before the end.	Arrêté avant la fin.
+settings		The device was busy with another transfer.	L'appareil était occupé par un autre transfert.
+settings		None of the files arrived.	Aucun fichier n'est arrivé.
+settings		Opens {shown} in Files.	Ouvre {shown} dans Fichiers.
+settings		Sends what didn't arrive to {who} again.	Renvoie à {who} ce qui n'est pas arrivé.
+settings		No transfers yet.	Aucun transfert pour l'instant.
 settings		The device couldn't be reached. Is LocalSend open, on the same Wi-Fi?	L'appareil n'a pas pu être joint. LocalSend est-il ouvert, sur le même Wi-Fi ?
 settings		Whether devices can send to {name} while Bshare is closed.	Si les appareils peuvent envoyer à {name} quand Bshare est fermé.
 settings		A notification asks; Bshare's Receive page answers.	Une notification demande ; la page Recevoir de Bshare répond.

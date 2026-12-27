@@ -1205,6 +1205,13 @@ namespace banana
 		fm->open();
 	}
 
+	// Files opened at a folder (Bshare's Recent: where a transfer's files are), at one of its files if given
+	void Settings::openFilesAt(const std::string& dir, const std::string& focus)
+	{
+		openFiles();
+		fm->openDir(dir, focus);
+	}
+
 	// (the keyboard up for a name: its folder stays as it is till the keyboard is down, then the cards are looked at: out
 	// of it there, a name typed for the second card went into This card's root)
 	bool Settings::cardsChanged()
