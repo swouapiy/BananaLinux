@@ -1170,6 +1170,14 @@ check "$(sa 'exit 0')" "|panfrost " "an app that leaves Panfrost alone: nothing 
 check "$(sa "rmdir '$SA/mod/panfrost'; mkdir '$SA/mod/mali_kbase'")" "rmmod mali_kbase modprobe panfrost |panfrost " "an app gone with Mali's driver loaded: Panfrost back"
 check "$(sa "rmdir '$SA/mod/panfrost'; mkdir '$SA/mod/mali_kbase'; rmdir '$SA/mod/mali_kbase'; mkdir '$SA/mod/panfrost'")" "|panfrost " "an app that swapped back itself: nothing done"
 
+echo "run-store-app: Wi-Fi's power saving off while Pixelado Party is open (wifi-busy held on the app's process), and only then"
+WBT=$T/wbusy; mkdir -p "$WBT/app"
+printf '#!/bin/sh\necho "$1 $2 $([ -n "$3" ] && [ -d /proc/$3 ] && echo alive)" >> "%s/log"\n' "$WBT" > "$WBT/wifi-busy"; chmod +x "$WBT/wifi-busy"
+wb() { rm -f "$WBT/log"; printf 'sleep 0.5; echo "app ran" >> "%s/log"\n' "$WBT" > "$WBT/app/$1"
+    BANANA_WIFI_BUSY="$WBT/wifi-busy" sh "$L/run-store-app" "$WBT/app/$1" >/dev/null 2>&1; tr '\n' '|' < "$WBT/log"; }
+check "$(wb 'Pixelado Party.sh')" "hold store-lan alive|app ran|release store-lan |" "Pixelado Party: held while it runs (its process alive), let go after"
+check "$(wb 'App.sh')" "app ran|" "another app: power saving left alone"
+
 echo "run-store-app: noswap guard is scoped to BananaBrowser, blocks .banana_swapfile writes, and cleans stale swapfiles safely"
 NS=$T/noswap; UD=$NS/data/roms/ports/BananaBrowser/userdata
 mkdir -p "$UD" "$NS/app"

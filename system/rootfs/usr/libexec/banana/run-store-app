@@ -39,6 +39,17 @@ else
     setsid bash "$1" &
 fi
 C=$!
+# a game played together over the network (Pixelado Party: two to four handhelds' DS and GBA games on one Wi-Fi):
+# Wi-Fi's power saving off while it is open (wifi-busy, as File sharing and Bshare). With it on, the RTL8821CS sleeps
+# between the router's beacons, and a ping between two handhelds was 160 ms on average and up to 480 ms (races
+# ended, players dropped); off, 11 ms at most 34 (2026-12-27, two RG DS Plus). The hold is the app's own process, so
+# it goes with it, also when the app crashes
+WB=${BANANA_WIFI_BUSY:-/usr/libexec/banana/wifi-busy}
+case "$(basename "$1")" in
+    "Pixelado Party.sh") LAN=1 ;;
+    *) LAN= ;;
+esac
+[ -n "$LAN" ] && [ -x "$WB" ] && "$WB" hold store-lan $C
 trap 'kill -TERM -$C 2>/dev/null' TERM INT HUP
 wait $C; S=$?
 while kill -0 $C 2>/dev/null; do wait $C; W=$?; [ $W = 127 ] && break; S=$W; done
@@ -48,6 +59,7 @@ if kill -0 -$C 2>/dev/null; then
     kill -KILL -$C 2>/dev/null
 fi
 cleanup_stale_swap
+[ -n "$LAN" ] && [ -x "$WB" ] && "$WB" release store-lan
 # an app that swaps the GPU's driver for its own (EasyCast and EasyPSP load Mali's mali_kbase for Vulkan) and ended
 # without swapping back (EasyPSP's launcher has no handler for the menu's TERM) would leave the menu without a GPU until
 # the next boot: Panfrost back in that case
