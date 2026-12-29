@@ -17,6 +17,7 @@
 #include "input.h"
 #include <linux/input.h>
 #include "kms.h"
+#include "start_why.h"
 #include "library.h"
 #include "away.h"
 #include "soft.h"
@@ -1544,6 +1545,15 @@ template <class U> static void afterShelves(Host& lib, U& ui)
 
 // a collection made, changed or deleted (Settings::COLLECTIONS, collections.h): the library read again, the menu on the
 // same system (by its id) and, in a list, the same game (by its path); a collection gone: the home row
+// the collections' tiles on the home row (Settings' Collections page's, Recently played and Favorites among them), not
+// every tile: the log line said the whole row's count
+static int collectionTiles(Host& lib)
+{
+	int n = 0;
+	for (int i = 0; i < lib.systemCount(); i++) if (!lib.shelf(i).coll.empty()) n++;
+	return n;
+}
+
 template <class U> static void afterCollections(Host& lib, U& ui)
 {
 	const bool inList = ui.view() == rnds::UI::LIBRARY;
@@ -1559,10 +1569,10 @@ template <class U> static void afterCollections(Host& lib, U& ui)
 		lib.openLibrary(at);
 		int gi = 0;
 		for (int i = 0; i < lib.gameCount(); i++) if (lib.gameAt(i).path == path) gi = i;
-		if (lib.gameCount() > 0) { ui.setLibrary(at, gi); logf("collections: %d on the home row, back in %s", lib.systemCount(), id.c_str()); return; }
+		if (lib.gameCount() > 0) { ui.setLibrary(at, gi); logf("collections: %d on the home row (of %d tiles), back in %s", collectionTiles(lib), lib.systemCount(), id.c_str()); return; }
 	}
 	ui.setHome(std::max(0, at));
-	logf("collections: %d on the home row", lib.systemCount());
+	logf("collections: %d on the home row (of %d tiles)", collectionTiles(lib), lib.systemCount());
 }
 
 // the recorder: the menu's screen when it changes (home, a system's library, a game being started)
@@ -4716,38 +4726,8 @@ int main(int argc, char** argv)
 		const bool switching = access("/run/banana/switching", F_OK) == 0 || access("/run/banana/switch-request", F_OK) == 0;
 		if (pid > 0 && secs < 3 && !switching && (WIFSIGNALED(status) || (WIFEXITED(status) && WEXITSTATUS(status) != 0)))
 		{
-			std::string why = "It ended at once (status " + std::to_string(WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status)) + ").";
-			std::string firstLine, diagLine, errLine;
-			auto isLauncherInfo = [](const std::string& s) {
-				static const char* const prefixes[] = {
-					"run-retroarch: core ", "run-retroarch: buttons: ", "run-retroarch: screen border ",
-					"run-retroarch: picture size ", "run-retroarch: resuming ", "run-retroarch: state slot ",
-					"run-retroarch: the ", "ra-coreopts: "
-				};
-				for (const char* p : prefixes)
-					if (s.rfind(p, 0) == 0) return true;
-				return false;
-			};
-			for (size_t at = 0; at < said.size(); )
-			{
-				const size_t nl = said.find('\n', at);
-				std::string ln = said.substr(at, nl == std::string::npos ? std::string::npos : nl - at);
-				at = nl == std::string::npos ? said.size() : nl + 1;
-				const size_t b = ln.find_first_not_of(" \t\r");
-				if (b == std::string::npos) continue;
-				std::string t = ln.substr(b, ln.find_last_not_of(" \t\r") - b + 1);
-				if (firstLine.empty()) firstLine = t;
-				if (t.rfind("run-retroarch: error: ", 0) == 0 && t.size() > 22)
-				{
-					errLine = t.substr(22);
-					break;
-				}
-				if (diagLine.empty() && !isLauncherInfo(t)) diagLine = t;
-			}
-			if (!errLine.empty()) why = errLine;
-			else if (!diagLine.empty()) why = diagLine;
-			else if (!firstLine.empty()) why = firstLine;
-			if (why.size() > 120) why = why.substr(0, 117) + "...";
+			// (the launcher's own error, a crash, the first line that isn't noise: start_why.h)
+			const std::string why = startWhy(said, WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status));
 			logf("the game didn't start: %s", why.c_str());
 			recordEvent("game", "didn't start: %s", why.c_str());
 			{

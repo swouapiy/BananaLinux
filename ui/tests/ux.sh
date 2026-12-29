@@ -496,6 +496,11 @@ ux_check coll "collections: [0-9]* on the home row"
 ux_run coll-del "row Road trip coll_delete.road-trip; press a; press a; wait 600"
 [ -f "$CLFX/collections/road-trip.conf" ] && { echo "FAIL $size: Delete collection left road-trip.conf"; fail=1; }
 ux_check coll-del "collections: [0-9]* on the home row"
+# (the collections' tiles counted, not the row's: one fewer once Road trip is gone, and fewer than the row's tiles)
+cn() { sed -n 's/.*collections: \([0-9]*\) on the home row (of \([0-9]*\) tiles).*/\1 \2/p' "$OUT/$size-$1.log" | tail -n 1; }
+c1=$(cn coll); t1=${c1#* }; c1=${c1%% *}
+c2=$(cn coll-del); c2=${c2%% *}
+[ -n "$c1" ] && [ -n "$c2" ] && [ $((c1 - c2)) = 1 ] && [ "$c1" -lt "$t1" ] || { echo "FAIL $size: collections counted on the home row: '$(cn coll)' then '$(cn coll-del)'"; fail=1; }
 rm -rf "$CLFX/collections"
 
 # Glass while scrolling through many games: the wallpaper stays. The theme's picture cache dropped the first made
