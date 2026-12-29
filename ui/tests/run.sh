@@ -267,7 +267,7 @@ for size in 640x480 1024x768; do
         --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
         --script "home nds; press start; row Wi-Fi network; shot wifi-row; press up; shot share-row; press down; press a; shot wifi-list; press a; \
             $(key 3,4 2,0 3,5) press start; shot wifi-short; $(key 2,0 3,5 2,0 0,0 0,1) shot wifi-keys; press start; wait 2500; shot wifi-joined; \
-            press y; press down; press down; press a; wait 2500; press up; press a; press x; press x; $(key 1,0 1,1 1,2 1,3 1,4 1,5 4,0 1,6 1,7) press start; \
+            press y; press down; press down; press a; wait 2500; press up; press up; press a; press x; press x; $(key 1,0 1,1 1,2 1,3 1,4 1,5 4,0 1,6 1,7) press start; \
             wait 2500; shot wifi-end" 2> "$wlog" || { echo "FAIL $size: banana-ui (Wi-Fi) exited $?"; fail=1; }
     conf=$FX/data/wifi.conf
     [ "$(sed -n 's/^[[:space:]]*ssid=//p' "$conf" | tr '\n' '|')" = '"Neighbour 5G"|"Cafe Free"|' ] || { echo "FAIL $size: wifi.conf networks: $(grep ssid= "$conf" | tr -d '\t' | tr '\n' ' ')"; fail=1; }
@@ -287,6 +287,30 @@ for size in 640x480 1024x768; do
         --script "home nds; press start; row Wi-Fi network; press a; wait 2500; shot wifi-saved-list; press down; press a; shot wifi-saved; wait 2500; shot wifi-saved-joined" 2> "$nlog" || { echo "FAIL $size: banana-ui (saved Wi-Fi) exited $?"; fail=1; }
     [ "$(sed -n 's/^[[:space:]]*ssid=//p' "$conf" | tr '\n' '|')" = '"Banana Home"|"Cafe Free"|' ] || { echo "FAIL $size: saved network not moved first: $(grep ssid= "$conf" | tr -d '\t' | tr '\n' ' ')"; fail=1; }
     grep -q 'psk="oldpassw"' "$conf" && grep -q 'priority=3' "$conf" && [ "$(grep -c priority= "$conf")" = 2 ] || { echo "FAIL $size: the saved block: $(tr -d '\t' < "$conf" | tr '\n' ' ')"; fail=1; }
+    rm -f "$conf"
+    # saved networks out of reach: listed under the ones around ("Far Away", no search finds it), Y forgets it there too;
+    # the last row adds a hidden network: its name, then its password (scan_ssid=1, WPA2 or WPA3), or none (open). Up
+    # from the first row is the last: the Add row, then Far Away above it (once forgotten, the cursor is on Add again)
+    printf 'network={\n\tssid="Banana Home"\n\tpsk="oldpassw"\n\tpriority=2\n}\nnetwork={\n\tssid="Far Away"\n\tpsk="farpassw"\n\tpriority=1\n}\n' > "$conf"
+    hlog=$OUT/$size-wifi-hidden.log
+    BANANA_WIFI="$HERE/tests/fake-wifi.sh" FAKE_WIFI_CONF="$conf" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size \
+        --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
+        --script "home nds; press start; row Wi-Fi network; press a; wait 2500; press up; press up; shot wifi-far; press a; shot wifi-far-a; press y; shot wifi-far-gone; \
+            press a; type Den 2; press start; type hunter22; press start; wait 2500; shot wifi-hidden" 2> "$hlog" || { echo "FAIL $size: banana-ui (hidden Wi-Fi) exited $?"; fail=1; }
+    grep -q '"Far Away"' "$conf" && { echo "FAIL $size: Far Away (out of reach) not forgotten: $(tr -d '\t' < "$conf" | tr '\n' ' ')"; fail=1; }
+    [ "$(sed -n 's/^[[:space:]]*ssid=//p' "$conf" | tr '\n' '|')" = '"Den 2"|"Banana Home"|' ] || { echo "FAIL $size: the hidden network isn't saved first: $(tr -d '\t' < "$conf" | tr '\n' ' ')"; fail=1; }
+    grep -q 'scan_ssid=1' "$conf" && grep -q 'psk="hunter22"' "$conf" && grep -q 'key_mgmt=WPA-PSK SAE' "$conf" && grep -q 'ieee80211w=1' "$conf" || { echo "FAIL $size: the hidden network's block: $(tr -d '\t' < "$conf" | tr '\n' ' ')"; fail=1; }
+    [ "$(grep -c scan_ssid= "$conf")" = 1 ] || { echo "FAIL $size: scan_ssid on a network that isn't hidden"; fail=1; }
+    for s in wifi-far wifi-far-a wifi-far-gone wifi-hidden; do
+        [ -s "$OUT/$size-$s-top.png" ] && [ -s "$OUT/$size-$s-bot.png" ] || { echo "FAIL $size: no $s shot"; fail=1; }
+    done
+    # a hidden network with no password: nothing typed at the password is an open one
+    printf 'network={\n\tssid="Banana Home"\n\tpsk="oldpassw"\n\tpriority=1\n}\n' > "$conf"
+    BANANA_WIFI="$HERE/tests/fake-wifi.sh" FAKE_WIFI_CONF="$conf" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size \
+        --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
+        --script "home nds; press start; row Wi-Fi network; press a; wait 2500; press up; press a; press start; type Open Den; press start; press start; wait 2500" 2>> "$hlog" || { echo "FAIL $size: banana-ui (open hidden Wi-Fi) exited $?"; fail=1; }
+    [ "$(sed -n 's/^[[:space:]]*ssid=//p' "$conf" | tr '\n' '|')" = '"Open Den"|"Banana Home"|' ] && grep -q 'key_mgmt=NONE' "$conf" && grep -q 'scan_ssid=1' "$conf" ||
+        { echo "FAIL $size: the open hidden network's block: $(tr -d '\t' < "$conf" | tr '\n' ' ')"; fail=1; }
     rm -f "$conf"
     # Wi-Fi connected a few seconds after Settings opened (after a wake it comes back in the background): the rows follow
     # it (read only at the opening, they said Not connected until Settings was opened again)

@@ -4160,6 +4160,7 @@ namespace banana
 		page = NETWORKS;
 		nsel = ntop = 0;
 		message.clear();
+		netsScanned = false;
 		wifiEnabled = wifiOn();
 		if (!wifiEnabled) { nets.clear(); return; }
 		startScan();
@@ -4183,16 +4184,43 @@ namespace banana
 	// selected: the network the cursor is on, when the list has just been replaced (a new scan's)
 	void Settings::markNetworks(const std::string* selected)
 	{
+		const bool selAdd = !selected && nsel < (int)nets.size() && nets[nsel].addRow;
 		std::string selName = selected ? *selected : nsel < (int)nets.size() ? nets[nsel].ssid : "";
+		// (the rows added last time - saved networks out of reach, Add a hidden network - made again from wifi.conf)
+		nets.erase(std::remove_if(nets.begin(), nets.end(), [](const wifi::Network& n) { return !n.inReach || n.addRow; }), nets.end());
 		auto saved = wifi::savedNames(wifiConf);
 		for (auto& n : nets)
 		{
 			n.saved = std::find(saved.begin(), saved.end(), n.ssid) != saved.end();
 			n.current = wstat.connected && n.ssid == wstat.ssid;
 		}
+		// the saved networks the search didn't find, under the others: Y forgets them as well (a hidden network is
+		// never in a search; A looks for it by name). Only once a search has come back: before it, every saved network
+		// was a row, the cursor on the first, and it stayed on that one once the networks around came in (A joined, or Y
+		// forgot, a network other than the one in the first row)
+		if (wifiEnabled && netsScanned)
+		{
+			for (const auto& name : saved)
+			{
+				if (std::any_of(nets.begin(), nets.end(), [&](const wifi::Network& n) { return n.ssid == name; })) continue;
+				wifi::Network o;
+				o.ssid = name;
+				o.saved = true;
+				o.secured = wifi::savedWithPassword(wifiConf, name);
+				o.hidden = wifi::savedHidden(wifiConf, name);
+				o.current = wstat.connected && name == wstat.ssid;
+				o.inReach = o.current;	// (a hidden network connected to: there, though no search shows it)
+				if (o.inReach) o.dbm = -60;
+				nets.push_back(o);
+			}
+			wifi::Network add;
+			add.addRow = true;
+			add.inReach = false;
+			nets.push_back(add);
+		}
 		std::stable_partition(nets.begin(), nets.end(), [](const wifi::Network& n) { return n.current; });	// the connected one first
 		// the cursor stays on the network it was on
-		for (int i = 0; i < (int)nets.size(); i++) if (nets[i].ssid == selName) nsel = i;
+		for (int i = 0; i < (int)nets.size(); i++) if (selAdd ? nets[i].addRow : !nets[i].addRow && nets[i].ssid == selName) nsel = i;
 		nsel = std::max(0, std::min(nsel, (int)nets.size() - 1));
 		if (nsel < ntop) ntop = nsel;
 		if (nsel >= ntop + ROWS) ntop = nsel - ROWS + 1;
@@ -4373,6 +4401,7 @@ namespace banana
 			nets = wifi::parseScan(out);
 			scanning = false;
 			scannedOnce = true;
+			netsScanned = true;
 			markNetworks(&selName);
 			changed = true;
 		}
@@ -4536,7 +4565,17 @@ namespace banana
 		{
 			if (!n || !joining.empty()) return NONE;
 			const wifi::Network& net = nets[nsel];
-			if (net.unsupported)
+			if (net.addRow)
+			{
+				// a hidden network: its name, then its password (none for an open one)
+				target = wifi::Network();
+				target.hidden = true;
+				target.secured = true;
+				startEntry(ENTRY_WIFI_NAME, "Hidden network", "Its name, as set on the router", NETWORKS);
+			}
+			else if (!net.inReach && !net.current && !net.hidden)
+				message = net.ssid + " isn't in reach now. Y forgets it.";
+			else if (net.unsupported)
 				message = net.ssid + " signs in a way the menu can't (a company network, or the old WEP): it can be written in banana/wifi.conf on a computer.";
 			else if (net.current && wizard) { page = SETUP; message.clear(); startTest(); }	// (the setup: tested)
 			else if (net.current)
@@ -4569,7 +4608,7 @@ namespace banana
 			return MOVED;
 		case Key::Y:
 		{
-			if (!n || !nets[nsel].saved) return NONE;
+			if (!n || nets[nsel].addRow || !nets[nsel].saved) return NONE;
 			std::string name = nets[nsel].ssid;
 			if (wifi::forget(wifiConf, name))
 			{
@@ -4947,7 +4986,7 @@ namespace banana
 		std::string help = message;
 		if (help.empty())
 			help = !wifiEnabled ? "Wi-Fi is switched off. X switches it on and searches."
-				: "A joins the network chosen, with its password typed on the keyboard (or by touch). X searches again, Y forgets a saved network. Passwords are kept in banana/wifi.conf on the card.";
+				: "A joins the network chosen, with its password typed on the keyboard (or by touch). X searches again, Y forgets a saved network, in reach or not. The last row adds a hidden network. Passwords are kept in banana/wifi.conf on the card.";
 		wrapped(help, 20, 50, 196, 540, 7, p.muted);
 		be->endScreen();
 
@@ -4955,7 +4994,9 @@ namespace banana
 		box("screen", false, 0, 0, 640, 480);
 		box("bubble", false, 18, 14, 604, 54);
 		text("Networks", true, 22, 38, 28, p.ink);
-		std::string count = scanning && nets.empty() ? "Searching..." : std::to_string(nets.size()) + (nets.size() == 1 ? " network" : " networks");
+		// (the networks in reach: the saved ones out of reach and the Add row aren't counted)
+		const int around = (int)std::count_if(nets.begin(), nets.end(), [](const wifi::Network& n) { return n.inReach; });
+		std::string count = scanning && !around ? "Searching..." : std::to_string(around) + (around == 1 ? " network" : " networks");
 		float cw = text(count, true, 17, 0, 0, p.muted, false, 0, true);
 		text(count, true, 17, 602 - cw, 31, p.muted);
 		Color dim(p.muted.r, p.muted.g, p.muted.b, 0.35f), dimOn(0.09f, 0.09f, 0.11f, 0.3f);
@@ -4966,11 +5007,16 @@ namespace banana
 			float y = 82 + r * 64;
 			box(on ? "pick" : "slot", on, 18, y, 604, 56);
 			Color c = on ? p.onPick : p.muted;
+			if (n.addRow)
+			{
+				text("+", true, 26, 38, y + 12, on ? p.onPickAccent : p.accent);
+				text("Add a hidden network", true, 20, 66, y + 16, c);
+				continue;
+			}
 			float right = 572;
-			bars(n.bars(), right, y + 40, c, on ? dimOn : dim);
-			right -= 10;
+			if (n.inReach) { bars(n.bars(), right, y + 40, c, on ? dimOn : dim); right -= 10; }
 			if (n.secured || n.unsupported) { right -= 12; lock(right, y + 19, c); right -= 12; }
-			std::string tag = n.current ? "Connected" : n.ssid == joining ? "Joining" : n.saved ? "Saved" : "";
+			std::string tag = n.current ? "Connected" : n.ssid == joining ? "Joining" : !n.inReach ? (n.hidden ? "Saved, hidden" : "Saved, not in reach") : n.saved ? "Saved" : "";
 			if (!tag.empty())
 			{
 				float tw = text(tag, true, 17, 0, 0, c, false, 0, true);
@@ -4980,10 +5026,10 @@ namespace banana
 			}
 			{ AsNamed named(*this); text(fit(n.ssid, true, 20, right - 38), true, 20, 38, y + 16, c); }
 		}
-		if (nets.empty() && wifiEnabled && !scanning && scannedOnce) text("No networks found. X searches again.", true, 20, 38, 98, p.muted);
+		if (!around && nets.size() <= 1 && wifiEnabled && !scanning && scannedOnce) text("No networks found. X searches again.", true, 20, 38, 98 + 64, p.muted);
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
-		std::string act = !cur || cur->current || cur->unsupported || !joining.empty() ? "" : cur->secured && (!cur->saved || cur->ssid == failed) ? "Password" : "Join";
+		std::string act = !cur || !joining.empty() ? "" : cur->addRow ? "Add" : cur->current || cur->unsupported || (!cur->inReach && !cur->hidden) ? "" : cur->secured && (!cur->saved || cur->ssid == failed) ? "Password" : "Join";
 		if (!act.empty())
 		{
 			float aw = faceWidth("A", act);
@@ -5244,6 +5290,8 @@ namespace banana
 		std::string help = !message.empty() ? message
 			: !entryHelp.empty() ? entryHelp
 			: entry == ENTRY_SEARCH ? "A types the key, B deletes, X capitals, Y a space, START searches: the games found open as a shelf of their own, first on the shelf. Part of a name is enough; an empty search takes the shelf away."
+			: entry == ENTRY_WIFI_NAME ? "The hidden network's name, exactly as set on the router (capitals count). A types the key, B deletes, X capitals, L2 symbols, Y a space, START when it is typed."
+			: entry == ENTRY_WIFI && target.hidden ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START joins. Nothing typed: a network with no password. The password is kept in banana/wifi.conf on the card."
 			: entry == ENTRY_WIFI ? "A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START joins. Or tap the keys. The password is kept in banana/wifi.conf on the card."
 			: entry == ENTRY_HS_ADDR ? "Romhost's address: its name or IP, and :port when it isn't 8092. A types the key, B deletes, L2 symbols (the dot and colon), L and R move the cursor, START when it is typed."
 			: entry == ENTRY_HS_URL ? "As in a browser: romm.example.com, 192.168.1.20, or a full URL. L2: symbols, and keys for https://, .com and the like. L and R move the cursor. START when it is typed."
@@ -8567,7 +8615,7 @@ namespace banana
 		entryHelp.clear();
 		// (a name on the card: 255 characters on exFAT and FAT32, up to 3 bytes each; files::nameProblem says what it takes)
 		// (a server's address, a start folder, a password: up to 255)
-		entryMax = e == ENTRY_FOLDER || e == ENTRY_RENAME ? 765 : e == ENTRY_SERVER || e == ENTRY_HS_URL ? 255 : e == ENTRY_HS_PORT ? 5 : 63;
+		entryMax = e == ENTRY_FOLDER || e == ENTRY_RENAME ? 765 : e == ENTRY_SERVER || e == ENTRY_HS_URL ? 255 : e == ENTRY_HS_PORT ? 5 : e == ENTRY_WIFI_NAME ? 32 : 63;
 		pw = start;
 		pwAt = std::string::npos;
 		layer = 0; krow = 1; kcol = 0;
@@ -8643,7 +8691,21 @@ namespace banana
 	{
 		switch (entry)
 		{
+		case ENTRY_WIFI_NAME:
+			if (pw.empty()) { message = "The network's name, as set on the router."; return MOVED; }
+			target.ssid = pw;
+			pw.clear();
+			startEntry(ENTRY_WIFI, "Password for", target.ssid, NETWORKS);
+			return MOVED;
 		case ENTRY_WIFI:
+			if (target.hidden && pw.empty())
+			{
+				// (a hidden network with no password)
+				target.secured = false;
+				join(target, "");
+				if (wizard) { page = SETUP; message.clear(); }
+				return CHANGED;
+			}
 			if (!wifi::passwordOk(pw))
 			{
 				message = "A Wi-Fi password has 8 to 63 characters; this one has " + std::to_string(pw.size()) + ".";

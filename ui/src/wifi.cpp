@@ -165,6 +165,26 @@ namespace banana
 			return false;
 		}
 
+		bool savedHidden(const std::string& conf, const std::string& ssid)
+		{
+			std::string head;
+			std::vector<Block> blocks;
+			readConf(conf, head, blocks);
+			for (auto& b : blocks)
+			{
+				if (b.ssid != ssid) continue;
+				std::istringstream in(b.text);
+				std::string ln;
+				while (std::getline(in, ln))
+				{
+					std::string t = trim(ln);
+					size_t eq = t.find('=');
+					if (eq != std::string::npos && trim(t.substr(0, eq)) == "scan_ssid" && trim(t.substr(eq + 1)) == "1") return true;
+				}
+			}
+			return false;
+		}
+
 		bool passwordOk(const std::string& p)
 		{
 			if (p.size() < 8 || p.size() > 63) return false;
@@ -186,11 +206,13 @@ namespace banana
 			if (printable) ssid = "\"" + n.ssid + "\"";
 			else { char h[3]; for (unsigned char c : n.ssid) { snprintf(h, sizeof h, "%02x", c); ssid += h; } }
 			std::string b = "network={\n\tssid=" + ssid + "\n";
+			if (n.hidden) b += "\tscan_ssid=1\n";
 			if (!n.secured) b += "\tkey_mgmt=NONE\n";
 			else
 			{
 				b += "\tpsk=\"" + password + "\"\n";
 				if (n.saeOnly) b += "\tkey_mgmt=SAE\n\tieee80211w=2\n";
+				else if (n.hidden) b += "\tkey_mgmt=WPA-PSK SAE\n\tieee80211w=1\n";
 			}
 			b += "\tpriority=" + std::to_string(top + 1) + "\n}\n";
 			std::string out = head;

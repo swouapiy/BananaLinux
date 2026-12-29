@@ -4003,3 +4003,13 @@ settings		Unlocked offline	Débloqué hors ligne
 settings		Unlocked offline {date}	Débloqué hors ligne le {date}
 settings		Waiting to send	En attente d'envoi
 settings		Switch it on in Settings > Network, then try again.	Activez-le dans Paramètres > Réseau, puis réessayez.
+settings		Hidden network	Réseau masqué
+settings		Its name, as set on the router	Son nom, tel que réglé sur le routeur
+settings		{network} isn't in reach now. Y forgets it.	{network} n'est pas à portée pour l'instant. Y l'oublie.
+settings		A joins the network chosen, with its password typed on the keyboard (or by touch). X searches again, Y forgets a saved network, in reach or not. The last row adds a hidden network. Passwords are kept in banana/wifi.conf on the card.	A rejoint le réseau choisi, avec son mot de passe tapé sur le clavier (ou au toucher). X relance la recherche, Y oublie un réseau enregistré, à portée ou non. La dernière ligne ajoute un réseau masqué. Les mots de passe sont gardés dans banana/wifi.conf sur la carte.
+settings		Add a hidden network	Ajouter un réseau masqué
+settings		Saved, hidden	Enregistré, masqué
+settings		Saved, not in reach	Enregistré, hors de portée
+settings		The hidden network's name, exactly as set on the router (capitals count). A types the key, B deletes, X capitals, L2 symbols, Y a space, START when it is typed.	Le nom du réseau masqué, exactement comme sur le routeur (les majuscules comptent). A tape la touche, B efface, X majuscules, L2 symboles, Y une espace, START une fois tapé.
+settings		A types the key, B deletes, X capitals, L2 symbols, L and R move the cursor, Y a space, START joins. Nothing typed: a network with no password. The password is kept in banana/wifi.conf on the card.	A tape la touche, B efface, X majuscules, L2 symboles, L et R déplacent le curseur, Y une espace, START se connecte. Rien de tapé : un réseau sans mot de passe. Le mot de passe est gardé dans banana/wifi.conf sur la carte.
+settings		The network's name, as set on the router.	Le nom du réseau, tel que réglé sur le routeur.
