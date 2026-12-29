@@ -154,6 +154,9 @@ tests/gamecomp-test: tests/gamecomp-test.cpp $(addprefix $(OBJ_DIR)/,src/gamecom
 tests/lang-raw-test: tests/lang-raw-test.cpp $(OBJ_DIR)/src/lang.o src/lang.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/lang-raw-test.cpp $(OBJ_DIR)/src/lang.o -lpthread
 
+tests/startwhy-test: tests/startwhy-test.cpp src/start_why.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/startwhy-test.cpp
+
 # the save sync's blank saves, vault and journal (tests/run.sh runs it)
 tests/paths-test: tests/paths-test.cpp $(addprefix $(OBJ_DIR)/,src/save_paths.o src/sync_core.o src/json.o) src/save_paths.h src/sync_core.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/paths-test.cpp $(addprefix $(OBJ_DIR)/,src/save_paths.o src/sync_core.o src/json.o) -ldl
