@@ -64,13 +64,26 @@ check "$(mdb 10)" 55625 "10%: -55.6 dB (the old table: -74 dB)"
 # up and down, as the volume keys
 vol set 50
 check "$(vol up 5)" 55 "up 5 from 50"
-check "$(vol down 10)" 45 "down 10 from 55"
+check "$(vol down 10)" 50 "down 10 from 55: the multiple of 10 below"
 vol set 98
 check "$(vol up 5)" 100 "up stops at 100"
 vol set 3
 check "$(vol down 5)" 0 "down stops at 0"
 check "$(cat "$T/Left")" 1023 "0% is the amplifiers' mute"
 
+# a level off the steps (an older curve's 70% reads 63 on this one) comes onto them at the first press
+vol set 63
+check "$(vol up 5)" 65 "up 5 from 63: 65"
+vol set 63
+check "$(vol down 5)" 60 "down 5 from 63: 60"
+vol set 24
+check "$(vol up 5)" 25 "up 5 from 24: 25"
+check "$(vol up 5)" 30 "then 30"
+check "$(vol down 5)" 25 "down 5 from 30: 25"
+vol set 1
+check "$(vol down 5)" 0 "down 5 from 1: 0"
+vol set 100
+check "$(vol up 5)" 100 "up from 100 stays 100"
 # a level set by hand between two steps reads as the nearest percent
 echo 150 > "$T/Left"
 check "$(vol get)" 47 "an attenuation of 150 reads as 47% (151, the nearest step)"

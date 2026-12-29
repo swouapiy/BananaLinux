@@ -2,7 +2,8 @@
 # The volume of the card that plays now, in percent: the volume keys (bananad) and Settings > Volume both use this.
 #   volume get              the level, 0-100
 #   volume set <0-100>
-#   volume up|down <n>      n percent louder or quieter, then the new level (as get prints it)
+#   volume up|down <n>      to the next multiple of n up or down (24 goes to 25 or 20 with n = 5, 25 to 30 or 20),
+#                           then the new level (as get prints it): the levels stay 0, 5, 10 ... whatever came before
 # bananad writes which card plays and its control to /run/banana/mixer ("<card> <control>"). The percent is the one
 # the ear hears (#18), as alsamixer's: ALSA's mapped volume (amixer -M), 10^(dB/60) over the control's range, so 50%
 # is about -17 dB, not half the dB range down. The rk817's Master (the RG DS's speaker, the jack) is -95..0 dB over
@@ -12,6 +13,9 @@
 # nothing); amixer -M can't map it (no dB scale), so the same curve is a table here, 0% mute.
 # (BANANA_RUN and BANANA_ASOUND: the host test's made-up /run/banana and /proc/asound)
 read -r CARD CONTROL < "${BANANA_RUN:-/run/banana}/mixer" 2>/dev/null || exit 1
+# step <percent> <n> <up|down>: the next multiple of n that way (a level from before, from an older curve or set by
+# hand, comes onto the steps at the first press instead of staying off them)
+step() { n=$2; [ "$n" -gt 0 ] 2>/dev/null || n=5; if [ $3 = up ]; then echo $((($1 / n + 1) * n)); else echo $(((($1 + n - 1) / n - 1) * n)); fi; }
 # Bluetooth headphones playing (bananad writes "bluealsa <PCM path>"): their own volume, 0-127 over AVRCP (or
 # bluez-alsa's software volume when they have none), in straight steps: the headphones apply their own curve
 if [ "$CARD" = bluealsa ]; then
@@ -22,8 +26,7 @@ if [ "$CARD" = bluealsa ]; then
     get) bpct ;;
     set) bset "${2:-0}" ;;
     up|down)
-        p=$(bpct); n=${2:-5}; [ $1 = down ] && n=-$n
-        bset $((p + n)); bpct
+        p=$(bpct); bset $(step $p "${2:-5}" $1); bpct
         ;;
     *) echo "volume get | set <0-100> | up <n> | down <n>" >&2; exit 2 ;;
     esac
@@ -78,8 +81,7 @@ get) get ;;
 set) set_to "${2:-0}" ;;
 up|down)
     p=$(get); [ -n "$p" ] || exit 1
-    n=${2:-5}; [ $1 = down ] && n=-$n
-    set_to $((p + n))
+    set_to $(step $p "${2:-5}" $1)
     get   # (bananad's level card: no second run of this script for it)
     ;;
 *) echo "volume get | set <0-100> | up <n> | down <n>" >&2; exit 2 ;;

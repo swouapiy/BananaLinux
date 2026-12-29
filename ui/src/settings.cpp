@@ -682,7 +682,9 @@ namespace banana
 		{
 			const char* SO = "Sound";
 			add(SO, "music", "Volume", "The speakers or headphones. The volume keys change it anywhere.", "", "",
-				{ "0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" }, { "0", "10", "20", "30", "40", "50", "60", "70", "80", "90", "100" }, Item::VOLUME);
+				// (by 5%, as the volume keys: their levels are the slider's)
+				{ "0%", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100%" },
+				{ "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" }, Item::VOLUME);
 			add(SO, "music", "Menu sounds", "The menu's clicks, and the cartridge sound when a game starts.", menu, "sounds",
 				{ "Normal", "Quiet", "Off" }, { "on", "quiet", "off" });
 			hint({ "The menu plays its sounds.", "The menu's sounds, softer than the games.", "The menu is silent. Games keep their sound." });
@@ -4451,7 +4453,7 @@ namespace banana
 			if (sscanf(out.c_str(), "%d", &v) == 1) pct = v;
 			if (volPending)
 				for (auto& it : items)
-					if (it.kind == Item::VOLUME) { it.at = pct < 0 ? 5 : std::min(10, std::max(0, (pct + 5) / 10)); changed = true; }
+					if (it.kind == Item::VOLUME) { it.at = pct < 0 ? 10 : std::min(20, std::max(0, (pct + 2) / 5)); changed = true; }
 			volPending = false;
 		}
 		if (statusJob.take(out))
