@@ -844,9 +844,33 @@ static char proc_state(pid_t pid)
  * runner left stopped (banana-ui went away during a game and didn't let it go on) or ended unreaped is no job either:
  * it would hold the sleep until a reboot. */
 static int lid_held;	/* the lid was shut during a job: dark and awake */
+/* /run/banana/awake.d: one file a job that must not be slept through, its pid in it (Bshare's sends and receives,
+ * which come and go on their own). A file not written for 2 minutes is no job any more: the job writes it again while
+ * it works, so one that hangs (a transfer stalled for good, a pid reused) can't keep the handheld awake for the night */
+#define AWAKE_D "/run/banana/awake.d"
+#define AWAKE_STALE 120
+static pid_t awake_dir(void)
+{
+	DIR *d = opendir(AWAKE_D);
+	if (!d) return 0;
+	pid_t found = 0;
+	struct dirent *e;
+	time_t t = time(NULL);
+	while (!found && (e = readdir(d))) {
+		if (e->d_name[0] == '.') continue;
+		char path[300];
+		struct stat st;
+		snprintf(path, sizeof path, AWAKE_D "/%s", e->d_name);
+		if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || t - st.st_mtime > AWAKE_STALE) continue;
+		found = pid_of(path);
+	}
+	closedir(d);
+	return found;
+}
 static int transfer_hold(void)
 {
 	pid_t p = pid_of("/run/banana/transfer.pid");
+	if (!p) p = awake_dir();
 	if (!p || pid_of("/run/banana/game.pid")) return 0;
 	char st = proc_state(p);
 	return st != 'T' && st != 't' && st != 'Z';
