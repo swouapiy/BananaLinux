@@ -7,10 +7,11 @@
 # the ear hears (#18), as alsamixer's: ALSA's mapped volume (amixer -M), 10^(dB/60) over the control's range, so 50%
 # is about -17 dB, not half the dB range down. The rk817's Master (the RG DS's speaker, the jack) is -95..0 dB over
 # 0-255, and amixer's plain percent was linear in those steps: 50% was -47.5 dB, next to silent. The RG DS Plus's
-# speakers are two aw88166 amplifiers whose control is an attenuation instead: 0 the loudest, 1023 mute, 64 a 6 dB
-# step, and this kernel names them "Left PCM" and "Right PCM" (amixer's "PCM" isn't there, so the keys changed
+# speakers are two aw88166 amplifiers whose control is an attenuation instead: 0 the loudest, 1023 mute, in steps of
+# 0.125 dB, and this kernel names them "Left PCM" and "Right PCM" (amixer's "PCM" isn't there, so the keys changed
 # nothing); amixer -M can't map it (no dB scale), so the same curve is a table here, 0% mute.
-read -r CARD CONTROL < /run/banana/mixer 2>/dev/null || exit 1
+# (BANANA_RUN and BANANA_ASOUND: the host test's made-up /run/banana and /proc/asound)
+read -r CARD CONTROL < "${BANANA_RUN:-/run/banana}/mixer" 2>/dev/null || exit 1
 # Bluetooth headphones playing (bananad writes "bluealsa <PCM path>"): their own volume, 0-127 over AVRCP (or
 # bluez-alsa's software volume when they have none), in straight steps: the headphones apply their own curve
 if [ "$CARD" = bluealsa ]; then
@@ -29,13 +30,17 @@ if [ "$CARD" = bluealsa ]; then
     exit 0
 fi
 AW=
-if [ "$(cat /proc/asound/card$CARD/id 2>/dev/null)" = aw88166 ]; then
+if [ "$(cat "${BANANA_ASOUND:-/proc/asound}/card$CARD/id" 2>/dev/null)" = aw88166 ]; then
     AW="$CONTROL"
     amixer -c $CARD sget "$CONTROL" >/dev/null 2>&1 || AW="Left $CONTROL|Right $CONTROL"
 fi
 
-# the aw88166's attenuation for 0..100% (python: ALSA's volume_mapping.c with -95.8..0 dB, 1022 the quietest step)
-AW_TABLE="1023 931 863 808 763 724 689 659 631 606 583 562 542 524 506 490 475 460 446 433 421 409 397 386 375 365 355 346 336 327 319 310 302 294 287 279 272 265 258 251 244 238 232 225 219 213 208 202 196 191 186 180 175 170 165 160 156 151 146 142 137 133 129 124 120 116 112 108 104 100 96 92 89 85 81 78 74 71 67 64 60 57 54 50 47 44 41 38 35 32 29 26 23 20 17 14 11 8 5 3 0"
+# the aw88166's attenuation for 0..100%: ALSA's volume_mapping.c curve (as amixer -M) from -95 dB, the rk817's
+# range, to the loudest the speakers go. The driver adds the firmware profile's own volume, 11 steps (-1.375 dB; read
+# on the amplifier: 89 with the control at 78), to the control's value, so the loudest is -1.375 dB and each value
+# here is the curve's dB / 0.125 less those 11. (An older table took a step for ~0.094 dB and left the 11 out: every
+# level below 100% came out quieter than the curve: 50% at -24.6 dB instead of -18.75, 10% at -74 dB instead of -55.6.)
+AW_TABLE="1023 686 638 598 565 537 512 489 469 451 434 418 404 390 377 365 354 343 333 323 314 305 296 288 280 272 265 258 251 244 238 232 226 220 214 208 203 198 193 188 183 178 173 168 164 160 155 151 147 143 139 135 131 127 124 120 116 113 109 106 103 99 96 93 90 87 84 81 78 75 72 69 66 63 61 58 55 53 50 48 45 43 40 38 35 33 31 28 26 24 21 19 17 15 13 10 8 6 4 2 0"
 
 raw() {   # raw <control>: the amplifier's attenuation now
     amixer -c $CARD sget "$1" 2>/dev/null | sed -n 's/.*Playback \([0-9]*\) \[.*/\1/p' | head -n 1
